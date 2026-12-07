@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>pkg-config 与 .pc 文件：让第三方库自己报参数 | 麒麟科技</title>
+  <meta name="description" content="这篇讲解写给能写简单 C++、却被第三方库的编译参数卡住的自…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="pkg-config 与 .pc 文件：让第三方库自己报参数">
+  <meta property="og:url" content="https://www.pingquan.vip/pkg-config-pc-file/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇讲解写给能写简单 C++、却被第三方库的编译参数卡住的自…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/pkg-config-pc-file/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-search-path.png">
+  <meta property="article:published_time" content="2014-01-14T09:00:00">
+  <meta property="article:modified_time" content="2026-11-20T00:28:29">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="pkg-config">
+  <meta property="article:tag" content="库">
+  <meta property="article:tag" content="链接">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-search-path.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-4460" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/pkg-config-pc-file/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">pkg-config 与 .pc 文件：让第三方库自己报参数</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/pkg-config-pc-file/" target="_blank">
+            <time datetime="2014-01-14T09:00:00" itemprop="datePublished">2014-01-14</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/pkg-config/" rel="tag" target="_blank">pkg-config</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%ba%93/" rel="tag" target="_blank">库</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e9%93%be%e6%8e%a5/" rel="tag" target="_blank">链接</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/pkg-config-pc-file/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/pkg-config-pc-file/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/pkg-config-pc-file/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇讲解写给能写简单 C++、却被第三方库的编译参数卡住的自学者；按“直觉→命令→原理→实战”的顺序读，不必先背字段。</em></p>
+<figure><img decoding="async" src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-search-path.png" alt="编译与运行路径搜索" style="max-width:100%;height:auto"><figcaption>头文件、库文件、运行时库和 sysroot 的搜索顺序</figcaption></figure>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能说明 <code>pkg-config --cflags --libs 名称</code> 的两部分输出分别给谁使用。</li>
+<li>能看懂并为自建库写出一个可被找到的 <code>.pc</code> 文件。</li>
+<li>能判断该设置 <code>PKG_CONFIG_PATH</code>、<code>LD_LIBRARY_PATH</code>，还是修改 <code>ld.so.conf</code>。</li>
+<li>能解释新增共享库后为什么还要运行 <code>ldconfig</code>。</li>
+</ul>
+</p>
+<h2>先建立直觉：一张会说话的“取件单”</h2>
+<p>把第三方库想成一套自组装家具：头文件是安装说明，库文件是零件。编译器需要知道说明放在哪，链接器需要知道零件放在哪。每次手写这些路径既繁琐又容易写错。</p>
+<p><code>.pc</code> 文件就像库提供者附上的取件单，记着头文件、库文件和依赖的位置；<code>pkg-config</code> 是读单员，把单子翻译成编译器能直接使用的参数。</p>
+<details>
+<summary>先想 10 秒：装了库，为什么 pkg-config 还可能说找不到？</summary>
+<p>因为它不会扫描整个磁盘。它只在默认目录和 <code>PKG_CONFIG_PATH</code> 指定的目录里按文件名找 <code>.pc</code>；库存在但取件单没被找到，它自然不知道。</p>
+</details>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>命令写法</th>
+<th>取到的内容 / 判断依据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>只要编译参数</td>
+<td><code>pkg-config --cflags glib-2.0</code></td>
+<td><code>Cflags</code> 及 <code>Requires</code> 中的编译选项（<code>-I</code>、<code>-D</code> 等）</td>
+</tr>
+<tr>
+<td>只要链接参数</td>
+<td><code>pkg-config --libs glib-2.0</code></td>
+<td><code>Libs</code> 及 <code>Requires</code> 中的链接选项（<code>-L</code>、<code>-l</code>）</td>
+</tr>
+<tr>
+<td>一次取全</td>
+<td><code>g++ main.cpp $(pkg-config --cflags --libs zlib) -o demo</code></td>
+<td>编译与链接参数一起嵌入，顺序放在源文件之后更稳妥</td>
+</tr>
+<tr>
+<td>查看版本号</td>
+<td><code>pkg-config --modversion zlib</code></td>
+<td><code>Version</code> 字段的原始字符串，如 <code>1.3.1</code></td>
+</tr>
+<tr>
+<td>版本是否够用</td>
+<td><code>pkg-config --exists 'glib-2.0 &gt;= 2.50'</code></td>
+<td>不输出内容，退出码 <code>0</code> 表示满足，非 <code>0</code> 表示不满足</td>
+</tr>
+<tr>
+<td>查看失败原因</td>
+<td><code>pkg-config --print-errors --exists 名称</code></td>
+<td>打印找不到模块、版本不符的具体说明，便于定位 <code>.pc</code> 路径</td>
+</tr>
+<tr>
+<td>列出所有模块</td>
+<td><code>pkg-config --list-all</code></td>
+<td>每行「模块名 + <code>Description</code>」，用于确认库名写对没有</td>
+</tr>
+<tr>
+<td>读取单个字段</td>
+<td><code>pkg-config --variable=libdir libevent</code></td>
+<td>打印 <code>.pc</code> 中的变量值，如 <code>libdir</code>、<code>includedir</code>、<code>prefix</code></td>
+</tr>
+<tr>
+<td>静态链接参数</td>
+<td><code>pkg-config --static --libs 名称</code></td>
+<td>在 <code>Libs</code> 之外追加 <code>Libs.private</code> 的内容</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<code>--cflags</code> 交给编译器，<code>--libs</code> 交给链接器；<code>--exists</code> 看退出码，<code>--modversion</code> 看版本号。</p>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>基本格式是 <code>pkg-config &lt;选项&gt; &lt;库名&gt;</code>。编译一个使用 glib 的程序，可以这样写：</p>
+<p><code>g++ test.cpp -o test $(pkg-config --cflags --libs glib-2.0)</code></p>
+<p>这里的 <code>$(...)</code> 会把命令输出嵌进编译命令。<code>--cflags</code> 通常给出头文件路径、宏定义等预处理选项；<code>--libs</code> 给出库目录、库名和依赖库的链接选项。这样就不必把 glib 的具体位置硬编码在命令里。</p>
+<p>它主要帮你做四件事：检查库版本，版本不足时报告错误，避免链到错误版本；取得预处理参数；取得链接参数；自动带上依赖库的设置。</p>
+</p>
+<h2>再往下看：pkg-config 的原理</h2>
+<p><code>pkg-config</code> 只认 <code>.pc</code> 文件。默认会到 <code>/usr/lib/pkgconfig</code> 一类目录找 <code>glib-2.0.pc</code>；不同发行版还可能查架构相关子目录。常见位置还有 <code>/usr/local/lib/pkgconfig</code>，X11 相关文件可能在 <code>/usr/X11R6/lib/pkgconfig</code>。</p>
+<p>如果文件不在默认目录，就把目录加入环境变量：</p>
+<p><code>export PKG_CONFIG_PATH=/usr/local/lib/pkgconfig:$PKG_CONFIG_PATH</code></p>
+<p>这个设置只对当前终端有效；要长期生效，可写入 <code>/etc/bash.bashrc</code> 或自己的 shell 配置文件。比如 Leptonica 1.74.4 找不到，往往就是 <code>lept.pc</code> 所在目录没有进入搜索路径。</p>
+<p><code>.pc</code> 文件先定义变量，再用 <code>${变量名}</code> 展开。下面用 libevent 的典型字段说明：</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>示例</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>路径变量</td>
+<td><code>prefix=/usr/local</code>；<code>libdir=${exec_prefix}/lib</code></td>
+<td>复用目录，减少重复书写</td>
+</tr>
+<tr>
+<td><code>Name</code></td>
+<td><code>libevent</code></td>
+<td>给人看的名称；真正查询靠文件名，所以最好让文件名同为 <code>libevent.pc</code></td>
+</tr>
+<tr>
+<td><code>Description</code></td>
+<td>事件循环库的简短说明</td>
+<td><code>--list-all</code> 中显示在模块名后</td>
+</tr>
+<tr>
+<td><code>URL</code></td>
+<td>项目主页或下载页，可选</td>
+<td>提供更多信息</td>
+</tr>
+<tr>
+<td><code>Version</code></td>
+<td><code>2.0.22-stable</code></td>
+<td>版本字符串，可用于版本检查</td>
+</tr>
+<tr>
+<td><code>Requires</code></td>
+<td>逗号分隔的依赖，如 <code>glib-2.0 &gt;= 2.50</code></td>
+<td>公开依赖；支持 <code>=</code>、<code>&lt;</code>、<code>&gt;</code>、<code>&lt;=</code>、<code>&gt;=</code>，参数会自动递归加上</td>
+</tr>
+<tr>
+<td><code>Requires.private</code></td>
+<td>私有依赖，通常为空</td>
+<td>不暴露给使用本库的应用程序，静态链接时更有意义</td>
+</tr>
+<tr>
+<td><code>Conflicts</code></td>
+<td><code>bar &lt; 1.2.3, bar &gt;= 1.3.0</code></td>
+<td>可选；声明冲突版本，也可同时限制多个版本区间</td>
+</tr>
+<tr>
+<td><code>Cflags</code></td>
+<td><code>-I${includedir}</code></td>
+<td>编译本库的选项，主要放头文件路径和宏；<code>--cflags</code> 读取这里</td>
+</tr>
+<tr>
+<td><code>Libs</code></td>
+<td><code>-L${libdir} -levent</code></td>
+<td>链接选项，主要放库目录和依赖库；<code>--libs</code> 读取这里</td>
+</tr>
+<tr>
+<td><code>Libs.private</code></td>
+<td>通常为空</td>
+<td>仅供静态链接等私有场景使用的链接选项</td>
+</tr>
+</tbody>
+</table>
+<p>如果依赖库本身也支持 pkg-config，应写进 <code>Requires</code> 或 <code>Requires.private</code>；若不支持，才把它需要的原始选项分别写进 <code>Cflags</code>、<code>Libs</code>。</p>
+<p>检查版本可写 <code>pkg-config --exists 'glib-2.0 &gt;= 2.50'</code>，它通常不打印内容，而是用退出码表示成败。查看系统模块则用 <code>pkg-config --list-all</code>，输出类似：</p>
+<ul>
+<li><code>zlib  zlib - zlib compression library</code></li>
+<li><code>gio-unix-2.0  GIO unix specific APIs...</code></li>
+<li><code>inputproto  InputProto - Input extension headers</code></li>
+</ul>
+</p>
+<h2>对比：三个“找库”工具别混用</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th><code>pkg-config</code></th>
+<th><code>LD_LIBRARY_PATH</code></th>
+<th><code>ld.so.conf</code> + <code>ldconfig</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>解决什么</td>
+<td>把 <code>.pc</code> 变成编译、链接参数</td>
+<td>给动态加载器额外的共享库目录（运行期）</td>
+<td>维护系统级共享库缓存</td>
+</tr>
+<tr>
+<td>生效阶段</td>
+<td>编译时、链接时</td>
+<td>运行时</td>
+<td>运行时为主；链接时仍应使用 <code>-L</code></td>
+</tr>
+<tr>
+<td>典型设置</td>
+<td>用 <code>PKG_CONFIG_PATH</code> 找 <code>.pc</code></td>
+<td><code>export LD_LIBRARY_PATH=路径:$LD_LIBRARY_PATH</code></td>
+<td>root 编辑配置，再运行 <code>/sbin/ldconfig</code></td>
+</tr>
+<tr>
+<td>影响范围</td>
+<td>当前构建过程</td>
+<td>当前 shell 及其子进程</td>
+<td>整台机器</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：pkg-config 管“怎么编”，LD_LIBRARY_PATH 管“这次怎么找”，ld.so.conf 加 ldconfig 管“整机长期怎么找”。</p>
+<p><code>/lib</code>、<code>/usr/lib</code> 是默认库目录；其他目录可加入 <code>LD_LIBRARY_PATH</code>，或在 <code>/etc/ld.so.conf</code> 中一行写一个绝对路径，例如 <code>/opt/lib</code>。修改后必须运行 <code>/sbin/ldconfig</code>，因为程序运行时通常先查二进制缓存 <code>/etc/ld.so.cache</code>，而不是逐个读取配置；该缓存不能手工编辑。没更新缓存时，典型症状是运行时找不到新库，不能简单等同于“编译器一定报错”。链接时若想让某个目录优先，可直接使用 <code>-L</code>。</p>
+<p>把 GTK+ 新版本路径写进全局配置，重启后所有 GTK2 程序都会受影响，可能引发兼容问题；这时更适合临时使用：</p>
+<p><code>export LD_LIBRARY_PATH=/opt/gtk/lib:$LD_LIBRARY_PATH</code>，再用 <code>echo $LD_LIBRARY_PATH</code> 确认。</p>
+<details>
+<summary>先想 10 秒：为什么 LD_LIBRARY_PATH 能救活刚装的库，而 PKG_CONFIG_PATH 不行？</summary>
+<p>因为后者只影响 pkg-config 查找 <code>.pc</code>；程序启动时找共享库的是动态加载器，它看的是运行时库路径与缓存。</p>
+</details>
+</p>
+<h2>实战：让 pkg-config 给 zlib 供参数</h2>
+<p>以常见的 zlib 为例，先确认开发包已安装，并用 <code>pkg-config --modversion zlib</code> 查看版本。下面的程序会调用 zlib 的版本函数：</p>
+<p class="wap-env-note" data-smartfix-env-note="1"><strong>运行环境说明：</strong>需要 pkg-config 与已安装三方库的 .pc 文件，站内实训台不提供该构建环境。 因此本文代码块以静态展示为主，不在实训台生成运行按钮。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;zlib.h&gt;
+
+int main() {
+    std::cout &lt;&lt; "zlib " &lt;&lt; zlibVersion() &lt;&lt; '\n';
+}
+</code></pre>
+<p>编译命令为 <code>g++ main.cpp $(pkg-config --cflags --libs zlib) -o demo</code>，随后执行 <code>./demo</code>。预期输出类似 <code>zlib 1.3.1</code>，具体版本随系统变化。如果你只写 <code>g++ main.cpp -o demo</code>，通常会出现“找不到 zlib.h”或“未定义 zlibVersion”的链接错误——这正说明头文件路径和库参数缺一不可。</p>
+<table>
+<thead>
+<tr>
+<th>出错阶段</th>
+<th>典型现象</th>
+<th>缺的是什么</th>
+<th>先查什么 / 怎么解决</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>找不到 <code>.pc</code></td>
+<td><code>Package foo was not found in the pkg-config search path</code></td>
+<td><code>.pc</code> 不在默认目录里</td>
+<td>用 <code>--print-errors</code> 看细节；把其所在目录加入 <code>PKG_CONFIG_PATH</code></td>
+</tr>
+<tr>
+<td>预处理 / 编译</td>
+<td><code>fatal error: zlib.h: No such file or directory</code></td>
+<td>头文件搜索路径（<code>-I</code>）</td>
+<td>补上 <code>pkg-config --cflags</code>，确认开发包已安装</td>
+</tr>
+<tr>
+<td>链接</td>
+<td><code>undefined reference to `zlibVersion'</code></td>
+<td>库目录与库名（<code>-L</code> / <code>-l</code>）</td>
+<td>补上 <code>pkg-config --libs</code>，或手写 <code>-L路径 -lz</code></td>
+</tr>
+<tr>
+<td>运行</td>
+<td><code>error while loading shared libraries: libz.so.1</code></td>
+<td>动态加载器的共享库路径</td>
+<td>临时用 <code>LD_LIBRARY_PATH</code>；长期写入 <code>ld.so.conf</code> 后运行 <code>ldconfig</code></td>
+</tr>
+<tr>
+<td>版本不匹配</td>
+<td>版本要求不满足，或链到了旧版本库</td>
+<td>版本号或搜索优先级</td>
+<td>先 <code>--modversion</code> 核对，再用 <code>--exists '名称 &gt;= 版本'</code> 卡门槛</td>
+</tr>
+</tbody>
+</table>
+<p>要点：先判断报错发生在“编译、链接、运行”哪一段，再决定动 <code>PKG_CONFIG_PATH</code>、<code>-L</code>、<code>LD_LIBRARY_PATH</code> 还是 <code>ldconfig</code>。</p>
+</p>
+<h2>易错点：先看错误直觉，再看正确做法</h2>
+<ul>
+<li><strong>误以为 <code>Name</code> 决定查询名。</strong> 正确做法：<code>pkg-config libevent</code> 找的是 <code>libevent.pc</code>，显示名称不影响查找。</li>
+<li><strong>误以为改 <code>PKG_CONFIG_PATH</code> 能解决运行时报错。</strong> 正确做法：先分清是编译期缺头文件，还是运行期缺 <code>.so</code>。</li>
+<li><strong>误以为改完 <code>ld.so.conf</code> 立即生效，或能替代链接期 <code>-L</code>。</strong> 正确做法：运行 <code>ldconfig</code> 更新缓存；链接时用 <code>-L</code> 或默认目录找库。</li>
+<li><strong>误以为环境变量永久有效。</strong> 正确做法：临时调试直接 <code>export</code>，长期使用写入 shell 配置文件。</li>
+</ul>
+</p>
+<h2>再深入一点：私有依赖与静态链接</h2>
+<p><code>Requires.private</code> 和 <code>Libs.private</code> 描述“实现本库时需要、但使用者写代码时不需要知道”的依赖。默认的 <code>--libs</code> 不必把它们全塞给应用程序；静态链接时可用 <code>pkg-config --static --libs 名称</code> 一并取得。调试时还可用 <code>ldconfig -p</code> 查看缓存中有哪些共享库，但不要用它代替对编译期与运行期的区分。</p>
+</p>
+<h2>一句话记住</h2>
+<p>pkg-config 读 <code>.pc</code> 把编译和链接参数拼给你；<code>PKG_CONFIG_PATH</code> 决定它去哪读，<code>LD_LIBRARY_PATH</code> 和 <code>ldconfig</code> 决定程序运行时去哪找共享库。</p>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/" target="_blank" rel="noopener">cppreference 中文</a></li>
+<li><a href="https://ivanzz1001.github.io/records/post/linux/2017/09/08/linux-pkg-config#1-pkg-config%E7%AE%80%E5%8D%95%E4%BB%8B%E7%BB%8D" target="_blank" rel="noopener">pkg-config 简单介绍</a></li>
+<li><a href="https://www.cnblogs.com/woshijpf/articles/3840840.html" target="_blank" rel="noopener">Linux pkg-config 使用笔记</a></li>
+<li><a href="https://blog.css8.cn/post/4216860.html" target="_blank" rel="noopener">pkg-config 相关文章</a></li>
+<li><a href="https://blog.csdn.net/Bobsweetie/article/details/53366850" target="_blank" rel="noopener">pkg-config 与 pc 文件</a></li>
+</ul>
+<p><!--wap-related--></p>
+<h2>站内相关阅读</h2>
+<ul>
+<li>上一篇：<a href="https://www.pingquan.vip/library-path-env/" target="_blank" rel="noopener">依赖路径三张地图：PATH、LIBRARY_PATH、LD_LIBRARY_PATH</a></li>
+<li>下一篇：<a href="https://www.pingquan.vip/library-packaging/" target="_blank" rel="noopener">库打包：ar、soname、版本脚本与静态/动态双产物</a></li>
+</ul>
+<p><!--/wap-related--><br />
+<!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/pkg-config-pc-file/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/pkg-config-pc-file/" title="pkg-config 与 .pc 文件：让第三方库自己报参数" target="_blank" rel="external">https://www.pingquan.vip/pkg-config-pc-file/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4460/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4460/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/41428/" title="单例模式：从懒汉到 Meyers Singleton 与线程安全"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2910/" title="Python3 pow() 函数 -求幂"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

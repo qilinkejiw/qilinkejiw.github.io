@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>按位指定结构体中变量的大小 | 麒麟科技</title>
+  <meta name="description" content="这一篇把 C/C++ 结构体的“位域”从直觉讲到原理：适合已…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="按位指定结构体中变量的大小">
+  <meta property="og:url" content="https://www.pingquan.vip/language_c_cpp_skills_bit_2/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这一篇把 C/C++ 结构体的“位域”从直觉讲到原理：适合已…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/language_c_cpp_skills_bit_2/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/language_c_cpp_skills_bit_2-diagram.png">
+  <meta property="article:published_time" content="2016-11-05T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T04:28:49">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="C++进阶">
+  <meta property="article:tag" content="性能优化">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/language_c_cpp_skills_bit_2-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-4157" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/language_c_cpp_skills_bit_2/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">按位指定结构体中变量的大小</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/language_c_cpp_skills_bit_2/" target="_blank">
+            <time datetime="2016-11-05T09:00:00" itemprop="datePublished">2016-11-05</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c%e8%bf%9b%e9%98%b6/" rel="tag" target="_blank">C++进阶</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">性能优化</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/language_c_cpp_skills_bit_2/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/language_c_cpp_skills_bit_2/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/language_c_cpp_skills_bit_2/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这一篇把 C/C++ 结构体的“位域”从直觉讲到原理：适合已经会写 <code>struct</code> 的同学，例子边读边敲一遍，再完成末尾测验即可。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能声明 <code>unsigned int sex : 1;</code> 这样的位域成员，并说出它为什么省空间。</li>
+<li>能像普通成员一样读写位域，会计算 n 位位域的取值范围。</li>
+<li>能解释为什么“1+12 位”的搭配不推荐依赖，而不是简单说它报错。</li>
+<li>能看懂大小端对同一字节内字段顺序的影响，以及协议头为什么用宏区分。</li>
+<li>能预判“不同类型相邻位域”让结构体变大的场景。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/language_c_cpp_skills_bit_2-diagram.png" alt="先建立直觉：一块 16 位的“开关面板”（示意图）" width="2000" height="1280" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：一块 16 位的“开关面板”</figcaption></figure>
+</p>
+<h2>先建立直觉：一块 16 位的“开关面板”</h2>
+<p>把 16 个二进制位想象成 16 个并排的小开关：第 0 位记录“结果是否为零”，第 1 位记录“是否溢出”……CPU 的标志寄存器就是这样一块开关面板。如果用普通结构体去存：</p>
+<p><code>unsigned short zero; unsigned short carry; unsigned short overflow;</code> 三个标志各占 2 字节，共 6 字节；而它们真正要表达的只是 3 个“是 / 否”，各 1 位就够。位域就是让我们只租用面板上的某几个开关，而不是为每个开关单独租一整间房。</p>
+<details>
+<summary>先想 10 秒：存“性别”和“年龄”各要几位？</summary>
+<p>性别只有 0/1 两种取值，1 位就够；年龄按无符号处理给 15 位，最大能表示 0～32767，足够普通学生年龄。所以 <code>unsigned int sex : 1;</code> 加 <code>unsigned int age : 15;</code> 在 16 位环境下正好凑成一份 <code>unsigned int</code>。</p>
+</details>
+</p>
+<h2>从最简单的用法开始</h2>
+<pre><code class="language-cpp">#include &lt;cstdio&gt;
+
+struct Student {
+    unsigned int sex : 1;
+    unsigned int age : 15;
+};
+
+int main() {
+    Student s;
+    s.sex = 1;
+    s.age = 20;
+    printf(&quot;sex=%u age=%un&quot;, s.sex, s.age);
+    printf(&quot;大小=%zu 字节n&quot;, sizeof(Student));
+    return 0;
+}
+</code></pre>
+<p>预期输出：<code>sex=1 age=20</code>；大小在 16 位 <code>unsigned int</code> 环境里是 2 字节，在 32/64 位环境里通常为 4 字节，因为两个字段合起来只占用一个 <code>unsigned int</code> 的存储单元。读写方式与普通成员完全一样，<code>sex</code> 只能取 0 或 1，不能大于 1。</p>
+<table>
+<thead>
+<tr>
+<th>位数 n</th>
+<th>无符号位域 0 ~ 2^n − 1</th>
+<th>有符号位域 −2^(n−1) ~ +2^(n−1) − 1</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>0 ~ 1</td>
+<td>−1 ~ 0</td>
+</tr>
+<tr>
+<td>4</td>
+<td>0 ~ 15</td>
+<td>−8 ~ 7</td>
+</tr>
+<tr>
+<td>7</td>
+<td>0 ~ 127</td>
+<td>−64 ~ 63</td>
+</tr>
+<tr>
+<td>8</td>
+<td>0 ~ 255</td>
+<td>−128 ~ 127</td>
+</tr>
+<tr>
+<td>12</td>
+<td>0 ~ 4095</td>
+<td>−2048 ~ 2047</td>
+</tr>
+<tr>
+<td>15</td>
+<td>0 ~ 32767</td>
+<td>−16384 ~ 16383</td>
+</tr>
+<tr>
+<td>16</td>
+<td>0 ~ 65535</td>
+<td>−32768 ~ 32767</td>
+</tr>
+</tbody>
+</table>
+<p>无符号数 0 起步、2^n − 1 封顶；有符号数从 −2^(n−1) 到 +2^(n−1) − 1。赋值前先对照值域，越界就会截断。</p>
+</p>
+<h2>再往下看：位是怎么被拆出来的</h2>
+<p>写法是：</p>
+<pre><code class="language-cpp">struct 面板名 {
+    类型 成员名 : 位数;
+};
+</code></pre>
+<p>冒号后的数字表示这个成员占用多少个二进制位，这些位从该类型的底层存储单元里切出来。值域由位数决定：无符号 n 位是 <code>0</code> 到 <code>2^n - 1</code>；有符号 n 位是 <code>-2^(n-1)</code> 到 <code>2^(n-1) - 1</code>。</p>
+<p>文中举了“不合理拆分”：<code>sex : 1</code> 加 <code>age : 12</code>，共 13 位，凑不成一个 <code>char</code> 或 <code>int</code>。更准确地说，位域成员不能要求编译器跨存储单元无缝拼接；但现代编译器常把这 13 位放进更大的 <code>unsigned int</code> 单元，所以通常仍能编译通过。结论是：能编译不等于布局可移植，工程里不依赖这种拼法。</p>
+<p>拆位之后还要特别留意存放顺序，这取决于 CPU 是大端还是小端，下一节结合 IP 头展开。</p>
+</p>
+<h2>对比：普通成员 vs 位域</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>普通成员</th>
+<th>位域成员</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>占用比特数</td>
+<td>整个类型的宽度</td>
+<td>只占 <code>:位数</code> 指定的若干位</td>
+</tr>
+<tr>
+<td>值域</td>
+<td>由类型决定</td>
+<td>由位数决定</td>
+</tr>
+<tr>
+<td>访问语法</td>
+<td><code>s.age</code></td>
+<td><code>s.age</code>（一样）</td>
+</tr>
+<tr>
+<td>取地址</td>
+<td><code>&amp;s.age</code> 合法</td>
+<td>不能对位域取 <code>&amp;</code> 地址</td>
+</tr>
+<tr>
+<td>适用场景</td>
+<td>常规数据</td>
+<td>标志位、寄存器、协议头等紧凑数据</td>
+</tr>
+</tbody>
+</table>
+<p><strong>口诀</strong>：普通成员按整块分配，位域按位数打包；省不省空间看平台，赋值先算清值域。</p>
+</p>
+<h2>实战：给“标志寄存器”打包</h2>
+<pre><code class="language-cpp">#include &lt;cstdio&gt;
+
+struct PlainFlags {
+    unsigned int zero;
+    unsigned int carry;
+    unsigned int overflow;
+};
+
+struct PackedFlags {
+    unsigned int zero     : 1;
+    unsigned int carry    : 1;
+    unsigned int overflow : 1;
+};
+
+int main() {
+    printf(&quot;普通=%zu 字节, 位域=%zu 字节n&quot;,
+           sizeof(PlainFlags), sizeof(PackedFlags));
+    PackedFlags f;
+    f.zero = 1;
+    f.carry = 0;
+    f.overflow = 1;
+    printf(&quot;zero=%u carry=%u overflow=%un&quot;,
+           f.zero, f.carry, f.overflow);
+    return 0;
+}
+</code></pre>
+<p>在常见的 32/64 位平台预期输出：<code>普通=12 字节, 位域=4 字节</code>，接着是 <code>zero=1 carry=0 overflow=1</code>。三个“是/否”挤进一个 <code>unsigned int</code> 单元，空间从 12 字节降到 4 字节。</p>
+</p>
+<h2>易错点：先错后对</h2>
+<h3>1. 以为 1+12 位一定报错</h3>
+<p>错：<code>unsigned int sex : 1; unsigned int age : 12;</code> 会编译失败。对：现代编译器通常放行，因为这 13 位仍能装进一个 <code>unsigned int</code> 存储单元；但缺乏“拼成基本成员”的整齐语义，移植性差，不推荐依赖。</p>
+<h3>2. 给 1 位字段赋 2</h3>
+<p>错：<code>unsigned int flag : 1;</code> 后写 <code>flag = 2;</code> 能存下 2。对：只保留最低 1 位，2 的二进制是 <code>10</code>，末位是 0，常见输出为 0；这是截断行为，不要写越界值。</p>
+<h3>3. 有符号窄位域的截断</h3>
+<details>
+<summary>先想 10 秒：为什么 191 放进 7 位有符号字段会变成 63？</summary>
+<p>191 的二进制是 <code>10111111</code>，低 7 位是 <code>0111111</code>，等于 63；255 的低 7 位是 <code>1111111</code>，在二补码有符号表示里是 -1。</p>
+</details>
+<pre><code class="language-cpp">#include &lt;cstdio&gt;
+
+struct SignedAge {
+    signed char age : 7;
+};
+
+int main() {
+    SignedAge a;
+    a.age = 255;
+    printf(&quot;255 -&gt; %dn&quot;, a.age);
+    a.age = 191;
+    printf(&quot;191 -&gt; %dn&quot;, a.age);
+    return 0;
+}
+</code></pre>
+<p>常见输出：<code>255 -&gt; -1</code>、<code>191 -&gt; 63</code>。赋值前先确认字段能表示的最大值，超出就会被截断。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>Student1（类型反复切换）</th>
+<th>Student2（同类相邻）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>成员声明顺序</td>
+<td>unsigned char sex:1; unsigned int no:5; char age:7; int grade:10</td>
+<td>unsigned char sex:1; char age:7; unsigned int no:5; int grade:10</td>
+</tr>
+<tr>
+<td>相邻类型特征</td>
+<td>char → unsigned int → char → int，类型频繁切换</td>
+<td>sex（unsigned char）与 age（char）类型不同；no（unsigned int）与 grade（int）类型不同</td>
+</tr>
+<tr>
+<td>存储单元分配（16 位环境）</td>
+<td>每切换一次就另起新单元：1+2+1+2 = 6 字节</td>
+<td>相邻位域能否合并由实现定义，不能据此稳定推出 3 字节</td>
+</tr>
+<tr>
+<td>实际占用位数</td>
+<td>1+5+7+10 = 23 位</td>
+<td>1+5+7+10 = 23 位</td>
+</tr>
+<tr>
+<td>浪费空间</td>
+<td>48 − 23 = 25 位</td>
+<td>无法按固定 3 字节推算</td>
+</tr>
+<tr>
+<td>共同规律</td>
+<td colspan="2">“类型一变，就可能重新分配”；32/64 位机器下数字会变，但规律不变</td>
+</tr>
+</tbody>
+</table>
+<p>不要只看总位数：位域省不省空间，关键在相邻成员能不能塞进同一个存储单元。</p>
+</p>
+<h2>再深入一点：不同类型的相邻位域与大小端</h2>
+<p>当相邻位域类型不一致时，编译器通常会另起新存储单元，结构体总体积随之变化：</p>
+<pre><code class="language-cpp">struct Student1 {
+    unsigned char sex : 1;
+    unsigned int  no  : 5;
+    char          age : 7;
+    int           grade : 10;
+};
+
+struct Student2 {
+    unsigned char sex : 1;
+    char          age : 7;
+    unsigned int  no  : 5;
+    int           grade : 10;
+};
+</code></pre>
+<p>以 <code>int</code> 为 2 字节、<code>char</code> 为 1 字节的 16 位环境看：<code>Student1</code> 里相邻成员类型反复切换，每次切换都重新分配，共 1+2+1+2=6 字节；<code>Student2</code> 里 <code>sex</code> 是 <code>unsigned char</code>、<code>age</code> 是 <code>char</code>，<code>no</code> 是 <code>unsigned int</code>、<code>grade</code> 是 <code>int</code>，类型并不相同；相邻位域能否合并由实现定义，不能据此稳定推出 3 字节。两例实际都只用了 23 位，具体空出多少位取决于实现。今天 32/64 位机器的 <code>int</code> 通常是 4 字节，数字会变，但“类型一变就可能重新分配”的规律不变。</p>
+<p>大小端决定同一字节内的位序。大端 Big endian 认为低地址放高位字节；小端 Little endian 相反，低地址放低位字节。Linux 内核的 IP 包头用宏区分两种字节序：</p>
+<pre><code class="language-cpp">typedef unsigned char  u8;
+typedef unsigned short u16;
+typedef unsigned int   u32;
+
+struct iphdr {
+#if defined(__LITTLE_ENDIAN_BITFIELD)
+    u8 ihl : 4, version : 4;
+#elif defined(__BIG_ENDIAN_BITFIELD)
+    u8 version : 4, ihl : 4;
+#else
+#error "Please fix &lt;asm/byteorder.h&gt;"
+#endif
+    u8  tos;
+    u16 tot_len;
+    u16 id;
+    u16 frag_off;
+    u8  ttl;
+    u8  protocol;
+    u16 check;
+    u32 saddr;
+    u32 daddr;
+};
+</code></pre>
+<p>小端模式下先声明 <code>ihl</code> 再声明 <code>version</code>，第 1 字节低 4 位是 <code>ihl</code>、高 4 位是 <code>version</code>（IP 版本号）；如果大端也保持这个顺序，第 1 字节低 4 位会变成 <code>version</code>、高 4 位是 <code>ihl</code>，与 IP 协议不匹配，所以内核用宏在两种字节序下交换声明顺序。</p>
+</p>
+<h2>一句话记住</h2>
+<p>位域把基本类型按位拆开当成员用：访问像普通成员，占位按位数算，布局看编译器与大小端。</p>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a target="_blank" rel="noopener" href="https://zh.cppreference.com/w/cpp/language/bit_field">cppreference：位域</a></li>
+<li><a target="_blank" rel="noopener" href="http://blog.csdn.net/sgdgoodboy/article/details/2020244">CSDN：结构体中的位域（参考资料）</a></li>
+</ul>
+</div>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：4157），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/language_c_cpp_skills_bit_2/" title="按位指定结构体中变量的大小" target="_blank" rel="external">https://www.pingquan.vip/language_c_cpp_skills_bit_2/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4157/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4157/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3406/" title="Java 流(Stream)、文件(File)和IO"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2381/" title="C++ 备忘单"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

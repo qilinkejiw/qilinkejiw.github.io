@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>让 make 打印完整编译命令 | 麒麟科技</title>
+  <meta name="description" content="本文面向刚接触 make 与 GCC 的自学者：先学会让 m…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="让 make 打印完整编译命令">
+  <meta property="og:url" content="https://www.pingquan.vip/make-verbose-command/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="本文面向刚接触 make 与 GCC 的自学者：先学会让 m…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/make-verbose-command/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-toolchain.png">
+  <meta property="article:published_time" content="2016-01-13T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T03:50:34">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="Make">
+  <meta property="article:tag" content="编译">
+  <meta property="article:tag" content="调试">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-toolchain.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-4508" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/make-verbose-command/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">让 make 打印完整编译命令</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/make-verbose-command/" target="_blank">
+            <time datetime="2016-01-13T09:00:00" itemprop="datePublished">2016-01-13</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/make/" rel="tag" target="_blank">Make</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%96%e8%af%91/" rel="tag" target="_blank">编译</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e8%b0%83%e8%af%95/" rel="tag" target="_blank">调试</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/make-verbose-command/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/make-verbose-command/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/make-verbose-command/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>本文面向刚接触 make 与 GCC 的自学者：先学会让 make 把准备执行的命令显示出来，再理解为什么有些项目还要加 V=1。</em></p>
+<figure><img decoding="async" src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-toolchain.png" alt="编译工具链" style="max-width:100%;height:auto"><figcaption>编译器、汇编/链接器、二进制工具、构建系统与调试分析工具</figcaption></figure>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>用 <code>make -n</code> 在不生成可执行文件的情况下，看到完整的编译与链接命令。</li>
+<li>说出 <code>-n</code> 的四个等价参数，并解释它们为什么适合排查问题。</li>
+<li>判断一个项目里的 <code>V=1</code> 或 <code>VERBOSE=1</code> 为什么有时有效、有时无效。</li>
+<li>区分 <code>make -d</code> 的调试日志与真正的编译命令。</li>
+<li>在目标已经是最新时，用 <code>-B</code> 强制 make 打印执行计划。</li>
+</ul>
+</p>
+<h2>先建立直觉：让厨师先“报菜谱”</h2>
+<p>把 make 想成厨房里的厨师：它先读订单（Makefile），判断哪些菜已经过期，再把每道菜的做法（配方命令）交给灶台（shell）执行。你真正想知道的是：它准备往灶台递什么。</p>
+<p><code>make -n</code> 就是在递出去之前按下暂停键：只把命令念一遍，不动锅。它不会替你验证代码能否编译，只负责把计划说清楚。</p>
+<p><code>V=1</code> 不是这个暂停键，而是某些 Makefile 自己留的“大声模式”。Makefile 里可以用变量决定平时是否用 <code>@</code> 隐藏命令；你把这个变量设成 1，它才愿意多说。</p>
+<p><code>@</code> 是 make 配方行的前缀，表示执行这行时不要把命令回显到终端。</p>
+<details>
+<summary>先想 10 秒：make -n 会不会生成可执行文件？</summary>
+<p>通常不会，它只打印。但含 <code>$(MAKE)</code> 或 <code>+</code> 前缀的递归命令仍可能被执行；<code>$(shell ...)</code> 也会在读取 Makefile 时运行。所以别把 <code>-n</code> 当成绝对无副作用的沙箱。</p>
+</details>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>准备两个文件，放在同一目录。先是 <code>hello.cpp</code>：</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+int main() {
+    std::cout &lt;&lt; "hello, maken";
+    return 0;
+}</code></pre>
+<p>再写一个只做一件事的 <code>Makefile</code>，配方行开头必须是 Tab：</p>
+<pre><code>hello: hello.cpp
+	g++ -std=c++17 -Wall -Wextra -O2 hello.cpp -o hello</code></pre>
+<p>先做一次“干跑”（dry run），也就是只看计划、不真正执行：</p>
+<pre><code>$ make -n
+g++ -std=c++17 -Wall -Wextra -O2 hello.cpp -o hello
+
+$ test -e hello &amp;&amp; echo exists || echo missing
+missing</code></pre>
+<p>终端打印了完整命令，但可执行文件并没有出现。接着真正执行，才能得到程序：</p>
+<pre><code>$ make
+g++ -std=c++17 -Wall -Wextra -O2 hello.cpp -o hello
+$ ./hello
+hello, make</code></pre>
+<p>GNU make 的帮助把 <code>-n</code> 的等价参数列为 <code>-n</code>、<code>--just-print</code>、<code>--dry-run</code>、<code>--recon</code>。它们的共同含义是：不真正执行命令，只把命令打印出来。用 <code>make -h</code> 可以查看这条说明。</p>
+<details>
+<summary>先想 10 秒：make -n 什么都不打印，是不是说明没有编译命令？</summary>
+<p>不一定。最常见的原因是目标已经是最新的，make 认为无事可做，终端可能提示 <code>Nothing to be done</code>。用 <code>make -n -B</code> 或 <code>make -Bn</code> 强制把所有目标视为过期，再看计划。</p>
+</details>
+<table>
+<thead>
+<tr>
+<th>对象</th>
+<th>由谁定义/识别</th>
+<th>作用</th>
+<th>与 <code>make -n</code> 的关系</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>@</code> 配方前缀</td>
+<td>make</td>
+<td>正常执行时隐藏该行命令的回显</td>
+<td><code>-n</code> 下仍会打印该行的执行计划</td>
+</tr>
+<tr>
+<td><code>+</code> 配方前缀</td>
+<td>make</td>
+<td>标记该命令必须执行，常用于递归 make</td>
+<td><code>-n</code> 下仍可能被执行</td>
+</tr>
+<tr>
+<td><code>$(MAKE)</code></td>
+<td>make</td>
+<td>展开为当前 make 命令，用于递归调用</td>
+<td>含它的命令行在 <code>-n</code> 下通常仍会执行</td>
+</tr>
+<tr>
+<td><code>Q</code></td>
+<td>项目 Makefile</td>
+<td>常设为 <code>@</code>，配合 <code>$(Q)g++ ...</code> 控制回显</td>
+<td>不是 make 参数，<code>-n</code> 不受它控制</td>
+</tr>
+<tr>
+<td><code>V=1</code></td>
+<td>项目 Makefile 读取</td>
+<td>常令 <code>Q</code> 为空，显示完整编译、链接命令</td>
+<td>会真正执行；项目不识别就无效</td>
+</tr>
+<tr>
+<td><code>VERBOSE=1</code></td>
+<td>项目 Makefile 读取</td>
+<td>另一种常见的详细输出变量名</td>
+<td>同 <code>V=1</code>，是否有效取决于项目</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<code>@</code>、<code>+</code> 归 make，<code>Q</code>、<code>V</code> 归 Makefile；<code>-n</code> 看计划，<code>V=1</code> 要真执行。</p>
+</p>
+<h2>再往下看：make 打印的到底是什么</h2>
+<p>执行 <code>make</code> 时，它大致会读入 Makefile、根据依赖关系判断哪些目标过期、展开变量和函数，最后把配方行交给 shell。<code>-n</code> 在最后一步之前生效。</p>
+<p>所以你看到的不是 Makefile 里直接写的内容，而是“展开后、准备交给 shell”的命令。例如 <code>$(CXX)</code> 会变成 <code>g++</code>，<code>$(FLAGS)</code> 会变成实际参数。这也解释了为什么同一个 Makefile 在不同环境下会打印出不同命令。</p>
+<p>也正因为它停在 shell 之前，<code>make -n</code> 不会发现 C++ 语法错误，也不会生成目标文件。它回答的是“准备怎么做”，不是“做了会不会成功”。</p>
+<p>使用 autotools 生成、源码包中带有 <code>./configure</code> 的项目，Makefile 往往支持详细输出变量：</p>
+<pre><code>$ make VERBOSE=1
+$ make V=1</code></pre>
+<p>支持时，原本只显示简短摘要的行，会变成完整的编译、链接命令。常见做法是 Makefile 里写 <code>$(Q)g++ ...</code>，<code>Q</code> 默认等于 <code>@</code>；检测到 <code>V=1</code> 时把 <code>Q</code> 清空，命令就会回显。但它不是 make 的内置选项，只是传给 Makefile 的变量；Makefile 不使用它，就不会有任何变化。</p>
+<p><code>make -d</code> 则是另一类工具：它输出大量调试信息，解释 make 如何匹配规则、比较时间戳、为什么重建目标。它有助于查“这个文件为什么被重编”，但输出很长，而且不是实际的编译命令。</p>
+</p>
+<h2>对比</h2>
+<table>
+<thead>
+<tr>
+<th>方法</th>
+<th>是否执行命令</th>
+<th>打印内容</th>
+<th>适用场景</th>
+<th>主要局限</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>make -n</code></td>
+<td>通常不执行</td>
+<td>准备交给 shell 的展开后命令</td>
+<td>快速查看真实编译、链接命令</td>
+<td>目标已最新时无输出；不验证能否编译</td>
+</tr>
+<tr>
+<td><code>make V=1</code> 或 <code>VERBOSE=1</code></td>
+<td>执行</td>
+<td>Makefile 自己决定多打印的内容</td>
+<td>autotools、CMake 等支持详细模式的项目</td>
+<td>不是 make 内置；Makefile 不识别就无效</td>
+</tr>
+<tr>
+<td><code>make -d</code></td>
+<td>执行，除非再加 <code>-n</code></td>
+<td>依赖图、规则匹配、时间戳等调试日志</td>
+<td>追查目标为何被重建、用了哪条规则</td>
+<td>输出极长，且不是命令清单</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：要看命令用 <code>-n</code>，项目支持再 <code>V=1</code>，要查原因才 <code>-d</code>。</p>
+</p>
+<h2>实战：定位一条编译命令</h2>
+<p>假设项目执行 <code>make</code> 时报错，你想知道它到底调用了什么。可以按下面的顺序试：</p>
+<ol>
+<li>先运行 <code>make -n</code>，需要留存时重定向到文件：<code>make -n &gt; build.log 2&gt;&amp;1</code>。</li>
+<li>如果提示无事可做，改用 <code>make -n -B</code>；只关心某个目标时写 <code>make -n -B hello</code>。</li>
+<li>如果是 autotools 或 CMake 项目，再试 <code>make V=1</code> 或 <code>make VERBOSE=1</code>，对照输出是否更完整。</li>
+<li>仍然不明白为什么重建，再用 <code>make -d 2&gt;&amp;1 | less</code> 查规则匹配，而不是拿它找编译命令。</li>
+</ol>
+<p>拿到命令行后，可以把它单独粘到终端里复现；需要观察 GCC 内部还调用了哪些子进程时，再在命令中加 <code>-v</code> 或 <code>-###</code>。</p>
+</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>错：</strong><code>make -n</code> 没输出，就认定项目没有编译命令。<strong>对：</strong>目标可能已经最新，先看提示，再用 <code>make -n -B</code> 强制打印。</li>
+<li><strong>错：</strong>以为 <code>-n</code> 保证绝对不执行任何东西。<strong>对：</strong>递归 make 的命令仍会执行，特别是含 <code>$(MAKE)</code> 或带 <code>+</code> 前缀的行；不确定时在副本或容器里试。</li>
+<li><strong>错：</strong>把 <code>V=1</code> 当成 make 的通用参数。<strong>对：</strong>它只是变量，只有 Makefile 用它控制回显时才有效；不同项目可能只认 <code>VERBOSE=1</code>。</li>
+<li><strong>错：</strong>用 <code>make -d</code> 找编译命令。<strong>对：</strong><code>-d</code> 是 make 自身的调试日志，找命令应先用 <code>-n</code> 或项目的详细模式。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>阶段/因素</th>
+<th>谁处理</th>
+<th>例子</th>
+<th><code>make -n</code> 能否体现</th>
+<th>实际执行时</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Makefile 变量与函数展开</td>
+<td>make</td>
+<td><code>$(CXX)</code>、<code>$(FLAGS)</code>、<code>$(shell ...)</code></td>
+<td>能，打印的是展开后的命令</td>
+<td><code>$(shell ...)</code> 在读取 Makefile 时已可能运行</td>
+</tr>
+<tr>
+<td>通配符、shell 变量、重定向</td>
+<td>shell</td>
+<td><code>echo *.cpp</code>、<code>$HOME</code>、<code>2&gt;&amp;1</code></td>
+<td>不能，只打印字面文本</td>
+<td>shell 才展开通配符、变量并处理重定向</td>
+</tr>
+<tr>
+<td>并行调度</td>
+<td>make</td>
+<td><code>make -n -j8</code></td>
+<td>不能体现真实并发顺序</td>
+<td>打印顺序不等于实际执行顺序</td>
+</tr>
+<tr>
+<td>中间文件是否存在</td>
+<td>前序命令/文件系统</td>
+<td>生成的头文件、<code>.o</code> 文件</td>
+<td>不能保证</td>
+<td>干跑不会先生成这些依赖</td>
+</tr>
+<tr>
+<td>编译与链接是否成功</td>
+<td>编译器/链接器</td>
+<td>语法错误、库顺序错误</td>
+<td>不能验证</td>
+<td>只有真正执行才知道结果</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：make 展开变量，shell 展开通配，常规配方在交给 shell 前停住。</p>
+</p>
+<h2>再深入一点：为什么打印结果不完全等于真实执行</h2>
+<p><code>-n</code> 打印的是 make 展开后的配方行，但 shell 的展开还没发生。比如配方里写 <code>echo *.cpp</code>，<code>make -n</code> 只会原样打印 <code>echo *.cpp</code>；真正执行时，shell 才把通配符展开成文件名。</p>
+<p>并行构建也会带来差异：<code>make -n -j8</code> 的打印顺序不等于真实并发执行的顺序。若 Makefile 依赖上一步生成的头文件，干跑只能告诉你计划，不能保证这些中间文件已经存在。</p>
+<p>所以更可靠的流程是：先用 <code>-n</code> 取得命令行，再单独执行那条命令；如果是链接错误，重点检查命令里的库顺序以及 <code>-L</code>、<code>-l</code> 参数，而不是继续盯着 make 的调试日志。</p>
+<h2>一句话记住</h2>
+<p><code>make -n</code> 让 make 只报不做，<code>V=1</code> 让 Makefile 自己多说，<code>-d</code> 只解释 make 为什么这么做。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/" target="_blank" rel="noopener">cppreference 中文</a>：查 C++ 标准库与语言特性。</li>
+<li><a href="https://www.cnblogs.com/klchang/p/4828631.html" target="_blank" rel="noopener">打印 make 编译详细信息的参考文章</a></li>
+<li><a href="http://stackoverflow.com/questions/5820303/how-do-i-force-make-gcc-to-show-me-the-commands" target="_blank" rel="noopener">How do I force make/gcc to show me the commands?</a></li>
+</ul>
+<p><!--wap-related--></p>
+<h2>站内相关阅读</h2>
+<ul>
+<li>上一篇：<a href="https://www.pingquan.vip/configure-make-options/" target="_blank" rel="noopener">configure 指定编译器：CC/CXX 怎么设才生效</a></li>
+<li>下一篇：<a href="https://www.pingquan.vip/blade-bazel-build/" target="_blank" rel="noopener">Blade / Bazel 构建入门：BUILD 规则与依赖</a></li>
+</ul>
+<p><!--/wap-related--><br />
+<!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/make-verbose-command/），供延伸阅读。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/make-verbose-command/" title="让 make 打印完整编译命令" target="_blank" rel="external">https://www.pingquan.vip/make-verbose-command/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4508/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4508/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4510/" title="Makefile 里设 C++ 标准：-std 放哪、怎么只改一处"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4506/" title="configure 指定编译器：CC/CXX 怎么设才生效"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

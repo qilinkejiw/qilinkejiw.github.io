@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>指针与引用：性能差异到底在哪里 | 麒麟科技</title>
+  <meta name="description" content="这是一篇写给“会用一点 C 指针、总被 C++ 引用绕晕”的…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="指针与引用：性能差异到底在哪里">
+  <meta property="og:url" content="https://www.pingquan.vip/c_%e6%80%a7%e8%83%bd%e6%a6%a8%e6%b1%81%e6%9c%ba%e4%b9%8b%e6%8c%87%e9%92%88%e4%b8%8e%e5%bc%95%e7%94%a8/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这是一篇写给“会用一点 C 指针、总被 C++ 引用绕晕”的…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/c_%e6%80%a7%e8%83%bd%e6%a6%a8%e6%b1%81%e6%9c%ba%e4%b9%8b%e6%8c%87%e9%92%88%e4%b8%8e%e5%bc%95%e7%94%a8/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/c_e680a7e883bde6a6a8e6b181e69cbae4b98be68c87e99288e4b88ee5bc95e794a8-diagram.png">
+  <meta property="article:published_time" content="2015-12-04T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T07:09:28">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="CPU缓存">
+  <meta property="article:tag" content="内存优化">
+  <meta property="article:tag" content="性能优化">
+  <meta property="article:tag" content="数据结构">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/c_e680a7e883bde6a6a8e6b181e69cbae4b98be68c87e99288e4b88ee5bc95e794a8-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-4542" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/c_%e6%80%a7%e8%83%bd%e6%a6%a8%e6%b1%81%e6%9c%ba%e4%b9%8b%e6%8c%87%e9%92%88%e4%b8%8e%e5%bc%95%e7%94%a8/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">指针与引用：性能差异到底在哪里</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/c_%e6%80%a7%e8%83%bd%e6%a6%a8%e6%b1%81%e6%9c%ba%e4%b9%8b%e6%8c%87%e9%92%88%e4%b8%8e%e5%bc%95%e7%94%a8/" target="_blank">
+            <time datetime="2015-12-04T09:00:00" itemprop="datePublished">2015-12-04</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/cpu%e7%bc%93%e5%ad%98/" rel="tag" target="_blank">CPU缓存</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%86%85%e5%ad%98%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">内存优化</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">性能优化</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%95%b0%e6%8d%ae%e7%bb%93%e6%9e%84/" rel="tag" target="_blank">数据结构</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/c_%e6%80%a7%e8%83%bd%e6%a6%a8%e6%b1%81%e6%9c%ba%e4%b9%8b%e6%8c%87%e9%92%88%e4%b8%8e%e5%bc%95%e7%94%a8/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/c_%e6%80%a7%e8%83%bd%e6%a6%a8%e6%b1%81%e6%9c%ba%e4%b9%8b%e6%8c%87%e9%92%88%e4%b8%8e%e5%bc%95%e7%94%a8/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/c_%e6%80%a7%e8%83%bd%e6%a6%a8%e6%b1%81%e6%9c%ba%e4%b9%8b%e6%8c%87%e9%92%88%e4%b8%8e%e5%bc%95%e7%94%a8/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这是一篇写给“会用一点 C 指针、总被 C++ 引用绕晕”的自学者的讲解；按“先建立直觉，再看底层”的顺序阅读，遇到代码时，可以先猜输出。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能解释引用与指针的三个关键差异，并用程序验证“引用不会改绑”。</li>
+<li>能根据参数是否允许为空，选择 <code>int*</code> 或 <code>int&amp;</code>，并写出配套的判空逻辑。</li>
+<li>能用 <code>const</code> 引用避免大对象拷贝，用引用返回值支持 <code>a[i] = x</code>。</li>
+<li>能读懂简单函数的关键汇编，说明“引用更快”为何不是普遍规律。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/c_e680a7e883bde6a6a8e6b181e69cbae4b98be68c87e99288e4b88ee5bc95e794a8-diagram.png" alt="先建立直觉：引用是对象的固定别名（示意图）" width="2000" height="1200" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：引用是对象的固定别名</figcaption></figure>
+</p>
+<h2>先建立直觉：引用是对象的固定别名</h2>
+<p>C 的指针能直接操作内存，这种能力强大，也很容易因为空解引用或越界而出错。C++ 保留了指针，又加入了引用。可以把指针想成一张写着地址的纸条：纸条能换成另一个地址，也能暂时空着。引用更像固定在门上的门牌：这扇门对应哪个对象，从绑定那一刻起就不再改变。</p>
+<p>写 <code>int&amp; r = a;</code> 时，<code>r</code> 不是 <code>a</code> 的副本，而是 <code>a</code> 的另一个名字。此后读写 <code>r</code>，就是在读写 <code>a</code>。</p>
+<details>
+<summary>先想 10 秒：执行 <code>r = b;</code> 后，<code>r</code> 会改绑到 <code>b</code> 吗？</summary>
+<p>不会。引用初始化后目标固定，<code>r = b</code> 只是把 <code>b</code> 的值赋给 <code>r</code> 代表的对象 <code>a</code>。</p>
+</details>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>下面的程序同时展示三件事：引用必须绑定，指针可以改指，给引用赋值不会改绑。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+int main() {
+    int a = 1;
+    int b = 2;
+
+    int&amp; r = a;   // 引用初始化后目标固定
+    int* p = &amp;a;  // 指针保存 a 的地址
+
+    p = &amp;b;       // 指针改指 b
+    r = b;        // 不是改绑：把 b 的值赋给 a
+
+    std::cout &lt;&lt; a &lt;&lt; ' ' &lt;&lt; b &lt;&lt; ' ' &lt;&lt; *p &lt;&lt; 'n';
+}
+</code></pre>
+<p>预期输出：<code>2 2 2</code>。此时 <code>p</code> 指向 <code>b</code>；<code>r</code> 仍代表 <code>a</code>，只是 <code>a</code> 已被赋成 2，所以三者读出来都是 2。</p>
+<p>另外两条规则要分清。<code>int&amp; r;</code> 不合法，因为引用声明时就要绑定对象；<code>int* p;</code> 合法，但局部变量未初始化时它是“野指针”，里面是尚未确定的地址，解引用会触发未定义行为，结果不由标准保证。<code>int* p = nullptr;</code> 也合法，表示暂时不指向任何对象。所以，指针参数可能为空时，要先写 <code>if (p != nullptr)</code>，再执行 <code>*p = 3;</code>；引用参数按约定必须接收有效对象，函数体可以直接写 <code>r = 3;</code>。</p>
+</p>
+<h2>再往下看：引用在底层到底是什么</h2>
+<p>语言层面，引用是已有对象的别名；实现层面，常见编译器会把它当作受约束的地址来传递。所谓语法糖，就是表面写法更简洁，底层仍被翻译成普通的取地址和解引用。引用不必拥有独立对象，也不能像指针那样重新指向，这让它更适合表达“这个参数就是调用者的对象”。</p>
+<p>限制更多并不等于更差。引用用较少的自由度换来更安全的默认约定和更清楚的接口，减少“到处传指针、到处判空”的情况。需要可空、可改指或遍历地址时用指针；对象必须存在且只是起别名时用引用。</p>
+</p>
+<h2>对比</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>指针</th>
+<th>引用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>初始化</td>
+<td>可以不初始化；局部未初始化指针是野指针</td>
+<td>声明时必须绑定有效对象</td>
+</tr>
+<tr>
+<td>空值</td>
+<td>可以是 <code>nullptr</code>，解引用前要判空</td>
+<td>合法程序中没有空引用，无须判空</td>
+</tr>
+<tr>
+<td>更换目标</td>
+<td>可以随时改指</td>
+<td>初始化后不能改绑</td>
+</tr>
+<tr>
+<td>访问方式</td>
+<td>写 <code>*p</code></td>
+<td>直接写 <code>r</code></td>
+</tr>
+<tr>
+<td>适用语义</td>
+<td>对象可能缺失、可改指、需要地址运算</td>
+<td>对象必须存在，强调别名与接口约定</td>
+</tr>
+<tr>
+<td>常见实现</td>
+<td>显式保存地址</td>
+<td>常以地址传递或实现，但不保证独立存储</td>
+</tr>
+</tbody>
+</table>
+<p><strong>口诀：</strong>引用是固定目标的门牌，指针是可换的地址条；先看语义需求，再谈性能。</p>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>推荐写法</th>
+<th>关键点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>只读传入大容器</td>
+<td><code>const std::vector&lt;int&gt;&amp; data</code></td>
+<td>避免整段拷贝，调用仍是 <code>sum(v)</code></td>
+</tr>
+<tr>
+<td>原地修改调用者对象</td>
+<td><code>int&amp; x</code></td>
+<td>函数内 <code>x = 3;</code> 直接落到原对象</td>
+</tr>
+<tr>
+<td>参数可空或需要改指</td>
+<td><code>int* p</code></td>
+<td>可初始化为 <code>nullptr</code>，入口先 <code>if (p != nullptr)</code></td>
+</tr>
+<tr>
+<td>让下标返回可赋值</td>
+<td><code>int&amp; operator[](std::size_t i)</code></td>
+<td>返回别名，才支持 <code>a[i] = x</code></td>
+</tr>
+<tr>
+<td>返回局部临时对象</td>
+<td><code>int</code>（按值返回）</td>
+<td>局部对象销毁后引用会悬空</td>
+</tr>
+<tr>
+<td>需要地址遍历或指针运算</td>
+<td><code>int* p</code></td>
+<td>适合数组步进、显式地址操作</td>
+</tr>
+</tbody>
+</table>
+<p><strong>选型口诀：</strong>必存在、只别名用引用；可空、可改指用指针；局部对象别返回引用。</p>
+</p>
+<h2>实战：引用参数与引用返回值</h2>
+<p>引用参数常用于只读大对象。<code>const std::vector&lt;int&gt;&amp;</code> 既避免整个容器被拷贝，又保持 <code>sum(v)</code> 这种普通调用写法；<code>const</code> 还把“只读”写进了接口。</p>
+<pre><code class="language-cpp">#include &lt;cstddef&gt;
+#include &lt;iostream&gt;
+#include &lt;vector&gt;
+
+long long sum(const std::vector&lt;int&gt;&amp; data) {
+    long long total = 0;
+    for (int x : data) {
+        total += x;
+    }
+    return total;
+}
+
+struct IntArray {
+    int data[3]{1, 2, 3};
+
+    int&amp; operator[](std::size_t i) {
+        return data[i];
+    }
+};
+
+int main() {
+    std::vector&lt;int&gt; v{1, 2, 3, 4, 5, 6, 7, 8};
+    std::cout &lt;&lt; sum(v) &lt;&lt; 'n';
+
+    IntArray a;
+    a[1] = 20;
+    std::cout &lt;&lt; a.data[0] &lt;&lt; ' '
+              &lt;&lt; a.data[1] &lt;&lt; ' '
+              &lt;&lt; a.data[2] &lt;&lt; 'n';
+}
+</code></pre>
+<p>预期输出：先输出 <code>36</code>，再输出 <code>1 20 3</code>。</p>
+<p><code>operator[]</code> 返回 <code>int&amp;</code>，所以 <code>a[1] = 20</code> 左边得到的是数组元素的别名，赋值能落到原元素上。标准库的 <code>v[5] = 10</code> 也依赖这种引用返回值。若返回 <code>int*</code>，同样的操作就要写 <code>*v[5] = 10</code>，虽然能运行，却破坏了 <code>[]</code> 原本“取出可修改元素”的直觉。重载运算符返回引用，往往就是为了保持这种语法一致性。</p>
+</p>
+<h2>易错点（先错后对）</h2>
+<p><strong>错：</strong><code>int&amp; r;</code> 先声明、以后再绑定。<strong>对：</strong>引用必须在声明时初始化，如 <code>int&amp; r = a;</code>；目标可能不存在时，改用指针并判空。</p>
+<p><strong>错：</strong>用 <code>r = b;</code> 让引用改指到 <code>b</code>。<strong>对：</strong>这会修改 <code>a</code> 的值；改指要使用指针 <code>p = &amp;b;</code>。</p>
+<p><strong>错：</strong>对引用写 <code>if (r == nullptr)</code>。<strong>对：</strong>合法引用没有空状态；把“可空”表达在指针参数上，在函数入口判空。</p>
+<p><strong>错：</strong>返回局部变量的引用。<strong>对：</strong>局部对象销毁后引用会悬空，访问它属于未定义行为；应返回值，或返回生命周期更长的对象。</p>
+<table>
+<thead>
+<tr>
+<th>边界判断</th>
+<th>容易误判</th>
+<th>准确结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>简单赋值：<code>*p = 3</code> 与 <code>r = 3</code></td>
+<td>引用一定更快</td>
+<td>未优化 x86-64 常生成相同 <code>movl $3, (%rax)</code></td>
+</tr>
+<tr>
+<td>指针显式判空 <code>if (p != nullptr)</code></td>
+<td>只是习惯问题</td>
+<td>会多出比较/跳转，引用把非空约定交给调用者</td>
+</tr>
+<tr>
+<td>开启优化后</td>
+<td>性能规则固定</td>
+<td>内联、别名分析、缓存访问都可能改变结果</td>
+</tr>
+<tr>
+<td><code>%rax</code> 与 <code>(%rax)</code></td>
+<td>两者都能写回内存</td>
+<td><code>%rax</code> 改寄存器；<code>(%rax)</code> 才按地址访存</td>
+</tr>
+<tr>
+<td>接口表达“对象必存在”</td>
+<td>用指针更通用</td>
+<td>引用用更少自由度换更清楚接口，按语义选型</td>
+</tr>
+</tbody>
+</table>
+<p><strong>要点：</strong>性能看生成机器码和实测，不只看符号 <code>&amp;</code> 或 <code>*</code>。</p>
+</p>
+<h2>再深入一点：汇编、性能与边界</h2>
+<p>把两个函数体都写成一条赋值，例如 <code>void test_ptr(int* p) { *p = 3; }</code> 和 <code>void test_ref(int&amp; r) { r = 3; }</code>。在 x86-64 的未优化编译结果中，两者会生成相同的指令：先建立栈帧，把第一个参数寄存器 <code>rdi</code> 保存到栈上，再装入 <code>rax</code>，最后执行 <code>movl $3, (%rax)</code>。这里 <code>rdi</code> 是调用约定中放第一个参数的寄存器，也就是 CPU 内部临时存放数据的部件。</p>
+<p><code>%rax</code> 表示寄存器中的值；<code>(%rax)</code> 表示以该值作为地址访问内存，相当于 C++ 里的 <code>*p</code>。如果把最后一条写成 <code>%rax</code>，只会把 3 放进寄存器，不会改到目标对象。这个对比说明：简单赋值时，引用常被编译器实现成一层地址，“引用就是语法糖”在机器码层面可以看得很直接。</p>
+<details>
+<summary>先想 10 秒：既然汇编相同，能否说“引用永远不比指针慢”？</summary>
+<p>不能。相同只说明这个简单、无判空的分支生成了同样机器码；若指针版本多一次判空，就会多出比较和跳转，而引用版本把非空约定交给了调用者。</p>
+</details>
+<p>优化开启后，内联、别名分析和缓存访问方式都可能改变结果，因此不存在“引用一定更快”的规则。更稳妥的做法是按语义选型：需要表达可空或可改指就用指针，需要表达必存在的别名就用引用，再用实际基准测试判断性能。</p>
+</p>
+<h2>一句话记住</h2>
+<p>引用是绑定后固定的别名，用更少的自由换来更清楚的接口；常见实现仍是一层地址，性能要看生成的机器码，而不是只看写的是 <code>&amp;</code> 还是 <code>*</code>。</p>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/language/reference">cppreference：引用声明</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/pointer">cppreference：指针声明</a></li>
+<li><a href="https://zhuanlan.zhihu.com/p/38399566">指针与引用的进一步讨论</a></li>
+<li>《More Effective C++》条款 1 对两者差异有更细的条款式讨论。</li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：4542），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/c_%e6%80%a7%e8%83%bd%e6%a6%a8%e6%b1%81%e6%9c%ba%e4%b9%8b%e6%8c%87%e9%92%88%e4%b8%8e%e5%bc%95%e7%94%a8/" title="指针与引用：性能差异到底在哪里" target="_blank" rel="external">https://www.pingquan.vip/c_%e6%80%a7%e8%83%bd%e6%a6%a8%e6%b1%81%e6%9c%ba%e4%b9%8b%e6%8c%87%e9%92%88%e4%b8%8e%e5%bc%95%e7%94%a8/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4542/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4542/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4546/" title="虚函数的开销：一次间接调用值多少钱"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4538/" title="循环展开：收益、代价与编译器边界"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

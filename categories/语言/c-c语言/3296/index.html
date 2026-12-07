@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>实例助你理解php递归函数原理及调用方法 | 麒麟科技</title>
+  <meta name="description" content="写给刚学 PHP 递归、能写函数却理不清调用顺序的读者。按“…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="实例助你理解php递归函数原理及调用方法">
+  <meta property="og:url" content="https://www.pingquan.vip/php-recursion/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="写给刚学 PHP 递归、能写函数却理不清调用顺序的读者。按“…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/php-recursion/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/php-recursion-diagram.png">
+  <meta property="article:published_time" content="2020-11-25T09:00:00">
+  <meta property="article:modified_time" content="2026-11-15T12:30:51">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="PHP">
+  <meta property="article:tag" content="PHP基础">
+  <meta property="article:tag" content="Web开发">
+  <meta property="article:tag" content="函数">
+  <meta property="article:tag" content="后端开发">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/php-recursion-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-3296" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/php-recursion/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">实例助你理解php递归函数原理及调用方法</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/php-recursion/" target="_blank">
+            <time datetime="2020-11-25T09:00:00" itemprop="datePublished">2020-11-25</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/php/" rel="tag" target="_blank">PHP</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/php%e5%9f%ba%e7%a1%80/" rel="tag" target="_blank">PHP基础</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/web%e5%bc%80%e5%8f%91/" rel="tag" target="_blank">Web开发</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%87%bd%e6%95%b0/" rel="tag" target="_blank">函数</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%90%8e%e7%ab%af%e5%bc%80%e5%8f%91/" rel="tag" target="_blank">后端开发</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/php-recursion/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/php-recursion/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/php-recursion/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>写给刚学 PHP 递归、能写函数却理不清调用顺序的读者。按“直觉—最小例子—原理—实战”的顺序读，所有示例都在本地 PHP 环境执行。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>说清一个递归函数的终止条件、调用顺序，以及结果最终去了哪里。</li>
+<li>用引用参数、<code>global</code>、<code>static</code> 三种方式在递归层之间传递结果。</li>
+<li>预测“先递归、后 <code>echo</code>”时的输出顺序，并解释原因。</li>
+<li>独立写出嵌套数组替换和无限级分类的递归函数，按需返回数组或字符串。</li>
+</ul>
+</p>
+<h2>先建立直觉：套娃与回程</h2>
+<p>递归就是同一个函数把同一种小任务交给下一层，像一层层打开套娃。每层先检查还要不要继续；不继续就停下，然后把控制权交回上一层。</p>
+<p>这里有两个关键：调用自身前必须有能结束的条件，否则会不停压栈，直到内存或时间耗尽；另外，每层都有自己的一份局部变量，子层的结果不会自动跑到父层，所以常需要一个“桥”来共享数据。</p>
+<details>
+<summary>先想 10 秒：递归调用后面的代码，什么时候执行？</summary>
+<p>等子层全部返回后才执行。每次函数调用都会在调用栈里占一层，记下当前执行位置；返回时弹出一层，再从递归调用的下一行继续。</p>
+</details>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>先看一个不需要传递结果、只负责输出的递归：</p>
+<pre data-no-enhance="1"><code class="language-php">&lt;?php
+function countUp($n = 0) {
+    $n++;
+    if ($n &lt; 10) {
+        echo $n;
+        countUp($n);
+    }
+}
+countUp();
+// 预期输出：123456789
+</code></pre>
+<p>参数从 0 增到 10 后条件失败，最深一层直接返回。因为 <code>echo</code> 写在递归调用之前，输出是 1 到 9 的升序。若函数只调用自身、没有终止判断，就会无限递归。</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/php-recursion-diagram.png" alt="再往下看：调用栈与三种“桥”（示意图）" width="2000" height="1220" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：再往下看：调用栈与三种“桥”</figcaption></figure>
+</p>
+<h2>再往下看：调用栈与三种“桥”</h2>
+<p>要把每层产生的结果汇总起来，常见做法有三种。它们都不是让局部变量凭空共享，而是让若干层操作同一份数据。</p>
+<h3>1. 引用参数</h3>
+<p>普通变量各有自己的存储位置，赋值互不影响。<code>$a = &amp; $b</code> 让两个名字指向同一个变量，改一个另一个也变。参数前加 <code>&amp;</code>，传入的就是原变量而非副本，各层便能向同一个结果数组追加数据。</p>
+<pre data-no-enhance="1"><code class="language-php">&lt;?php
+function collectByRef($a, &amp;$result) {
+    $a++;
+    if ($a &lt; 10) {
+        $result[] = $a;
+        collectByRef($a, $result);
+    }
+    echo $a;
+    return $result;
+}
+
+$list = [];
+collectByRef(0, $list);
+echo PHP_EOL;
+print_r($list);
+// 预期先输出：10987654321
+// 再输出包含 1 到 9 的数组
+</code></pre>
+<p>完整回声顺序是 <code>10987654321</code>，一些旧资料会漏掉最外层最后打印的 1。原因是 <code>echo</code> 在递归调用之后：程序先深入最深层，再沿调用栈逐层返回执行。数组则由引用共享，因此完整保留了 1 到 9。</p>
+<h3>2. 全局变量</h3>
+<p><code>global $result</code> 在函数内取得外部同名变量的引用。它的作用范围仍在函数内，但修改会反映到外部；不要再额外加 <code>&amp;</code>。这样写虽然省参数，却让函数隐式依赖外部状态，容易重名，也较难测试。</p>
+<pre data-no-enhance="1"><code class="language-php">&lt;?php
+$result = [];
+
+function collectByGlobal($a = 0) {
+    global $result;
+    $a++;
+    if ($a &lt; 10) {
+        $result[] = $a;
+        collectByGlobal($a);
+    }
+}
+
+collectByGlobal();
+print_r($result);
+// 预期输出：Array ( [0] =&gt; 1 ... [8] =&gt; 9 )
+</code></pre>
+<h3>3. 静态变量</h3>
+<p>类里常见 <code>static</code>，这里用的是函数内的静态局部变量：它只在第一次调用时初始化，之后保留上次的值。先看计数：</p>
+<pre data-no-enhance="1"><code class="language-php">&lt;?php
+function tick() {
+    static $count = 0;
+    echo $count;
+    $count++;
+}
+tick(); tick(); tick(); tick(); tick();
+// 预期输出：01234
+</code></pre>
+<p>输出不是 <code>00000</code>，而是 <code>01234</code>；第一次之后的 <code>static $count = 0</code> 不再重新赋值。把它当桥，所有递归层会共用同一份静态数组：</p>
+<pre data-no-enhance="1"><code class="language-php">&lt;?php
+function collectByStatic($a = 0) {
+    static $result = [];
+    $a++;
+    if ($a &lt; 10) {
+        $result[] = $a;
+        collectByStatic($a);
+    }
+    return $result;
+}
+
+print_r(collectByStatic());
+// 预期输出：Array ( [0] =&gt; 1 ... [8] =&gt; 9 )
+</code></pre>
+<p>但静态变量在多次独立调用之间也会保留；再调用一次，1 到 9 会被再追加一遍。需要每次都得到干净结果时，应显式重置，或改用参数和返回值。</p>
+</p>
+<h2>对比</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>引用参数</th>
+<th><code>global</code></th>
+<th><code>static</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>数据从哪里来</td>
+<td>调用时显式传入</td>
+<td>函数外的全局变量</td>
+<td>函数内的静态存储</td>
+</tr>
+<tr>
+<td>生命周期</td>
+<td>随传入变量，函数外仍可读取</td>
+<td>整个脚本运行期间</td>
+<td>首次调用后跨调用保留</td>
+</tr>
+<tr>
+<td>可读性与测试</td>
+<td>较清晰，但参数较多</td>
+<td>依赖隐蔽，容易冲突</td>
+<td>状态最隐蔽，容易残留</td>
+</tr>
+<tr>
+<td>适合场景</td>
+<td>收集结果、修改外部数组</td>
+<td>小脚本或旧代码</td>
+<td>简单计数、一次性缓存</td>
+</tr>
+</tbody>
+</table>
+<p><strong>口诀：</strong>桥梁要看得见，优先传参和返回；<code>global</code>、<code>static</code> 少当长期方案。</p>
+</p>
+<h2>实战：从嵌套数组到无限级分类</h2>
+<h3>1. 递归替换嵌套数组内容</h3>
+<p>数组里还可能套着数组。先判断当前值：是数组就逐个递归，是字符串才把尖括号替换为花括号；每个分支都要把结果返回，并写回当前位置。</p>
+<pre data-no-enhance="1"><code class="language-php">&lt;?php
+function replaceBrackets($value) {
+    if (is_array($value)) {
+        foreach ($value as $key =&gt; $item) {
+            $value[$key] = replaceBrackets($item);
+        }
+        return $value;
+    }
+    return str_replace(['&lt;', '&gt;'], ['{', '}'], $value);
+}
+
+$data = ['&lt;小猫&gt;', ['&lt;小狗&gt;', ['&lt;兔子&gt;']], '&lt;狐狸&gt;'];
+print_r(replaceBrackets($data));
+// 预期各层尖括号都变成花括号：
+// [0] =&gt; {小猫}，[1][0] =&gt; {小狗}，[1][1][0] =&gt; {兔子}
+</code></pre>
+<h3>2. 无限级分类</h3>
+<p>MySQL 表 <code>class</code> 有三个字段：<code>id mediumint(6) NOT NULL AUTO_INCREMENT</code>（主键）、<code>title varchar(30) NOT NULL</code>、<code>pid mediumint(6) NOT NULL DEFAULT 0</code>。pid 指向上级分类，0 表示顶级。旧例使用 MyISAM 与 utf8，新项目通常选 InnoDB 与 utf8mb4。</p>
+<p>假设数据为：1 数码/0、2 手机/1、3 手机壳/2、4 图书/0。核心做法是查询 <code>pid = 当前 id</code> 的子类，再把每个子类 id 交给同一函数，如此反复，层级数量不受固定循环层数限制。数据库连接可放进 <code>connect.php</code> 再引入。</p>
+<p>下面用 PDO（PHP 的统一数据库接口）替代已移除的 <code>mysql_query</code> 系列，并用预处理绑定参数，避免拼接 SQL。</p>
+<pre data-no-enhance="1"><code class="language-php">&lt;?php
+// 本地运行前换成你的数据库账号
+$pdo = new PDO('mysql:host=127.0.0.1;dbname=test;charset=utf8mb4', 'root', '');
+$pdo-&gt;setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+
+function getArray(PDO $pdo, $pid = 0) {
+    $stmt = $pdo-&gt;prepare('SELECT id, title FROM `class` WHERE pid = ? ORDER BY id');
+    $stmt-&gt;execute([$pid]);
+    $rows = $stmt-&gt;fetchAll(PDO::FETCH_ASSOC);
+
+    foreach ($rows as $i =&gt; $row) {
+        $rows[$i]['id'] = (int) $row['id'];
+        $rows[$i]['list'] = getArray($pdo, (int) $row['id']);
+    }
+    return $rows;
+}
+
+function renderHtml(array $rows) {
+    if (!$rows) return '';
+    $html = '&lt;ul&gt;';
+    foreach ($rows as $row) {
+        $html .= '&lt;li&gt;' . $row['id'] . '--' . htmlspecialchars($row['title']);
+        $html .= renderHtml($row['list']) . '&lt;/li&gt;';
+    }
+    return $html . '&lt;/ul&gt;';
+}
+
+$list = getArray($pdo, 0);
+echo json_encode($list, JSON_UNESCAPED_UNICODE), PHP_EOL;
+echo renderHtml($list);
+</code></pre>
+<p>预期 JSON 为：<code>[{"id":1,"title":"数码","list":[{"id":2,"title":"手机","list":[{"id":3,"title":"手机壳","list":[]}]}]},{"id":4,"title":"图书","list":[]}]</code>；字符串版则得到对应的嵌套 <code>&lt;ul&gt;&lt;li&gt;1--数码...&lt;/ul&gt;</code> 列表。</p>
+<p>推荐返回数组：调试时可用 <code>print_r($list)</code> 查看，前端可直接接收 <code>json_encode</code> 的结果，生成树形列表或下拉框；字符串更适合直接输出页面。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th><code>echo</code> 写在递归调用之前</th>
+<th><code>echo</code> 写在递归调用之后</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>代码骨架</td>
+<td><code>echo $n; f($n + 1);</code></td>
+<td><code>f($n + 1); echo $n;</code></td>
+</tr>
+<tr>
+<td>执行时机</td>
+<td>进入下一层之前就打印</td>
+<td>等子层全部返回、逐层弹栈时才打印</td>
+</tr>
+<tr>
+<td>输出顺序</td>
+<td>正序（由小到大）</td>
+<td>逆序（由大到小）</td>
+</tr>
+<tr>
+<td>本文对照</td>
+<td><code>countUp()</code> 输出 <code>123456789</code></td>
+<td><code>collectByRef()</code> 回声 <code>10987654321</code></td>
+</tr>
+<tr>
+<td>用途侧重</td>
+<td>边深入边输出，不汇总结果</td>
+<td>先收集结果，回程时统一输出或返回</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<code>echo</code> 在前是正序，<code>echo</code> 在后是逆序——它决定“深入时打印”还是“回程时打印”。</p>
+</p>
+<h2>易错点（先错后对）</h2>
+<ol>
+<li><strong>错：</strong>没有终止条件，或参数离终止越来越远。<strong>对：</strong>先写“何时停”，再检查每次递归都朝停止方向前进。</li>
+<li><strong>错：</strong>把 <code>[]</code> 或函数返回值直接传给引用参数。<strong>对：</strong>先赋给变量，再传变量；引用参数需要能被引用的实体。</li>
+<li><strong>错：</strong>以为 <code>static</code> 每次调用都会得到独立结果。<strong>对：</strong>它跨调用保留；需要干净结果时显式重置，或优先用返回值。</li>
+<li><strong>错：</strong>数组递归时忘了返回子结果。<strong>对：</strong>把递归返回值赋回当前元素，并让每个分支都有 <code>return</code>。</li>
+<li><strong>错：</strong>在 SQL 中拼接外部输入。<strong>对：</strong>像示例一样使用预处理和参数绑定。</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>递归</th>
+<th>循环</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>适合的数据结构</td>
+<td>天然分层：树、嵌套数组、分治问题</td>
+<td>线性序列、固定次数重复</td>
+</tr>
+<tr>
+<td>终止控制</td>
+<td>必须有基准条件，且每层都向基准推进</td>
+<td>由循环条件和迭代变量控制</td>
+</tr>
+<tr>
+<td>每次开销</td>
+<td>函数调用与压栈，开销更大</td>
+<td>通常更省，没有逐层调用成本</td>
+</tr>
+<tr>
+<td>深度风险</td>
+<td>层数过深可能耗尽调用栈，PHP 也没有尾调用优化</td>
+<td>不受调用栈层数限制</td>
+</tr>
+<tr>
+<td>结果汇总方式</td>
+<td>返回值逐层带回，或借助引用参数、<code>global</code>、<code>static</code></td>
+<td>一个局部累加变量即可</td>
+</tr>
+<tr>
+<td>本文例子</td>
+<td>无限级分类 <code>getArray()</code>、嵌套数组 <code>replaceBrackets()</code></td>
+<td>1 到 9 的计数更适合普通 <code>for</code> / <code>while</code></td>
+</tr>
+</tbody>
+</table>
+<p>口诀：先看结构是否天然分层——树和嵌套数组用递归，线性序列用循环；层级深时还要防栈溢出。</p>
+</p>
+<h2>再深入一点：递归不是越多越好</h2>
+<p>递归适合天然分层的树和嵌套数组；线性的 1 到 9 用循环更简单。递归层数很深时可能耗尽调用栈，PHP 也没有尾调用优化。无限级分类按节点逐个查库会产生大量查询，小数据可以接受；数据量大时，可一次取出全表后在内存中建树或做缓存。能用参数和返回值表达清楚时，尽量别依赖 <code>global</code> 和 <code>static</code>。</p>
+</p>
+<h2>一句话记住</h2>
+<blockquote>
+<p>递归先写停下来的条件，再让每层只做一小步，并用明确的桥把结果带回。</p>
+</blockquote>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://www.php.net/manual/zh/functions.user-defined.php">PHP 手册：用户自定义函数</a></li>
+<li><a href="https://www.php.net/manual/zh/language.references.php">PHP 手册：引用</a></li>
+<li><a href="https://www.php.net/manual/zh/language.variables.scope.php">PHP 手册：变量作用域</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/php-recursion/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/php-recursion/" title="实例助你理解php递归函数原理及调用方法" target="_blank" rel="external">https://www.pingquan.vip/php-recursion/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3296/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3296/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2654/" title="C++ std::numbers::pi 常量 – 圆周率π"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3124/" title="PHP 命名空间"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

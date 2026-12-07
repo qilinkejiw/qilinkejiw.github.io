@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>std::string 与 string_view：SSO、COW 与所有权边界 | 麒麟科技</title>
+  <meta name="description" content="这篇讲解面向已经用过 std::string、但还不清楚 s…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="std::string 与 string_view：SSO、COW 与所有权边界">
+  <meta property="og:url" content="https://www.pingquan.vip/stl-11-string/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇讲解面向已经用过 std::string、但还不清楚 s…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/stl-11-string/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/stl-11-string-diagram.png">
+  <meta property="article:published_time" content="2024-07-26T09:00:00">
+  <meta property="article:modified_time" content="2026-11-15T12:32:38">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="SSO">
+  <meta property="article:tag" content="STL">
+  <meta property="article:tag" content="string">
+  <meta property="article:tag" content="string_view">
+  <meta property="article:tag" content="内存管理">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/stl-11-string-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-49800" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/stl-11-string/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">std::string 与 string_view：SSO、COW 与所有权边界</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/stl-11-string/" target="_blank">
+            <time datetime="2024-07-26T09:00:00" itemprop="datePublished">2024-07-26</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/sso/" rel="tag" target="_blank">SSO</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/stl/" rel="tag" target="_blank">STL</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/string/" rel="tag" target="_blank">string</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/string_view/" rel="tag" target="_blank">string_view</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%86%85%e5%ad%98%e7%ae%a1%e7%90%86/" rel="tag" target="_blank">内存管理</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/stl-11-string/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/stl-11-string/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/stl-11-string/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      </p>
+<p><em>这篇讲解面向已经用过 std::string、但还不清楚 std::string_view 的 C++ 学习者；按“直觉—用法—原理—边界”的顺序读，就能把两者放进正确的使用场景。</em></p>
+<h2>学完你能做什么</h2>
+</p>
+<ul>
+<li>判断一块字符内存归谁所有，并据此选择 <code>std::string</code> 或 <code>std::string_view</code>。</li>
+<li>用 <code>size</code>、<code>capacity</code>、<code>substr</code>、<code>find</code>、<code>append</code> 完成常见字符串操作。</li>
+<li>用 <code>remove_prefix</code> 和 <code>starts_with</code> 做只读切片与判断。</li>
+</p>
+<li>解释 SSO、堆缓冲和扩容为什么会影响性能。</li>
+<li>识别临时对象造成的悬空 view，并写出安全替代方案。</li>
+</ul>
+<h2>先建立直觉：谁真正拥有字符内存</h2>
+<p>把 <code>std::string</code> 想成一本可以改写的笔记本：字符写在它管理的页面上，页面不够时可以换更大的本子。<code>std::string_view</code> 则像夹在书里的取景框，只记录“从哪里开始看、看多少个字符”，并不拥有那些字符。</p>
+<p>更具体地说，view 通常只保存一个指向首字符的指针和一个长度。它能读取字符，却不能通过它修改内容，也不负责释放内存。因此真正的分界线不是“哪个接口更像字符串”，而是“谁保证字符活着”。</p>
+<details>
+<summary>先想 10 秒：view 不拥有字符，为什么按值传参仍可能很便宜？</summary>
+<p>因为复制 view 时，复制的是地址和长度，而不是逐个复制字符。在常见 64 位平台上，这个对象通常约占两个机器字；但字符本身是否仍然有效，仍要由调用方保证。</p>
+</details>
+<h2>从最简单的用法开始</h2>
+<p><code>std::string</code> 自己管理一块长度可变的字符缓冲区。<code>size()</code> 给出有效字符数，<code>capacity()</code> 给出当前已分配容量；<code>substr()</code> 返回一份新的 string，<code>find()</code> 返回目标子串的位置，<code>append()</code> 在尾部追加内容。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;string&gt;
+#include &lt;string_view&gt;
+
+void print(std::string_view sv) {
+    std::cout &lt;&lt; sv.size() &lt;&lt; ' ' &lt;&lt; sv &lt;&lt; '\n';
+}
+
+int main() {
+    std::string s = "hello";
+    std::cout &lt;&lt; s.size() &lt;&lt; ' '
+              &lt;&lt; (s.capacity() &gt;= s.size()) &lt;&lt; '\n';
+
+    print(s);
+    print("literal");
+
+    char arr[] = "array";
+    print(arr);
+
+    std::cout &lt;&lt; s.find("ll") &lt;&lt; '\n';
+
+    std::string t = s.substr(1, 3);
+    t.append("!");
+    std::cout &lt;&lt; t &lt;&lt; '\n';
+
+    std::string_view sv = "abcdef";
+    sv.remove_prefix(2);
+    std::cout &lt;&lt; sv.substr(0, 3) &lt;&lt; '\n';
+    std::cout &lt;&lt; std::boolalpha
+              &lt;&lt; sv.starts_with("cd") &lt;&lt; '\n';
+}
+</code></pre>
+<p>预期输出如下；其中 <code>starts_with</code> 需要 C++20：</p>
+<pre><code>5 1
+5 hello
+7 literal
+5 array
+2
+ell!
+cde
+true</code></pre>
+<p><code>print</code> 只接收一个 view，却可以接收 string、字符串字面量和字符数组。前两种来源无需先构造临时 string，这正是只读参数使用 view 的常见理由。<code>sv.substr(0, 3)</code> 得到的仍是 view，<code>sv.starts_with("cd")</code> 则只做前缀判断，不会改动原字符。</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/stl-11-string-diagram.png" alt="再往下看：SSO、堆缓冲与 capacity（原理）（示意图）" width="2000" height="1120" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：再往下看：SSO、堆缓冲与 capacity（原理）</figcaption></figure>
+<h2>再往下看：SSO、堆缓冲与 capacity（原理）</h2>
+<p>短字符串优化（SSO）指标准库把较短的字符直接放进 string 对象内部，从而省掉一次堆分配。只有超过实现设定的门槛，才会另外申请堆内存。常见实现中，libstdc++ 往往能直接容纳约 15 个 char，libc++ 往往约为 22 个；这些数字属于实现细节，不是标准承诺，不能写进可移植性判断。</p>
+<p><code>size</code> 是“当前真正有几个有效字符”，<code>capacity</code> 是“已经准备好多少空间”。容量可能大于长度，多出的部分留给后续增长。缓冲区不够时，实现通常会申请更大的空间，把字符搬过去，再释放旧空间；按几何级数扩容意味着单次追加偶尔要搬很多字符，但长期平均到每次只增加常数级工作量，也就是均摊 O(1)。</p>
+<p>写时复制（COW）是另一种历史方案：多个 string 先共享同一块缓冲，真正写入时才复制。C++11 起，标准对 string 的引用和迭代器有效性提出了更严格、地址变化更可预测的要求；共享缓冲在写入时突然换地址，与这些要求冲突，因此现代 libstdc++ 和 libc++ 不再采用 COW。看到老教材把 COW 当作“std::string 的默认行为”，需要结合时代背景理解。</p>
+</p>
+<h2>对比：存储还是观察</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>std::string</th>
+<th>std::string_view</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>所有权</td>
+<td>拥有并管理字符缓冲区</td>
+<td>不拥有，只观察别人的字符</td>
+</tr>
+<tr>
+<td>能否修改</td>
+<td>可以增删改字符</td>
+<td>只读窗口，不能通过它改写</td>
+</tr>
+<tr>
+<td>生命周期</td>
+<td>对象活着，字符就有归属</td>
+<td>源字符必须活得更久</td>
+</tr>
+<tr>
+<td>典型用途</td>
+<td>保存、拼接、返回新字符串</td>
+<td>只读参数、解析、切片</td>
+</tr>
+<tr>
+<td>拷贝成本</td>
+<td>可能复制字符并分配内存</td>
+<td>通常只复制地址和长度</td>
+</tr>
+</tbody>
+</table>
+<p>记法：需要保管内容就选 string；只需要临时观察就选 view；观察本身不会替源数据续命。</p>
+</p>
+<h2>实战：把只读参数写成 string_view</h2>
+</p>
+<p>下面这个函数统计空格数。它不保存参数，也不改写参数，因此用 view 很合适：调用者传入 string 或字面量时，都不必先为参数生成一份字符副本。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;string&gt;
+#include &lt;string_view&gt;
+
+int count_spaces(std::string_view text) {
+    int count = 0;
+    for (char ch : text) {
+        if (ch == ' ') {
+            ++count;
+        }
+    }
+    return count;
+}
+
+int main() {
+    std::string sentence = "a b c";
+    std::cout &lt;&lt; count_spaces(sentence) &lt;&lt; '\n';
+    std::cout &lt;&lt; count_spaces("one two") &lt;&lt; '\n';
+}
+</code></pre>
+<p>预期输出：</p>
+<pre><code>2
+1</code></pre>
+<p>如果函数需要把参数保存到成员变量、在函数返回后继续使用，或者需要修改内容，就应接收或保存 <code>std::string</code>。view 适合“马上看、立即用完”的场景。</p>
+<h2>易错点：先错后对</h2>
+</p>
+<p><strong>错误：</strong><code>std::string_view sv = s.substr(1, 3);</code>。string 的 <code>substr</code> 返回一份临时 string，view 却只记住它的字符地址；表达式结束后临时对象销毁，sv 就悬空了。<strong>正确：</strong>先保存 <code>std::string tmp = s.substr(1, 3);</code>，再让 view 观察 tmp；或者直接写 <code>std::string_view(s).substr(1, 3)</code>，让结果观察仍然存活的 s。</p>
+<details>
+<summary>先想 10 秒：<code>s.substr(1, 3)</code> 产生的 string 活到什么时候？</summary>
+<p>活到包含它的完整表达式结束，也就是分号处。view 复制地址时不会延长这个临时 string 的寿命。</p>
+</details>
+<p>另一个短陷阱是 <code>std::string_view sv = std::string("x") + "y";</code>：右侧先产生临时 string，分号处临时对象消失，sv 同样悬空。<strong>若必须保存 view，就要让来源对象的寿命覆盖它的全部使用期；否则保存 std::string。</strong></p>
+<p>把 view 存进对象也很容易出错。若源 string 先析构，对象里的地址就失去意义。<strong>正确做法是：需要所有权时存 string；坚持存 view 时，要明确约定并提供源的生命周期保证。</strong></p>
+<table>
+<thead>
+<tr>
+<th>使用场景</th>
+<th>推荐选择</th>
+<th>关键原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>函数只读参数，调用后立即用完</td>
+<td><code>std::string_view</code></td>
+<td>接受 string、字面量和字符数组，通常不必复制字符</td>
+</tr>
+<tr>
+<td>需要保存、修改或返回内容</td>
+<td><code>std::string</code></td>
+<td>拥有缓冲区，生命周期由对象自己管理</td>
+</tr>
+<tr>
+<td>需要传给要求 <code>const char*</code> 的 C API</td>
+<td>先构造 <code>std::string</code>，再用 <code>c_str()</code></td>
+<td>view 的 <code>data()</code> 不保证以 <code>'\0'</code> 结尾</td>
+</tr>
+<tr>
+<td>准备观察临时拼接或临时 <code>substr</code> 的结果</td>
+<td>先保存成 <code>std::string</code></td>
+<td>临时 string 结束后，view 会指向已经销毁的内存</td>
+</tr>
+</tbody>
+</table>
+<h2>再深入一点：空字符结尾与接口边界</h2>
+</p>
+<p>view 的 <code>data()</code> 不保证在长度之后还有一个 <code>'\0'</code>。它可能只覆盖原字符串的一段，也可能来自 <code>remove_prefix</code> 或 view 的 <code>substr</code>。因此不能想当然地把 <code>sv.data()</code> 交给要求 C 字符串的 API，否则对方可能越过 view 的终点继续读。</p>
+<p>需要 C 字符串时，先复制成拥有结尾符的 string，例如 <code>std::string owned(sv);</code>，再使用 <code>owned.c_str()</code>。只有确认来源本来就是完整字面量，且 view 长度包含整个字面量时，才能依赖其结尾符。</p>
+<p>还要注意：view 只负责“指过去”，不阻止源头发生变化。修改 string 可能触发扩容和搬家，此时旧 view 会失效；即使字符位于对象内部的 SSO 区域，移动整个 string 也可能让内部地址变化。最稳妥的规则仍是：在 view 的使用期间，源对象保持存活，且不发生会移动字符缓冲的操作。</p>
+<h2>一句话记住</h2>
+<p>string 是仓库，view 是取景框：仓库还在，取景才成立；取景框不搬货，也不保证仓库不拆。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/string/basic_string">cppreference：std::basic_string</a>，查看容量、修改和元素访问接口。</li>
+<li><a href="https://zh.cppreference.com/w/cpp/string/basic_string_view">cppreference：std::basic_string_view</a>，重点核对视图接口的生命周期说明。</li>
+<li><a href="https://zh.cppreference.com/w/cpp/string/basic_string_view/substr">cppreference：string_view::substr</a>，对照 string 的 substr 理解“返回视图”和“返回副本”的区别。</li>
+</ul>
+<p><br />
+<!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/stl-11-string/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/stl-11-string/" title="std::string 与 string_view：SSO、COW 与所有权边界" target="_blank" rel="external">https://www.pingquan.vip/stl-11-string/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49800/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49800/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49801/" title="vector&lt;bool&gt; 与 bitset：位容器、代理引用与选型"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/28112/" title="std::priority_queue 深入讲解：堆、Top-K 与 Dijkstra"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

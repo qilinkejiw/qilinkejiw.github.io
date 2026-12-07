@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>boost.lockfree：现成无锁队列的边界 | 麒麟科技</title>
+  <meta name="description" content="面向已经会用 std::thread、但还不熟悉无锁容器的 …">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="boost.lockfree：现成无锁队列的边界">
+  <meta property="og:url" content="https://www.pingquan.vip/%e6%97%a0%e9%94%81%e7%bb%93%e6%9e%84-boost-lockfree/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="面向已经会用 std::thread、但还不熟悉无锁容器的 …">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/%e6%97%a0%e9%94%81%e7%bb%93%e6%9e%84-boost-lockfree/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/e697a0e99481e7bb93e69e84-boost-lockfree-diagram.png">
+  <meta property="article:published_time" content="2024-08-17T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T07:09:17">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="CAS">
+  <meta property="article:tag" content="性能优化">
+  <meta property="article:tag" content="数据结构">
+  <meta property="article:tag" content="无锁编程">
+  <meta property="article:tag" content="锁">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/e697a0e99481e7bb93e69e84-boost-lockfree-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-4944" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/%e6%97%a0%e9%94%81%e7%bb%93%e6%9e%84-boost-lockfree/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">boost.lockfree：现成无锁队列的边界</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/%e6%97%a0%e9%94%81%e7%bb%93%e6%9e%84-boost-lockfree/" target="_blank">
+            <time datetime="2024-08-17T09:00:00" itemprop="datePublished">2024-08-17</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/cas/" rel="tag" target="_blank">CAS</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">性能优化</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%95%b0%e6%8d%ae%e7%bb%93%e6%9e%84/" rel="tag" target="_blank">数据结构</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%97%a0%e9%94%81%e7%bc%96%e7%a8%8b/" rel="tag" target="_blank">无锁编程</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e9%94%81/" rel="tag" target="_blank">锁</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/%e6%97%a0%e9%94%81%e7%bb%93%e6%9e%84-boost-lockfree/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/%e6%97%a0%e9%94%81%e7%bb%93%e6%9e%84-boost-lockfree/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/%e6%97%a0%e9%94%81%e7%bb%93%e6%9e%84-boost-lockfree/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>面向已经会用 <code>std::thread</code>、但还不熟悉无锁容器的 C++ 学习者：先运行最小例子，再阅读并发边界，最后用原理理解这些行为。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能按生产者和消费者的数量，在 <code>spsc_queue</code>、<code>queue</code>、<code>stack</code> 中做出选择。</li>
+<li>能解释 <code>push</code>/<code>pop</code> 为什么返回布尔值，以及空队列该如何收尾。</li>
+<li>能区分运行时容量、<code>fixed_sized</code> 和编译期 <code>capacity&lt;N&gt;</code>。</li>
+<li>能说明默认 <code>boost::lockfree::queue</code> 为什么不一定严格无锁。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/e697a0e99481e7bb93e69e84-boost-lockfree-diagram.png" alt="先建立直觉：一条会满的传送带（示意图）" width="2000" height="1320" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：一条会满的传送带</figcaption></figure>
+</p>
+<h2>先建立直觉：一条会满的传送带</h2>
+<p>普通队列遵循“先放先取”。线程安全版本允许多个线程同时访问，调用方不必再用互斥锁把整段操作包起来。这里的“无锁”是指通过原子操作推进状态，而不是说任何配置下都不会短暂等待。</p>
+<p>Boost.Lockfree 在 1.56 中主要提供 <code>queue</code> 和 <code>stack</code> 两类容器；<code>queue</code> 另有一个面向单生产者、单消费者的实现 <code>spsc_queue</code>。spsc 是 single producer / single consumer 的缩写。</p>
+<details>
+<summary>先想 10 秒：队列满了以后，<code>push</code> 会等待吗？</summary>
+<p>有界队列不会。它直接返回 <code>false</code>，由调用者决定重试、丢弃还是先做别的事。</p>
+</details>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>先不涉及多线程，只确认 API 的用法。下面容量为 4，<code>push</code> 成功时输出 1，<code>pop</code> 通过引用取出元素。</p>
+<p class="wap-env-note" data-smartfix-env-note="1"><strong>运行环境说明：</strong>依赖 boost.lockfree 三方库，需在本机安装后编译。 因此本文代码块以静态展示为主，不在实训台生成运行按钮。</p>
+<pre><code class="language-cpp">#include &lt;boost/lockfree/spsc_queue.hpp&gt;
+#include &lt;iostream&gt;
+
+int main() {
+    boost::lockfree::spsc_queue&lt;int&gt; q{4};
+    std::cout &lt;&lt; q.push(7) &lt;&lt; ' ' &lt;&lt; q.push(9) &lt;&lt; 'n';
+
+    int value = 0;
+    while (q.pop(value)) {
+        std::cout &lt;&lt; value &lt;&lt; 'n';
+    }
+}</code></pre>
+<p>预期输出：</p>
+<pre><code>1 1
+7
+9</code></pre>
+<p><code>push</code>/<code>pop</code> 都返回 <code>bool</code>；队列满或空时分别是 <code>false</code>。按单产单消的约定并发调用时，不需要外部锁，但这个前提不能丢。</p>
+<table>
+<thead>
+<tr>
+<th>操作</th>
+<th>作用</th>
+<th>空/满时</th>
+<th>适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>push(v)</code></td>
+<td>写入一个元素</td>
+<td>满返回 <code>false</code>；成功返回 <code>true</code></td>
+<td>单生产者写入，按需重试、丢弃或先做别的事</td>
+</tr>
+<tr>
+<td><code>pop(v)</code></td>
+<td>通过引用取出一个元素</td>
+<td>空返回 <code>false</code>；成功返回 <code>true</code></td>
+<td>单消费者逐元素读取</td>
+</tr>
+<tr>
+<td><code>consume_one(fn)</code></td>
+<td>弹出一个值交给 lambda</td>
+<td>空时本次不处理</td>
+<td>消费者拿到即处理单个值</td>
+</tr>
+<tr>
+<td><code>consume_all(fn)</code></td>
+<td>反复取，直到调用时队列为空</td>
+<td>可能暂时为空</td>
+<td>批量消费与收尾排空</td>
+</tr>
+</tbody>
+</table>
+<p>要点：<code>consume_all</code> 只保证“排到调用那一刻为空”；生产者 <code>join</code> 后还要再排空一次，避免消费者提前退出导致漏数。</p>
+</p>
+<h2>再往下看：环形缓冲区如何表示空和满</h2>
+<p>环形缓冲把固定空间首尾相接：生产者写尾部，消费者读头部。读到空位置时 <code>pop</code> 返回 <code>false</code>；写满一圈时 <code>push</code> 返回 <code>false</code>。因此是否阻塞由调用者控制，容器不会偷偷等待。</p>
+<p><code>consume_one</code> 把弹出的值直接交给 lambda；<code>consume_all</code> 反复取，直到调用时队列为空。一个常见写法是：生产者放 1 到 100，消费者循环取出并累加，两个线程 <code>join</code> 后主线程再补一次消费。容量 100 恰好容纳最坏情况，所以可以不检查 <code>push</code>；总和是 5050。</p>
+<details>
+<summary>先想 10 秒：两个线程都 <code>join</code> 了，为什么还要再消费一次？</summary>
+<p>消费者可能跑得比生产者快，看到队列暂时为空就退出。生产者结束后已不可能再新增元素，此时再排空一次，才能保证没有漏数。</p>
+</details>
+</p>
+<h2>对比</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th><code>spsc_queue</code></th>
+<th><code>queue</code></th>
+<th><code>stack</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>并发模型</td>
+<td>一个生产者、一个消费者</td>
+<td>多生产者、多消费者</td>
+<td>多线程，后进先出</td>
+</tr>
+<tr>
+<td>容量</td>
+<td>环形缓冲；构造参数或 <code>capacity&lt;N&gt;</code></td>
+<td>默认按需扩容；可用 <code>fixed_sized&lt;true&gt;</code> 或 <code>capacity&lt;N&gt;</code></td>
+<td>与 <code>queue</code> 类似，支持固定或编译期容量</td>
+</tr>
+<tr>
+<td>满队列时</td>
+<td><code>push</code> 返回 <code>false</code></td>
+<td>固定模式返回 <code>false</code>；动态模式尝试扩容</td>
+<td>固定模式返回 <code>false</code></td>
+</tr>
+<tr>
+<td>严格无锁性</td>
+<td>按单产单消契约使用时可保持无锁</td>
+<td>默认受分配器影响，不保证严格无锁</td>
+<td>同样取决于容量和分配行为</td>
+</tr>
+</tbody>
+</table>
+<p><strong>口诀：单产单消用 spsc，多线程通吃用 queue，后进先出用 stack；要可预测就先设上限。</strong></p>
+</p>
+<h2>实战：有界 SPSC 的完整小例子</h2>
+<p>下面把容量固定在编译期。生产者遇到满队列就 <code>yield</code> 后重试；消费者用 <code>consume_one</code>；<code>join</code> 后主线程用 <code>consume_all</code> 收尾。</p>
+<pre><code class="language-cpp">#include &lt;boost/lockfree/policies.hpp&gt;
+#include &lt;boost/lockfree/spsc_queue.hpp&gt;
+#include &lt;iostream&gt;
+#include &lt;thread&gt;
+
+namespace lf = boost::lockfree;
+lf::spsc_queue&lt;int, lf::capacity&lt;8&gt;&gt; q;
+long long sum = 0;
+
+void produce() {
+    for (int i = 1; i &lt;= 20; ++i) {
+        while (!q.push(i)) {
+            std::this_thread::yield();
+        }
+    }
+}
+
+void consume() {
+    while (q.consume_one([](int v) { sum += v; })) {
+    }
+}
+
+int main() {
+    std::thread producer{produce};
+    std::thread consumer{consume};
+    producer.join();
+    consumer.join();
+    q.consume_all([](int v) { sum += v; });
+    std::cout &lt;&lt; sum &lt;&lt; 'n';
+}</code></pre>
+<p>预期输出：<code>210</code>。<code>sum</code> 只由消费者写，主线程在 <code>join</code> 后才继续写，因此这里不需要原子变量。</p>
+<p>如果增加到两个消费者，就不能再用 <code>spsc_queue</code>，应改用 <code>boost::lockfree::queue</code>，并把累加变量改成 <code>std::atomic&lt;int&gt;</code>。默认 <code>queue</code> 的构造参数只是初始容量，元素更多时会动态申请内存；如果希望 10000 就是上限，可使用 <code>fixed_sized&lt;true&gt;</code>，超过上限时 <code>push</code> 返回 <code>false</code>。10000 个元素全部取出后，总和是 50005000。</p>
+</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>错：</strong>消费者的 <code>while (pop)</code> 结束，就代表所有元素都到齐了。<strong>对：</strong>消费者可能提前看到空队列；应在生产者 <code>join</code> 后补一次 <code>consume_all</code>，或者用结束标记协调。</li>
+<li><strong>错：</strong>多个消费者仍共用 <code>spsc_queue</code>。<strong>对：</strong>SPSC 是单产单消契约，增加消费者就应换成 <code>queue</code>，共享累加变量也要原子化。</li>
+<li><strong>错：</strong>名字带 lockfree，就认为默认 <code>queue</code> 永不阻塞。<strong>对：</strong>动态扩容可能进入分配器，而分配器可能加锁；对延迟敏感时，应预留足够容量或改用固定容量。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>默认 <code>queue</code></th>
+<th><code>fixed_sized&lt;true&gt;</code></th>
+<th><code>capacity&lt;N&gt;</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>容量上限</td>
+<td>构造参数只是初始容量，不足时自动增长</td>
+<td>构造参数即上限，不自动增长</td>
+<td>编译期固定为 <code>N</code>，隐含 <code>fixed_sized&lt;true&gt;</code></td>
+</tr>
+<tr>
+<td>超限时 <code>push</code></td>
+<td>尝试向分配器申请节点扩容</td>
+<td>返回 <code>false</code></td>
+<td>返回 <code>false</code></td>
+</tr>
+<tr>
+<td>运行期扩容</td>
+<td>可能发生</td>
+<td>不发生</td>
+<td>不发生</td>
+</tr>
+<tr>
+<td>严格无锁性</td>
+<td>可能进入分配器而阻塞，不保证</td>
+<td>更可预测，仍需结合实际分配行为检查</td>
+<td>更可预测，仍需结合实际分配行为检查</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：要可预测先定上限；要彻底避免运行期扩容，直接使用 <code>capacity&lt;N&gt;</code>。</p>
+</p>
+<h2>再深入一点：所有权、内存序与分配</h2>
+<p>环形队列的关键是所有权：生产者只改写游标，消费者只读游标。实现用 release/acquire 保证“先把数据写好，再公布游标”，所以不必用一把大锁包住整个队列。只有多个生产者争抢同一写入位置时，才需要 CAS（比较并交换）这类原子操作。</p>
+<p>默认 <code>boost::lockfree::queue</code> 会按需管理节点，容量不足时向分配器申请内存；它默认的 <code>boost::lockfree::allocator</code> 基于 <code>std::allocator</code>，可能阻塞，因此不保证严格无锁。<code>fixed_sized&lt;true&gt;</code> 让上限由构造参数给定且不自动增长；<code>capacity&lt;N&gt;</code> 进一步在编译期固定容量，并隐含 <code>fixed_sized&lt;true&gt;</code>。动态模式可用 <code>reserve()</code> 提前准备节点，固定上限不能靠它突破。<code>stack</code> 的模板参数和成员函数与 <code>queue</code> 相近，只是取元素顺序为后进先出。</p>
+</p>
+<h2>一句话记住</h2>
+<p><strong>SPSC 用有界环形队列换低延迟，MPMC 用 queue 换通用性；只要涉及动态分配，就要重新检查“无锁”是否仍然成立。</strong></p>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://theboostcpplibraries.com/boost.lockfree">The Boost C++ Libraries：Boost.Lockfree</a></li>
+<li><a href="https://blog.csdn.net/qq_23350817/article/details/116498369">Boost.Lockfree 相关实践笔记</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/">cppreference 中文：C++ 标准库与原子操作</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：4944），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/%e6%97%a0%e9%94%81%e7%bb%93%e6%9e%84-boost-lockfree/" title="boost.lockfree：现成无锁队列的边界" target="_blank" rel="external">https://www.pingquan.vip/%e6%97%a0%e9%94%81%e7%bb%93%e6%9e%84-boost-lockfree/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4944/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4944/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4965/" title="Disruptor：环形缓冲与缓存友好设计"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4607/" title="无锁队列：从环形缓冲到 Disruptor"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

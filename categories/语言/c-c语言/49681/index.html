@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>编译：词法、语法、语义分析、IR、优化与代码生成 | 麒麟科技</title>
+  <meta name="description" content="这篇写给已经会写 C++、却说不清「编译器到底对我的代码做了…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="编译：词法、语法、语义分析、IR、优化与代码生成">
+  <meta property="og:url" content="https://www.pingquan.vip/compilation-phases/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇写给已经会写 C++、却说不清「编译器到底对我的代码做了…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/compilation-phases/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-four-stage.png">
+  <meta property="article:published_time" content="2024-12-17T09:00:00">
+  <meta property="article:modified_time" content="2026-11-15T12:32:30">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="编译">
+  <meta property="article:tag" content="编译原理">
+  <meta property="article:tag" content="编译器">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-four-stage.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-49681" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/compilation-phases/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">编译：词法、语法、语义分析、IR、优化与代码生成</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/compilation-phases/" target="_blank">
+            <time datetime="2024-12-17T09:00:00" itemprop="datePublished">2024-12-17</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%96%e8%af%91/" rel="tag" target="_blank">编译</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%96%e8%af%91%e5%8e%9f%e7%90%86/" rel="tag" target="_blank">编译原理</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%96%e8%af%91%e5%99%a8/" rel="tag" target="_blank">编译器</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/compilation-phases/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/compilation-phases/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/compilation-phases/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇写给已经会写 C++、却说不清「编译器到底对我的代码做了什么」的读者；建议按顺序读，先建立整体直觉，再照着命令把中间产物翻出来对照。</em></p>
+<figure><img decoding="async" src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-four-stage.png" alt="编译四个阶段" style="max-width:100%;height:auto"><figcaption>编译四阶段：预处理、编译、汇编、链接，以及最终装载运行</figcaption></figure>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能说出前端三关（词法、语法、语义）各自吃什么、吐什么，并各举一个典型报错。</li>
+<li>能解释 IR 为什么同时是优化平台和多后端的基础。</li>
+<li>能用 <code>g++ -S</code> 拿到汇编，用 <code>-fdump-tree-all</code> 或 <code>clang -emit-llvm</code> 找到中间产物。</li>
+<li>能在一段代码里指出哪些地方会被常量折叠、死代码消除、内联或循环优化动过。</li>
+<li>能说清后端三件事：指令选择、寄存器分配、汇编/机器码生成各解决什么问题。</li>
+</ul>
+</p>
+<h2>先建立直觉：编译像一次翻译出版</h2>
+<p>把编译想成把一本中文书译成英文并出版。前端负责「读懂」：先按字切词，再按语法搭出句子结构，最后核对指代和单位是否说得通。中端负责「编辑」：意思不能变，但可以删废话、合并重复、把绕口的句子改顺。后端负责「排版付印」：挑字体字号、安排版面位置、真正印成书。</p>
+<p>三个阶段的分工不是人为切着玩，而是因为「读懂一门语言」和「迁就一种 CPU」是两件独立的事，中间需要一层共同的表达方式。</p>
+<h2>从最简单的用法开始</h2>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+int square(int x) { return x * x; }
+
+int main() {
+    int a = 3 * 4 + 1;
+    int b = square(a);
+    int unused = a * 100;
+    std::cout &lt;&lt; a &lt;&lt; " " &lt;&lt; b &lt;&lt; "\n";
+    return 0;
+}</code></pre>
+<p>预期输出：</p>
+<pre><code class="language-text">13 169</code></pre>
+<p>用 <code>-O2</code> 编译时，三行代码分别被三件事改过：<code>3 * 4 + 1</code> 在编译期就算成了 13（常量折叠）；<code>square(a)</code> 这种小函数很可能被搬进调用点，于是 <code>13 * 13</code> 也在编译期算出 169（内联加常量折叠）；<code>unused</code> 算完没人用，被整个删掉（死代码消除）。程序输出不变，但机器指令少了很多。</p>
+<h2>再往下看：编译器内部发生了什么</h2>
+<h3>前端三关：词法、语法、语义</h3>
+<p><strong>词法分析</strong>把字符流切成 token（有类别的最小单元）。<code>int total = price * 2;</code> 会被切成关键字 <code>int</code>、标识符 <code>total</code>、符号 <code>=</code>、标识符 <code>price</code>、符号 <code>*</code>、数字 <code>2</code>、分号。遇到无法识别的字符，报错就停在这一关。</p>
+<p><strong>语法分析</strong>把 token 序列组织成 AST（抽象语法树），检查结构是否符合语法。少一个分号会得到类似 <code>expected ';' before ...</code> 的错误。AST 丢掉括号、分号这类形式细节，只保留「乘法节点的左边是 price、右边是 2」这样的结构。</p>
+<p><strong>语义分析</strong>在 AST 上查符号表、做类型检查，还会处理重载决议、模板实例化、const 与访问权限。把 <code>const char*</code> 赋给 <code>int</code> 这类错误到这一关才暴露。三关都过了，前端才会生成 IR。</p>
+<h3>IR：编译器的「通用中间语」</h3>
+<p>IR（中间表示）是介于源码和机器码之间、只给编译器自己看的程序形式。GCC 的 IR 叫 GIMPLE，它把复杂表达式拆成操作数不超过三个的语句；LLVM 的 IR 带类型、长得像汇编，既能存成文本也能存成二进制。两者通常都转成 SSA 形式——每个变量只被赋值一次，于是「这个值从哪来」一目了然，很多优化靠这个性质才写得干净。</p>
+<details>
+<summary>先想 10 秒：为什么不让每个前端直接生成汇编？</summary>
+<p>假设有 m 种语言、n 种 CPU，直连要写 m×n 条翻译路径；有了统一 IR，只需 m 个前端加 n 个后端，共 m+n。更关键的是，常量折叠、内联这些优化只需在 IR 上实现一遍，就能对所有语言、所有目标机器生效。</p>
+</details>
+<h3>中端：在不改语义的前提下改写</h3>
+<p>中端拿着一份 IR 反复跑一串 pass（处理步骤）：常量折叠把能算的先算掉；死代码消除删掉结果没人用的计算和永远走不到的分支；内联把小函数体搬进调用点，为后续的常量传播和特化铺路；循环优化包括把循环里不变的计算提到循环外、把 <code>i * 2</code> 这类乘法削弱成移位、展开循环体、以及向量化。</p>
+<details>
+<summary>先想 10 秒：这些 pass 的先后顺序有讲究吗？</summary>
+<p>有。先折叠常量，<code>if (false)</code> 才会出现，后面的死代码消除才有东西可删；先内联，被搬进来的函数体才会暴露新的常量。所以真实编译器把 pass 排成流水线，甚至反复跑几轮，而不是一次定型。</p>
+</details>
+<h3>后端：把 IR 落到真实机器上</h3>
+<p>后端先做<strong>指令选择</strong>，把 IR 里的操作匹配到目标指令，比如把乘加合成一条 <code>madd</code> 或用 <code>lea</code> 一次算完地址。再做<strong>寄存器分配</strong>，IR 里虚拟寄存器近乎无限，物理寄存器只有十几个，不够用的值要 spill（溢出）到栈上，于是多出成对的 load/store。最后<strong>生成汇编和机器码</strong>：<code>.s</code> 文本经汇编器变成 <code>.o</code> 目标文件，再由链接器拼成可执行文件。</p>
+<h2>对比：前端、中端、后端各管什么</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>前端</th>
+<th>中端</th>
+<th>后端</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>主要输入</td>
+<td>源码字符流</td>
+<td>前端产出的 IR</td>
+<td>优化后的 IR</td>
+</tr>
+<tr>
+<td>主要输出</td>
+<td>带类型的 AST 与初步 IR</td>
+<td>语义等价的优化后 IR</td>
+<td>汇编或机器码</td>
+</tr>
+<tr>
+<td>典型任务</td>
+<td>分词、建 AST、类型检查</td>
+<td>常量折叠、死代码消除、内联、循环优化</td>
+<td>指令选择、寄存器分配、发射指令</td>
+</tr>
+<tr>
+<td>最关心</td>
+<td>语言语义是否正确</td>
+<td>更快更小且语义不变</td>
+<td>目标 CPU 的指令与寄存器约束</td>
+</tr>
+<tr>
+<td>常见报错</td>
+<td>语法错、类型错</td>
+<td>一般不出错，极端情况报 ICE</td>
+<td>资源不足、内联汇编约束不匹配</td>
+</tr>
+<tr>
+<td>看得见的命令</td>
+<td>编译错误信息</td>
+<td><code>-fdump-tree-all</code>、<code>-emit-llvm</code></td>
+<td><code>-S</code> 得到 <code>.s</code></td>
+</tr>
+</tbody>
+</table>
+<p>口诀：前端管「对不对」，中端管「值不值」，后端管「落不落得下去」。</p>
+<table>
+<thead>
+<tr>
+<th>命令</th>
+<th>停在哪一阶段</th>
+<th>产物/看什么线索</th>
+<th>典型用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>g++ -E demo.cpp -o demo.i</code></td>
+<td>预处理后</td>
+<td><code>demo.i</code>，仍是 C++ 文本：头文件已展开、宏已替换</td>
+<td>确认 <code>#include</code>/<code>#define</code> 到底展开成了什么</td>
+</tr>
+<tr>
+<td><code>g++ -O2 -S demo.cpp -o demo.s</code></td>
+<td>编译（含中端优化）+ 出汇编</td>
+<td>看 <code>imul</code>/<code>mov</code>/<code>call</code>：有没有 <code>call square</code>、常量是否已是 169</td>
+<td>判断内联与常量折叠是否发生</td>
+</tr>
+<tr>
+<td><code>g++ -O2 -c demo.cpp -o demo.o</code></td>
+<td>汇编器之后</td>
+<td><code>demo.o</code> 符号表与机器码，配 <code>nm</code>、<code>objdump -d</code></td>
+<td>看符号、重定位、真实编码长度</td>
+</tr>
+<tr>
+<td><code>g++ -O2 -fdump-tree-all demo.cpp</code></td>
+<td>中端每个 pass 各出一份</td>
+<td>一串按 pass 名命名的输出文件，<code>*.gimple</code> 是 GIMPLE</td>
+<td>搜 <code>13</code>，定位常量折叠发生在哪个 pass</td>
+</tr>
+<tr>
+<td><code>clang++ -O2 -emit-llvm -S demo.cpp -o demo.ll</code></td>
+<td>前端出 LLVM IR 之后</td>
+<td>可读 IR：<code>define</code>、<code>alloca</code>、<code>br</code></td>
+<td>对照同一优化在另一套 IR 上的样子</td>
+</tr>
+<tr>
+<td><code>g++ -O2 -flto demo.cpp</code></td>
+<td>链接时优化</td>
+<td>跨编译单元的内联与常量传播效果</td>
+<td>验证「内联受编译单元边界限制」</td>
+</tr>
+</tbody>
+</table>
+<p>要点：<code>-S</code> 出汇编、<code>-fdump-tree-*</code> 或 <code>-emit-llvm</code> 才出 IR，别把汇编当中间表示；同一份代码把 <code>-O2</code> 换成 <code>-O0</code> 再跑一遍，差异最直观。</p>
+<h2>实战：把中间产物翻出来看</h2>
+<ul>
+<li><code>g++ -O2 -S demo.cpp -o demo.s</code>：停在汇编。在 <code>demo.s</code> 里找 <code>imul</code>、<code>mov</code>、<code>call</code>，能看出函数有没有被内联、常量是不是已经算好。</li>
+<li><code>g++ -O2 -fdump-tree-all demo.cpp</code>：生成一串带 pass 名的中间文件，<code>*.gimple</code> 是 GIMPLE，搜 <code>13</code> 能看到常量折叠发生的时刻。</li>
+<li><code>clang++ -O2 -emit-llvm -S demo.cpp -o demo.ll</code>：得到可读的 LLVM IR，看 <code>define</code>、<code>alloca</code>、<code>br</code> 就能读懂函数骨架。</li>
+<li>把 <code>-O2</code> 换成 <code>-O0</code> 再比一次，差异最直观：优化不是魔法，是被开关放出来的。</li>
+</ul>
+<h2>易错点：先错后对</h2>
+<ul>
+<li><strong>错</strong>：<code>g++ -S</code> 输出的是中间表示。<strong>对</strong>：它输出汇编；IR 要用 <code>-fdump-tree-*</code>（GCC）或 <code>-emit-llvm</code>（Clang）才看得到。</li>
+<li><strong>错</strong>：内联就是把函数体抄过去，纯粹为了省一次调用。<strong>对</strong>：抄过去只是手段，真正的收益是让调用点的实参变成常量，从而触发常量传播、分支裁剪等一连串优化；大函数还可能被拒绝内联。</li>
+<li><strong>错</strong>：寄存器分配就是把变量放进寄存器。<strong>对</strong>：寄存器不够时会发生溢出，把值放回栈上并插入存取指令，性能差别常常就出在这里。</li>
+<li><strong>错</strong>：<code>-O2</code> 会改变程序的输出。<strong>对</strong>：对行为有定义的程序，它必须保持可观察行为不变；真正变得不可预期的是含未定义行为的代码。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>优化 pass</th>
+<th>在做什么</th>
+<th>依赖前提</th>
+<th>本文例子 / 常见失效原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>常量折叠</td>
+<td>编译期把固定表达式直接算成结果</td>
+<td>操作数在编译期已知</td>
+<td><code>3 * 4 + 1</code> 变 13；运行期输入的值算不了</td>
+</tr>
+<tr>
+<td>常量传播</td>
+<td>把已确定的值代回各使用点</td>
+<td>前面的折叠或内联已生效</td>
+<td><code>square(a)</code> 变成 <code>13 * 13</code></td>
+</tr>
+<tr>
+<td>死代码消除</td>
+<td>删掉结果无人使用的计算与走不到的分支</td>
+<td>需先折叠出 <code>if (false)</code> 之类的确定结果</td>
+<td><code>unused</code> 整行被删</td>
+</tr>
+<tr>
+<td>内联</td>
+<td>把被调函数体搬到调用点</td>
+<td>体量够小；跨 <code>.cpp</code> 需 LTO；虚调用需先确定目标</td>
+<td>为常量传播与特化铺路，不只是省一次调用</td>
+</tr>
+<tr>
+<td>循环不变量外提</td>
+<td>把循环内每轮都相同的计算提到循环外</td>
+<td>该表达式与循环变量、循环内副作用无关</td>
+<td>地址计算、常量乘数常被提前算好</td>
+</tr>
+<tr>
+<td>强度削弱</td>
+<td>用更便宜的指令替换昂贵指令</td>
+<td>目标 ISA 有等价便宜指令</td>
+<td><code>i * 2</code> 变移位；常量乘法可拆成 lea/移位加法</td>
+</tr>
+<tr>
+<td>循环展开 / 向量化</td>
+<td>一次处理多轮迭代，或用 SIMD 并行</td>
+<td>目标支持 SIMD、无别名冲突与跨迭代依赖</td>
+<td>指针可能重叠时向量化会被放弃</td>
+</tr>
+<tr>
+<td>寄存器分配</td>
+<td>虚拟寄存器映射到有限物理寄存器</td>
+<td>物理寄存器只有十几个</td>
+<td>不够用时 spill 到栈，多出成对 load/store</td>
+</tr>
+</tbody>
+</table>
+<p>要点：pass 有先后、要反复跑——先折叠和传播把常量「喂」出来，再内联暴露新的调用点，最后才轮到死代码消除和循环优化收尾。</p>
+<h2>再深入一点：优化的边界</h2>
+<ul>
+<li>优化只对「行为有定义」的程序负责。有符号整数溢出、越界访问属于未定义行为，编译器可以据此做出让你意外的推断。</li>
+<li><code>volatile</code> 访问和原子操作是优化屏障，编译器不能随意删除或合并它们，因为它们的效果在程序外部可见。</li>
+<li>内联受编译单元边界限制，跨 <code>.cpp</code> 需要 LTO（链接时优化）；虚函数要先能确定调用目标，才好内联。</li>
+<li>GIMPLE 与 LLVM IR 并不通用，同一个优化思路要在两套 IR 上分别实现，pass 不能直接搬。</li>
+</ul>
+<h2>一句话记住</h2>
+<p>前端把源码变成带类型的树，中端在 IR 上做不改语义的改写，后端把 IR 落到寄存器和指令；<code>-O</code> 级别就是给中端和后端下的「努力程度」指令。</p>
+<h2>延伸阅读</h2>
+<p><a href="https://zh.cppreference.com/w/cpp/">cppreference 中文：C++ 语言参考</a>——查标准语义、类型规则与未定义行为的权威入口。</p>
+<p><!--wap-related--></p>
+<h2>站内相关阅读</h2>
+<ul>
+<li>上一篇：<a href="https://www.pingquan.vip/preprocessing/" target="_blank" rel="noopener">预处理：#include、#define、条件编译与宏展开</a></li>
+<li>下一篇：<a href="https://www.pingquan.vip/assembly-object-file/" target="_blank" rel="noopener">汇编：.s、.o、符号表与重定位表</a></li>
+</ul>
+<p><!--/wap-related--><br />
+<!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/compilation-phases/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/compilation-phases/" title="编译：词法、语法、语义分析、IR、优化与代码生成" target="_blank" rel="external">https://www.pingquan.vip/compilation-phases/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49681/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49681/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/39398/" title="练习：用 ShellCheck 打磨你的脚本"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2875/" title="Shell 网络操作"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

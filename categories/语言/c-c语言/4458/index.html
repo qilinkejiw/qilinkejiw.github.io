@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>依赖路径三张地图：PATH、LIBRARY_PATH、LD_LIBRARY_PATH | 麒麟科技</title>
+  <meta name="description" content="这篇写给已经会用 g++ 或 make 编过程序、但一遇到「…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="依赖路径三张地图：PATH、LIBRARY_PATH、LD_LIBRARY_PATH">
+  <meta property="og:url" content="https://www.pingquan.vip/library-path-env/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇写给已经会用 g++ 或 make 编过程序、但一遇到「…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/library-path-env/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-search-path.png">
+  <meta property="article:published_time" content="2012-08-15T09:00:00">
+  <meta property="article:modified_time" content="2026-11-20T09:20:01">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="动态库">
+  <meta property="article:tag" content="环境变量">
+  <meta property="article:tag" content="链接">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-search-path.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-4458" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/library-path-env/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">依赖路径三张地图：PATH、LIBRARY_PATH、LD_LIBRARY_PATH</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/library-path-env/" target="_blank">
+            <time datetime="2012-08-15T09:00:00" itemprop="datePublished">2012-08-15</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%8a%a8%e6%80%81%e5%ba%93/" rel="tag" target="_blank">动态库</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%8e%af%e5%a2%83%e5%8f%98%e9%87%8f/" rel="tag" target="_blank">环境变量</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e9%93%be%e6%8e%a5/" rel="tag" target="_blank">链接</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/library-path-env/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/library-path-env/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/library-path-env/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇写给已经会用 <code>g++</code> 或 <code>make</code> 编过程序、但一遇到「头文件找不到」「libxxx.so 找不到」「换不掉依赖版本」就卡住的同学；建议按顺序读，每段命令都亲手敲一遍。</em></p>
+<figure><img decoding="async" src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-search-path.png" alt="编译与运行路径搜索" style="max-width:100%;height:auto"><figcaption>头文件、库文件、运行时库和 sysroot 的搜索顺序</figcaption></figure>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能把一次构建拆成「预处理编译 → 链接 → 运行」三段，并判断某个「找不到」的报错发生在哪一段。</li>
+<li>能自己写出 <code>g++ -I… -L… -l…</code>，链接一个装在非标准目录里的库。</li>
+<li>遇到 <code>./configure --help</code> 里没有 <code>--with-XXX</code> 时，会用 <code>CPPFLAGS</code>/<code>LDFLAGS</code> 顶上。</li>
+<li>能说清 <code>LIBRARY_PATH</code> 和 <code>LD_LIBRARY_PATH</code> 分别被谁读取、在哪一刻生效。</li>
+</ul>
+</p>
+<h2>先建立直觉：找东西的三张地图</h2>
+<p>一个用了第三方库的程序，工具链其实要「找三次东西」：</p>
+<ol>
+<li><strong>编译时找头文件</strong>：<code>#include "greet.h"</code> 里的声明从哪来？</li>
+<li><strong>链接时找库文件</strong>：函数实现躺在 <code>libgreet.so</code> 或 <code>libgreet.a</code> 里，是哪个文件？</li>
+<li><strong>运行时找动态库</strong>：程序真的跑起来，那个 <code>.so</code> 从磁盘的哪个目录加载？</li>
+</ol>
+<p>打个比方：给朋友寄信，你要知道他家地址（头文件），也要知道去哪个邮局投递（链接），最后快递员上门时还得再查一次地址（运行）。三次查找用的是三份不同的地图，改对一份不代表另两份也对。</p>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>假设你把某个库装在了 <code>/opt/greet</code>：头文件是 <code>/opt/greet/include/greet.h</code>，库文件在 <code>/opt/greet/lib</code>。程序这样写：</p>
+<p class="wap-env-note" data-smartfix-env-note="1"><strong>运行环境说明：</strong>需要 PATH/LIBRARY_PATH/LD_LIBRARY_PATH 与已构建的库产物，站内实训台只做单文件编译。 因此本文代码块以静态展示为主，不在实训台生成运行按钮。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include "greet.h"
+
+int main() {
+    std::cout &lt;&lt; greet("codex") &lt;&lt; '\n';
+}</code></pre>
+<p>编译器不会去猜目录，全靠你递参数：</p>
+<pre><code class="language-bash">g++ -I/opt/greet/include main.cpp -L/opt/greet/lib -lgreet -o app
+./app
+# 预期输出：hello, codex</code></pre>
+<p>三个参数对应前两张地图：<code>-I</code>（大写 i）追加头文件搜索目录，<code>-L</code> 追加库文件搜索目录，<code>-lgreet</code> 表示「链接 libgreet」——<code>-l</code> 后面写的是砍掉 <code>lib</code> 前缀和 <code>.so</code> 后缀的名字。</p>
+<p>有趣的是，编译链接都通过，运行仍可能失败：</p>
+<pre><code class="language-bash">./app
+# 预期（节选）：
+# error while loading shared libraries: libgreet.so: cannot open shared object file</code></pre>
+<p>因为运行时是另一个角色在干活——动态加载器 <code>ld.so</code>，它不知道你当初写过的 <code>-L</code>，只能按自己那份地图重找一遍。补上第三章地图就好了：</p>
+<pre><code class="language-bash">LD_LIBRARY_PATH=/opt/greet/lib ./app
+# 预期输出：hello, codex</code></pre>
+<details>
+<summary>先想 10 秒：<code>-L/opt/greet/lib</code> 明明写对了，为什么运行还会找不到？</summary>
+<p>因为 <code>-L</code> 只影响「链接那一刻」的链接器。程序里默认只记下库的名字（<code>libgreet.so</code>），真正的路径由运行时加载器重新查找，链接成功不等于运行期能找到。</p>
+</details>
+</p>
+<h2>再往下看：三段的查找顺序</h2>
+<p>每一段都不是「只查一个目录」，而是按顺序查一串位置，<strong>先命中先用</strong>。这正是「新版装好了却不生效」的常见原因：你的目录排在系统默认目录后面，旧版本先被撞上了。</p>
+<p>以 <code>g++</code> 的链接阶段为例，查找顺序大致是：命令行上的 <code>-L</code> → 环境变量 <code>LIBRARY_PATH</code> 指定的目录（多个目录用冒号 <code>:</code> 分隔）→ 编译器内置的系统默认目录（如 <code>/usr/lib</code>）。也就是说 <code>LIBRARY_PATH</code> 只作用于<strong>编译期</strong>，而且会先于系统默认路径被搜索。</p>
+<p>运行阶段则由 <code>LD_LIBRARY_PATH</code> 说话，它管的是<strong>运行期</strong>查找 <code>.so</code> 的目录，同样用冒号分隔。两个名字只差三个字母，职责却落在两个完全不同的时间点上。</p>
+</p>
+<h2>对比</h2>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>谁读取</th>
+<th>生效阶段</th>
+<th>管什么</th>
+<th>漏了的典型报错</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-I</code> / <code>CPPFLAGS</code></td>
+<td>编译器（预处理）</td>
+<td>编译</td>
+<td>头文件 <code>.h</code></td>
+<td><code>greet.h: No such file or directory</code></td>
+</tr>
+<tr>
+<td><code>-L</code> / <code>LDFLAGS</code></td>
+<td>链接器</td>
+<td>链接</td>
+<td>库文件 <code>.so</code> / <code>.a</code></td>
+<td><code>cannot find -lgreet</code></td>
+</tr>
+<tr>
+<td><code>LIBRARY_PATH</code></td>
+<td><code>gcc</code>/<code>g++</code> 驱动</td>
+<td>链接</td>
+<td>同上，只是不改命令行</td>
+<td><code>cannot find -lgreet</code></td>
+</tr>
+<tr>
+<td><code>LD_LIBRARY_PATH</code></td>
+<td>动态加载器 <code>ld.so</code></td>
+<td>运行</td>
+<td>动态库 <code>.so</code></td>
+<td><code>error while loading shared libraries</code></td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>头文件看 <code>-I</code>，链接看 <code>-L</code>，跑起来看 <code>LD_LIBRARY_PATH</code>。</strong></p>
+</p>
+<h2>实战：给 configure 项目换一个新版依赖</h2>
+<p>不少开源库用 <code>configure</code> 脚本探测环境（先做一堆检查、再生成 <code>Makefile</code>）。当系统自带的库 XXX 版本太旧，而你把它新装到了 <code>/path1/path2</code>，最省事的办法是让它去那个目录找：</p>
+<pre><code class="language-bash">./configure --with-XXX=/path1/path2</code></pre>
+<p>这招有个前提：作者确实写了 <code>--with-XXX</code> 这个开关。如果 <code>./configure --help</code> 里翻不到它，就换成通用做法——把参数塞进环境变量，去影响它内部调用的编译与链接命令：</p>
+<pre><code class="language-bash">env CPPFLAGS="-I/include/path" LDFLAGS="-L/lib/path" ./configure --prefix=/usr/local</code></pre>
+<p><code>CPPFLAGS</code> 会送进预处理阶段（适合放 <code>-I</code>），<code>LDFLAGS</code> 会送进链接阶段（适合放 <code>-L</code>），<code>--prefix</code> 则决定这次安装到哪个根目录。</p>
+<details>
+<summary>先想 10 秒：开头的 <code>env</code> 做了什么？能不能不要？</summary>
+<p><code>env</code> 本身是个程序，作用是「带着一组临时环境变量去启动另一个程序」，只影响这一次执行，不会污染你当前的 shell。在 bash 这类 POSIX shell 里，<code>A=1 命令</code> 本身就是临时赋值语法，所以 <code>env</code> 可以省掉；但在 csh/tcsh、或者从 IDE、脚本包装器里起命令时，带上 <code>env</code> 更保险。</p>
+</details>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>典型报错 / 现象</th>
+<th>发生阶段</th>
+<th>首选修法</th>
+<th>备选 / 排查</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>头文件找不到</td>
+<td><code>fatal error: greet.h: No such file or directory</code></td>
+<td>预处理 / 编译</td>
+<td><code>-I/opt/greet/include</code>；configure 项目用 <code>CPPFLAGS="-I/opt/greet/include"</code></td>
+<td><code>g++ -E -v main.cpp</code>，看 <code>#include &lt;...&gt; search starts here</code> 打印的目录</td>
+</tr>
+<tr>
+<td>库文件找不到</td>
+<td><code>cannot find -lgreet</code></td>
+<td>链接</td>
+<td><code>-L/opt/greet/lib</code>；或 <code>LIBRARY_PATH=/opt/greet/lib</code></td>
+<td>确认 <code>-l</code> 后的名字已砍掉 <code>lib</code> 前缀和 <code>.so</code>/<code>.a</code> 后缀，且大小写一致</td>
+</tr>
+<tr>
+<td>符号找不到</td>
+<td><code>undefined reference to greet(...)</code></td>
+<td>链接</td>
+<td>把 <code>-lgreet</code> 挪到源文件或目标文件之后</td>
+<td>静态库还要补上它依赖的其他库，如 <code>-lm</code></td>
+</tr>
+<tr>
+<td>动态库找不到</td>
+<td><code>error while loading shared libraries: libgreet.so</code></td>
+<td>运行</td>
+<td><code>LD_LIBRARY_PATH=/opt/greet/lib ./app</code></td>
+<td>用 <code>-Wl,-rpath,/opt/greet/lib</code> 固化，或写 <code>ld.so.conf.d</code> 后 <code>ldconfig</code></td>
+</tr>
+<tr>
+<td>加载结果确认</td>
+<td><code>ldd ./app</code> 显示 <code>libgreet.so =&gt; not found</code></td>
+<td>运行（诊断）</td>
+<td>同上一行，先补 <code>LD_LIBRARY_PATH</code> 验证</td>
+<td><code>LD_DEBUG=libs ./app</code> 可看到加载器逐条查找的记录</td>
+</tr>
+</tbody>
+</table>
+<p>要点：先看报错关键字判断是哪一段，再只修那一段对应的那份「地图」，别一上来就怀疑安装失败。</p>
+</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>错</strong>：<code>LDFLAGS="-L/lib/path"</code> 写上了，就以为运行也没问题。<strong>对</strong>：运行期还要 <code>LD_LIBRARY_PATH=/lib/path</code>，或用 rpath、<code>ldconfig</code> 把路径固化下来。</li>
+<li><strong>错</strong>：把 <code>LIBRARY_PATH</code> 当成运行时变量。<strong>对</strong>：它是给编译器驱动在链接期用的，程序跑起来根本不读它。</li>
+<li><strong>错</strong>：把 <code>-L</code> 也塞进 <code>CPPFLAGS</code>。<strong>对</strong>：<code>-I</code> 归 <code>CPPFLAGS</code>，<code>-L</code> 归 <code>LDFLAGS</code>，放错位置等于没写。</li>
+<li><strong>错</strong>：新版本装了却没效果，先怀疑安装失败。<strong>对</strong>：先看查找顺序，确认你的目录排在旧版本之前，否则老的先命中。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th><code>LD_LIBRARY_PATH</code></th>
+<th>rpath（<code>-Wl,-rpath</code>）</th>
+<th><code>ld.so.conf.d</code> + <code>ldconfig</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>生效范围</td>
+<td>当前终端启动的进程及其子进程</td>
+<td>仅写入参数的那个可执行文件</td>
+<td>整机所有程序</td>
+</tr>
+<tr>
+<td>生命周期</td>
+<td>临时，关掉终端即失效</td>
+<td>跟着二进制走，拷到别的目录仍有效（前提是路径存在）</td>
+<td>持久，重启后仍有效</td>
+</tr>
+<tr>
+<td>改动了什么</td>
+<td>进程的环境变量</td>
+<td>ELF 文件里的 <code>DT_RPATH</code> / <code>DT_RUNPATH</code></td>
+<td><code>/etc/ld.so.conf.d/*.conf</code> 与 <code>/etc/ld.so.cache</code></td>
+</tr>
+<tr>
+<td>是否需要 root</td>
+<td>否</td>
+<td>否</td>
+<td>是（要写 <code>/etc</code> 并刷新缓存）</td>
+</tr>
+<tr>
+<td>典型写法</td>
+<td><code>LD_LIBRARY_PATH=/opt/greet/lib ./app</code></td>
+<td><code>g++ main.cpp -L/opt/greet/lib -lgreet -Wl,-rpath,/opt/greet/lib -o app</code></td>
+<td>把 <code>/opt/greet/lib</code> 写进 <code>/etc/ld.so.conf.d/greet.conf</code>，再执行 <code>ldconfig</code></td>
+</tr>
+<tr>
+<td>查找优先级</td>
+<td>高于 <code>RUNPATH</code> 与系统缓存</td>
+<td>现代默认生成 <code>RUNPATH</code>，排在 <code>LD_LIBRARY_PATH</code> 之后；老式 <code>DT_RPATH</code> 则排在它之前</td>
+<td>最低，前面都没命中时才兜底</td>
+</tr>
+<tr>
+<td>适用场景</td>
+<td>调试、临时跑一次</td>
+<td>程序自带库、便携分发（可配 <code>$ORIGIN</code> 写相对路径）</td>
+<td>系统级安装的第三方库</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：临时用环境变量，单文件用 rpath，全系统用 ldconfig。</p>
+</p>
+<h2>再深入一点：不想每次都设环境变量</h2>
+<p>环境变量是一次性的，换个终端就没了。两种更持久的做法：</p>
+<ul>
+<li>链接时写下 <strong>rpath</strong>：<code>g++ main.cpp -L/opt/greet/lib -lgreet -Wl,-rpath,/opt/greet/lib -o app</code>，路径被记进可执行文件，加载器会自动去查。</li>
+<li>系统级登记：把 <code>/opt/greet/lib</code> 写进 <code>/etc/ld.so.conf.d/greet.conf</code>，再执行 <code>ldconfig</code> 刷新缓存。</li>
+</ul>
+<p>排查时，<code>ldd ./app</code> 能看每个 <code>.so</code> 最终解析到了哪个文件，<code>echo $LD_LIBRARY_PATH</code> 能确认变量真传进去了。另外 <code>CFLAGS</code> 只给 C 编译器、<code>CXXFLAGS</code> 只给 C++ 编译器，而 <code>CPPFLAGS</code> 两者通吃，所以「给 C/C++ 混合项目统一补 <code>-I</code>」用它最合适。</p>
+</p>
+<h2>一句话记住</h2>
+<p><strong>编译找头文件（<code>-I</code>/<code>CPPFLAGS</code>），链接找库（<code>-L</code>/<code>LDFLAGS</code>/<code>LIBRARY_PATH</code>），运行找动态库（<code>LD_LIBRARY_PATH</code>/rpath）；每一段都按顺序查、先命中先用。</strong></p>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/" target="_blank" rel="noopener">cppreference 中文</a>：预处理器与 <code>#include</code> 查找规则的标准说法。</li>
+<li><a href="https://blog.csdn.net/lc250123/article/details/104691927" rel="ugc nofollow">编译期与运行期库搜索路径的整理</a></li>
+<li><a href="https://blog.csdn.net/newchenxf/article/details/51750239" rel="ugc nofollow">动态库查找过程记录</a></li>
+</ul>
+<p><!--wap-related--></p>
+<h2>站内相关阅读</h2>
+<ul>
+<li>上一篇：<a href="https://www.pingquan.vip/runtime-library-soname-rpath/" target="_blank" rel="noopener">运行期找库：soname、ldconfig 与 RPATH</a></li>
+<li>下一篇：<a href="https://www.pingquan.vip/pkg-config-pc-file/" target="_blank" rel="noopener">pkg-config 与 .pc 文件：让第三方库自己报参数</a></li>
+</ul>
+<p><!--/wap-related--><br />
+<!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/library-path-env/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/library-path-env/" title="依赖路径三张地图：PATH、LIBRARY_PATH、LD_LIBRARY_PATH" target="_blank" rel="external">https://www.pingquan.vip/library-path-env/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4458/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4458/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3031/" title="Go 语言教程"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3260/" title="PHP XML 函数"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

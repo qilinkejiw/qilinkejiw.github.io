@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>ftrace 与 trace-cmd：内核事件追踪 | 麒麟科技</title>
+  <meta name="description" content="这是一篇写给有 C++ 多线程基础、却总被「CPU 时间很短…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="ftrace 与 trace-cmd：内核事件追踪">
+  <meta property="og:url" content="https://www.pingquan.vip/ftrace/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这是一篇写给有 C++ 多线程基础、却总被「CPU 时间很短…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/ftrace/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/ftrace-diagram.png">
+  <meta property="article:published_time" content="2018-03-06T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T07:17:21">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="perf">
+  <meta property="article:tag" content="性能优化">
+  <meta property="article:tag" content="性能分析">
+  <meta property="article:tag" content="火焰图">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/ftrace-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-4631" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/ftrace/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">ftrace 与 trace-cmd：内核事件追踪</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/ftrace/" target="_blank">
+            <time datetime="2018-03-06T09:00:00" itemprop="datePublished">2018-03-06</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/perf/" rel="tag" target="_blank">perf</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">性能优化</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%80%a7%e8%83%bd%e5%88%86%e6%9e%90/" rel="tag" target="_blank">性能分析</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%81%ab%e7%84%b0%e5%9b%be/" rel="tag" target="_blank">火焰图</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/ftrace/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/ftrace/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/ftrace/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这是一篇写给有 C++ 多线程基础、却总被「CPU 时间很短、实际却很慢」困住的读者的 ftrace 入门：先把它当内核行车记录仪看，再动手读函数耗时与调度事件。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>说清 ftrace 按事件记录与 perf 按采样统计的本质区别。</li>
+<li>用 function_graph 读出一次读文件的内核调用耗时树，看懂 <code>+</code> / <code>!</code> 标记。</li>
+<li>用 sched 事件算出任务从被唤醒到真正上 CPU 的排队延迟。</li>
+<li>用 C++ 写一个 RAII 封装自动开关 tracing，并留下 <code>trace_marker</code> 锚点。</li>
+<li>判断一次慢调用卡在调度、中断还是块设备层。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/ftrace-diagram.png" alt="先建立直觉：内核的行车记录仪（示意图）" width="2000" height="1240" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：内核的行车记录仪</figcaption></figure>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>perf 采样</th>
+<th>ftrace 事件记录</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>采集方式</td>
+<td>定时中断抓调用栈样本</td>
+<td>按时间记录函数进出、调度、中断、IO</td>
+</tr>
+<tr>
+<td>主要产出</td>
+<td>热点火焰图、调用占比</td>
+<td>时序调用树、事件流、延迟现场</td>
+</tr>
+<tr>
+<td>CPU 短但总时长很长的等待</td>
+<td>只知道线程被切走</td>
+<td>能回放调度、中断、块设备各段</td>
+</tr>
+<tr>
+<td>生产环境常开成本</td>
+<td>定时中断采样不可忽略</td>
+<td>运行时 nop 改跳转，未开时近似零</td>
+</tr>
+<tr>
+<td>最擅长回答</td>
+<td>谁最烧 CPU</td>
+<td>谁卡了多久、为什么晚到 CPU</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：perf 定时拍照看“谁最忙”，ftrace 行车记录看“谁卡住”。</p>
+</p>
+<h2>先建立直觉：内核的行车记录仪</h2>
+<p>perf 像定时拍照：每隔几毫秒抓一次调用栈，抓到的是「样本」，看不见两次拍照之间发生的事。于是常见一幕：一次 <code>read()</code> 的 CPU 时间只有 20 微秒，整个调用却耗 3 毫秒；火焰图里 CPU 明明很忙，忙的却全是别的线程——因为等待发生在调度器、中断处理和块设备层。用户态采样器只看到「线程被切出去了」，不知道「凭什么没被切回来」。</p>
+<p>ftrace 是不采样、不定时打断的行车记录仪：内核把函数进出、任务切换、中断、IO 请求按时间顺序写进环形缓冲，事后回放「这 3 毫秒里 CPU 到底替谁干活」。</p>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>先确认 tracefs 挂好了、当前有哪些 tracer：</p>
+<pre><code class="language-shell">grep tracefs /proc/mounts
+cat /sys/kernel/tracing/available_tracers</code></pre>
+<p>预期看到一行挂载项，以及 <code>nop function function_graph irqsoff wakeup</code> 之类的列表。开头的 <code>nop</code> 表示当前没启用任何跟踪器，是干净的初始状态。</p>
+<p>最小的耗时追踪，用 <code>function_graph</code> 画一棵调用树：</p>
+<pre><code class="language-shell">cd /sys/kernel/tracing
+echo 0 &gt; tracing_on
+echo function_graph &gt; current_tracer
+echo vfs_read &gt; set_graph_function
+echo 1 &gt; tracing_on
+head -c1 /etc/hosts
+echo 0 &gt; tracing_on
+head -30 trace</code></pre>
+<p>典型输出：</p>
+<pre><code class="language-shell"> 3)               |  vfs_read() {
+ 3)   0.412 us    |    rw_verify_area();
+ 3)   2.118 us    |    __vfs_read();
+ 3) + 12.044 us   |  }</code></pre>
+<p>行首的 <code>3)</code> 是 CPU 编号，函数耗时显示在函数名之前的列中，缩进是调用层级；<code>+</code> 表示该函数耗时超过 10µs，<code>!</code> 超过 100µs，一眼看出哪层最贵。</p>
+<p>一条命令用 <code>trace-cmd</code> 包一层：</p>
+<pre><code class="language-shell">sudo trace-cmd record -p function_graph -g vfs_read -F -- head -c1 /etc/hosts
+sudo trace-cmd report | head -40</code></pre>
+<p><code>-p</code> 选 tracer，<code>-g</code> 指定绘制起点，<code>-F</code> 跟随子进程；report 会自动还原配置。</p>
+</p>
+<h2>再往下看：为什么开着也不慢</h2>
+<p>只要内核编译时开了 <code>CONFIG_FUNCTION_TRACER</code>，编译器就会在每个函数入口插入一条对 <code>mcount()</code>（新内核用 <code>-mfentry</code> 插入的 <code>__fentry__</code>）的调用——听起来很贵，但启动时内核会把这条调用头几个字节原地改写成 <code>nop</code>（5 字节空操作）。没开跟踪时，CPU 只是滑过一次空操作，开销近似为零。</p>
+<p>要开跟踪时，内核再把 <code>nop</code> 改回跳转，把控制流引到 ftrace 的桩代码。这套「运行时改写机器码」的叫 dynamic ftrace，x86 上一条 5 字节指令可原地替换是它能成立的前提。好比高速收费站平时栏杆抬起、只有查车时才放下登记，而不是每辆车都停。所以 ftrace 可以常开生产环境，而 perf 的定时中断采样做不到。</p>
+<p>数据进每 CPU 一个的环形缓冲，写满后覆盖最旧记录，避免多核抢同一块内存；时间戳用单调时钟，不是墙上时钟。接口是一棵 tracefs 虚拟文件树，通常挂在 <code>/sys/kernel/tracing</code>（老内核在 <code>/sys/kernel/debug/tracing</code>）：配 tracer 是往文件写字符串，读结果是 cat 一个 <code>trace</code> 文件——这也为 C++ 自动控制埋下伏笔。</p>
+<details>
+<summary>先想 10 秒：为什么必须先关再读？</summary>
+<p>因为只要 <code>tracing_on</code> 还是 1，新事件就不断写入环形缓冲；你读到的永远是一张还在动的快照，而不是一次完整现场。</p>
+</details>
+</p>
+<h2>对比：五类 tracer 各管哪段路</h2>
+<table>
+<thead>
+<tr>
+<th>工具 / 事件</th>
+<th>回答的问题</th>
+<th>输出形态 / 用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>function</code></td>
+<td>谁被调用过</td>
+<td>函数名列表，不记耗时</td>
+</tr>
+<tr>
+<td><code>function_graph</code></td>
+<td>每个函数总耗时多少（含子调用）</td>
+<td>缩进调用树，相当于内核版火焰图</td>
+</tr>
+<tr>
+<td><code>irqsoff</code> / <code>preemptirqsoff</code> / <code>wakeup</code></td>
+<td>最坏那一次卡多久</td>
+<td>只保存最长关中断/关抢占或最晚唤醒现场</td>
+</tr>
+<tr>
+<td><code>sched</code> 事件</td>
+<td>任务等 CPU 等了多久</td>
+<td>waking 与 switch 两个时间戳相减</td>
+</tr>
+<tr>
+<td><code>block</code> 事件</td>
+<td>IO 慢在哪一段</td>
+<td>进队列、下发、完成三段时间</td>
+</tr>
+</tbody>
+</table>
+<p>一句口诀：谁在跑看 <code>function</code>，跑多久看 <code>function_graph</code>，最坏卡顿看 <code>irqsoff</code>，何时上 CPU 看 <code>sched</code>，IO 卡在哪看 <code>block</code>。</p>
+<table>
+<thead>
+<tr>
+<th>tracefs 文件</th>
+<th>典型操作</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>available_tracers</code></td>
+<td>cat</td>
+<td>查看可用 tracer 列表</td>
+</tr>
+<tr>
+<td><code>current_tracer</code></td>
+<td>写 tracer 名</td>
+<td>切换当前跟踪器</td>
+</tr>
+<tr>
+<td><code>set_graph_function</code></td>
+<td>写函数名</td>
+<td>限定 function_graph 的绘制起点</td>
+</tr>
+<tr>
+<td><code>tracing_on</code></td>
+<td>写 1 或 0</td>
+<td>开始 / 停止记录事件</td>
+</tr>
+<tr>
+<td><code>trace</code></td>
+<td>写 n 清空；关闭后 cat 读取</td>
+<td>清缓冲区；取一次完整现场</td>
+</tr>
+<tr>
+<td><code>trace_marker</code></td>
+<td>写文本</td>
+<td>把用户态阶段钉进内核事件流</td>
+</tr>
+<tr>
+<td><code>tracing_max_latency</code></td>
+<td>cat</td>
+<td>读取最长关中断时间（微秒）</td>
+</tr>
+</tbody>
+</table>
+<p>操作顺序记牢：先关再清、清完再开，最后再关再读。</p>
+</p>
+<h2>实战：让 C++ 自己开关跟踪、打标记</h2>
+<p>tracefs 是文件，C++ 就能操作它。把开关做成 RAII，即使中途抛异常也关得掉：</p>
+<pre><code class="language-cpp">#include &lt;atomic&gt;
+#include &lt;fstream&gt;
+#include &lt;iostream&gt;
+#include &lt;string&gt;
+#include &lt;thread&gt;
+
+class KernelTracer {
+    std::string root_;
+    void set(const std::string&amp; rel, const std::string&amp; val) {
+        std::ofstream f(root_ + rel, std::ios::trunc);
+        if (!f) return;
+        f &lt;&lt; val;
+    }
+public:
+    explicit KernelTracer(std::string root = "/sys/kernel/tracing")
+        : root_(root) {
+        set("/current_tracer", "nop");
+        set("/trace", "n");
+        set("/tracing_on", "1");
+    }
+    ~KernelTracer() {
+        set("/tracing_on", "0");
+        std::ifstream in(root_ + "/trace");
+        std::ofstream out("trace.log");
+        out &lt;&lt; in.rdbuf();
+        std::cout &lt;&lt; "trace written to ./trace.logn";
+    }
+    void marker(const std::string&amp; text) { set("/trace_marker", text); }
+};
+
+int main() {
+    KernelTracer t;
+    t.marker("phase=start");
+    std::atomic&lt;int&gt; sum{0};
+    std::thread a([&amp;sum]{ for (int n = 0; n &lt; 100000; ++n) sum.fetch_add(n, std::memory_order_relaxed); });
+    std::thread b([&amp;sum]{ for (int n = 0; n &lt; 100000; ++n) sum.fetch_add(n, std::memory_order_relaxed); });
+    a.join(); b.join();
+    t.marker("phase=done");
+}</code></pre>
+<p>编译执行（本示例依赖 root 与 tracefs，请在本地 Linux 环境跑）：</p>
+<pre><code class="language-shell">g++ -std=c++17 -O2 -pthread tracer_marker.cpp -o tracer_marker
+sudo ./tracer_marker
+grep tracing_mark_write trace.log</code></pre>
+<p>预期看到：<code>tracing_mark_write: phase=start</code> 与 <code>tracing_mark_write: phase=done</code>。</p>
+<p>关键点：<code>set()</code> 每次重新打开文件写一次，因为 tracefs 是「写一次触发一个动作」的控制接口，不是可追加普通文件；写 <code>/trace</code> 的 <code>n</code> 是清空缓冲区，必须在开跟踪前做；析构先关 <code>tracing_on</code> 再读 <code>trace</code>；<code>trace_marker</code> 是把用户态阶段钉进内核事件流的对齐锚点。两个线程制造竞争，让调度器真正切起来。</p>
+<p>再看调度延迟：开 <code>sched_waking</code> 与 <code>sched_switch</code> 两组事件，记录「被唤醒」与「真正上 CPU」两个时刻。</p>
+<pre><code class="language-shell">sudo trace-cmd record -e sched_waking -e sched_switch -b 8192 sleep 5
+sudo trace-cmd report -l | head -40</code></pre>
+<p>report 里 <code>sched_waking</code> 是唤醒时刻，<code>sched_switch</code> 的 <code>next</code> 字段是真正上 CPU 的时刻，两者之差就是排队等 CPU 的延迟。若出现 <code>N events dropped</code>，说明事件太密或缓冲太小，数字已不可信，要用 <code>-b</code> 加大每 CPU 缓冲区再测。想看图形，<code>kernelshark trace.dat</code> 打开时间轴：横轴时间、纵轴 CPU；泳道里方块是任务、红色是中断/软中断、空格是空闲。任务 A 为什么迟迟不跑，就看它方块左侧是被红色插队，还是别的任务没让出。</p>
+</p>
+<h2>易错点</h2>
+<p>先看错、再看对：</p>
+<ul>
+<li>错：开着 <code>tracing_on</code> 读 <code>trace</code>。对：先 <code>echo 0 &gt; tracing_on</code> 再读，否则快照永远在动。</li>
+<li>错：先开跟踪再清 <code>trace</code>。对：先写 <code>/trace</code> 清空、再开 <code>tracing_on</code>，否则混进旧数据。</li>
+<li>错：把 tracefs 文件当普通日志长期持有句柄。对：每次写都重新打开，写完立即生效。</li>
+<li>错：trace 是空的就怀疑内核没工作。对：多半忘了 <code>tracing_on=1</code>，或事件路径写错。</li>
+<li>错：忘了关事件，系统慢慢变卡。对：用完逐项 disable，或放进 RAII 析构。</li>
+<li>错：看 <code>N events dropped</code> 觉得「丢一点没事」。对：先调大缓冲区重测，丢包后的统计不可信。</li>
+</ul>
+</p>
+<h2>再深入一点：只盯最坏情况</h2>
+<p>只想找出最长卡顿而不看全过程，用 max latency tracer：</p>
+<pre><code class="language-shell">echo 0 &gt; /sys/kernel/tracing/tracing_on
+echo irqsoff &gt; /sys/kernel/tracing/current_tracer
+echo 1 &gt; /sys/kernel/tracing/tracing_on
+sleep 10
+echo 0 &gt; /sys/kernel/tracing/tracing_on
+cat /sys/kernel/tracing/tracing_max_latency
+cat /sys/kernel/tracing/trace | head -60</code></pre>
+<p><code>tracing_max_latency</code> 给出这 10 秒里最长的关中断时间（微秒），后面的 <code>trace</code> 是最坏那一次的现场回放，直接点名从哪个函数开始关、在哪个函数里重新开。块层同理：<code>block_rq_insert</code> 到 <code>block_rq_issue</code> 再到 <code>block_rq_complete</code> 把一次 IO 切成「进队列—下发—完成」三段，判断是文件系统慢、IO 调度器排队久，还是硬件本身慢。</p>
+<details>
+<summary>先想 10 秒：waking 与 switch，谁先谁后？</summary>
+<p>一定先 <code>sched_waking</code> 后 <code>sched_switch</code>：先记录「被唤醒」，再记录「真正切上 CPU」，所以要用 switch 时间减 waking 时间，反过来会得出负延迟。</p>
+</details>
+</p>
+<h2>一句话记住</h2>
+<p>ftrace 不采样、按时间记内核事件；function_graph 看耗时，sched 看排队，irqsoff 看最坏卡顿，用后先关再读。</p>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/">cppreference 中文</a></li>
+<li>系列导航：<a href="https://www.pingquan.vip/?p=43690" target="_blank" rel="noopener">测量与工具</a>、<a href="https://www.pingquan.vip/?p=4629" target="_blank" rel="noopener">上一篇</a>、<a href="https://www.pingquan.vip/?p=4633" target="_blank" rel="noopener">下一篇</a>、<a href="https://www.pingquan.vip/?p=43139" target="_blank" rel="noopener">知识地图</a></li>
+<li>配套材料：<a href="https://www.pingquan.vip/wp-content/uploads/2026/11/cpp-perf-lab-src.zip" target="_blank" rel="noopener">cpp-perf-lab 源码包</a>、<a href="https://www.pingquan.vip/wp-content/uploads/2026/10/ftrace.png" target="_blank" rel="noopener">本机实测截图</a>、<a href="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-perf-tool-map.png" target="_blank" rel="noopener">ftrace 工具地图</a></li>
+</ul>
+<p><!--cpp-perf-output-link--></p>
+<h2>把输出接成决策</h2>
+<p>读完这个工具的输出，先回答三件事：它证明了哪一类瓶颈？哪个字段最可能改变下一步？这次测量是否受 <code>-O0</code>、缺符号、冷缓存或后台噪声干扰？完整的作用/命令/字段/误读/下一步对照，见 <a href="https://www.pingquan.vip/?p=210424" target="_blank" rel="noopener">《性能工具输出图鉴》</a>。不要为了“多看一个数字”而同时开启多个重型工具；先用轻量采样定位，再用专项工具确认根因。</p>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：4631），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/ftrace/" title="ftrace 与 trace-cmd：内核事件追踪" target="_blank" rel="external">https://www.pingquan.vip/ftrace/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4631/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4631/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4633/" title="Perfetto：跨进程与系统级时间线分析"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4629/" title="bpftrace 与 eBPF：内核与用户态动态追踪"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

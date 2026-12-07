@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>练习：用 nand2tetris 从门电路到汇编 | 麒麟科技</title>
+  <meta name="description" content="「从与非门到俄罗斯方块」：写给学过一门编程语言、想补底层，却…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="练习：用 nand2tetris 从门电路到汇编">
+  <meta property="og:url" content="https://www.pingquan.vip/practice-asm-nand2tetris/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="「从与非门到俄罗斯方块」：写给学过一门编程语言、想补底层，却…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/practice-asm-nand2tetris/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/practice-asm-nand2tetris-diagram.png">
+  <meta property="article:published_time" content="2012-08-23T09:00:00">
+  <meta property="article:modified_time" content="2026-11-15T12:32:09">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="nand2tetris">
+  <meta property="article:tag" content="汇编">
+  <meta property="article:tag" content="练习">
+  <meta property="article:tag" content="计算机组成">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/practice-asm-nand2tetris-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-39410" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/practice-asm-nand2tetris/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">练习：用 nand2tetris 从门电路到汇编</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/practice-asm-nand2tetris/" target="_blank">
+            <time datetime="2012-08-23T09:00:00" itemprop="datePublished">2012-08-23</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/nand2tetris/" rel="tag" target="_blank">nand2tetris</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%b1%87%e7%bc%96/" rel="tag" target="_blank">汇编</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bb%83%e4%b9%a0/" rel="tag" target="_blank">练习</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e8%ae%a1%e7%ae%97%e6%9c%ba%e7%bb%84%e6%88%90/" rel="tag" target="_blank">计算机组成</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/practice-asm-nand2tetris/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/practice-asm-nand2tetris/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/practice-asm-nand2tetris/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>「从与非门到俄罗斯方块」：写给学过一门编程语言、想补底层，却一看到汇编就发怵的读者；按“NAND → 门 → ALU/内存 → CPU → 汇编”的顺序读，每一层都能在模拟器里验收。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>只给一张真值表，能用 NAND 搭出 NOT、AND、OR、XOR，并让官方 <code>.tst</code> 全部通过。</li>
+<li>能说清半加器、全加器、16 位加法器和 ALU 的连接关系，解释控制位如何选中运算。</li>
+<li>能用 DFF 搭出 Bit、Register 和 RAM，说明“时钟沿写入、<code>load=0</code> 保持”的原因。</li>
+<li>能写 Hack 汇编完成乘法与屏幕填充，并预测 <code>RAM[0]</code> 和屏幕字的值。</li>
+<li>能沿着取指、译码、执行、更新 PC 四步，讲清一条指令如何变成硬件动作。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/practice-asm-nand2tetris-diagram.png" alt="先建立直觉：一座只露出接口的积木塔（示意图）" width="2000" height="1240" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：一座只露出接口的积木塔</figcaption></figure>
+</p>
+<h2>先建立直觉：一座只露出接口的积木塔</h2>
+<p>NAND 门像一块最普通的积木：两个输入、一个输出，只有两个输入都为 1 时输出才是 0，其余时候都是 1。它的价值不在“强”，而在“够用”：NOT、AND、OR、XOR、Mux 都能由它拼出来。就像只用一种规格的积木，也能搭出墙、门和楼梯。</p>
+<p>再往上，电路分成两类。组合电路的输出只看当前输入，像计算器按下键立刻出结果；时序电路则带记忆，像带锁的储物柜，只有时钟“咔哒”一下，输入才会被锁进柜子。寄存器、RAM、PC 都属于后者。DFF（D 触发器）是最小的一格柜子：时钟沿到来时记住输入，其他时候保持不变。</p>
+<p>整门课就是一座积木塔：NAND → 基本门 → 加法器/ALU → 寄存器/RAM → CPU → 机器指令 → 汇编 → 虚拟机/编译器 → 俄罗斯方块。每一层只暴露少量接口，上一层不必知道下一层怎么实现。汇编之所以不再是黑盒，是因为你能沿着这座塔往下走，看到每条指令最后落在哪几个门和哪几个寄存器上。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>组合电路</th>
+<th>时序电路</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>输出由什么决定</td>
+<td>只看当前输入</td>
+<td>当前输入加上已保存的状态</td>
+</tr>
+<tr>
+<td>是否含 DFF</td>
+<td>不含；输入变化会一路传播到输出</td>
+<td>含 DFF、Bit、Register 或 RAM，状态只在时钟沿更新</td>
+</tr>
+<tr>
+<td>典型芯片</td>
+<td><code>Not</code>、<code>And</code>、<code>Or</code>、<code>Xor</code>、<code>Mux</code>、<code>HalfAdder</code>、<code>ALU</code></td>
+<td><code>Bit</code>、<code>Register</code>、<code>RAM8</code> 到 <code>RAM16K</code>、<code>PC</code></td>
+</tr>
+<tr>
+<td>写入时机</td>
+<td>没有“写入”；输出随输入连续变化</td>
+<td><code>load=1</code> 时在时钟沿写入；<code>load=0</code> 时保持</td>
+</tr>
+<tr>
+<td>验证重点</td>
+<td>穷举真值表或抽样输入，等信号稳定后看输出</td>
+<td>先给输入，再推进时钟；比较时钟沿前后的状态</td>
+</tr>
+<tr>
+<td>常见错误</td>
+<td>输出接回输入形成组合环；位宽不一致</td>
+<td>忘记 <code>load</code>、把电平当沿、测试时没有推进时钟</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：组合电路“算完就出”，时序电路“等沿再记”；看到 DFF，就先问时钟和写使能。</p>
+</p>
+<h2>从最简单的用法开始：两个 NAND 就是一个 AND</h2>
+<p>先不急着碰 ALU。下面这个 HDL 片段只用了两个 NAND，却实现了 AND：</p>
+<pre data-no-enhance="1"><code>CHIP And {
+    IN a, b;
+    OUT out;
+
+    PARTS:
+    Nand(a=a, b=b, out=n);
+    Nand(a=n, b=n, out=out);
+}</code></pre>
+<p>第一个 NAND 算出 <code>n = ~(a &amp; b)</code>；第二个 NAND 把 <code>n</code> 同时接到两个输入，得到 <code>~(n &amp; n) = ~n = a &amp; b</code>。HDL 里的 <code>=</code> 是“连线”，不是 C 语言的赋值；<code>n</code> 是一根内部线，可以同时扇出到多个输入。</p>
+<p>在官方 Hardware Simulator 里加载 <code>And.hdl</code> 和对应的 <code>.tst</code>，依次输入 <code>00、01、10、11</code>，预期输出是 <code>0、0、0、1</code>；如果和 <code>.cmp</code> 不一致，模拟器会直接报错。验收标准就是“官方测试通过”，不是“看起来差不多”。</p>
+<p>接下来按同样方式往上搭：NOT 只要把 NAND 的两个输入接在一起；OR 可以用德摩根律“先各自取反，再与非”；XOR 用四个 NAND；半加器把 <code>sum</code> 接到 XOR、<code>carry</code> 接到 AND；全加器由两个半加器加一个 OR 组成；16 位加法器则是 16 个全加器串联，低位进位喂给高位。</p>
+<details>
+<summary>先想 10 秒：为什么 NAND 能搭出所有基本门？</summary>
+<p>因为 NAND 是“功能完备”的：先用它做出 NOT，再用 NOT 和 AND 做出 OR；而任何布尔函数都能写成若干“与项”的 OR，所以只要有了 NOT、AND、OR，就能表达任意真值表。NAND 一个门就同时提供了“取反”和“与”的能力。</p>
+</details>
+<p>ALU 也不是魔法。它把加法、AND、OR、NOT 等多条路同时算出来，再用 Mux 按控制位选一条送到输出；<code>zx/nx/zy/ny/f/no</code> 分别负责 x 清零、x 取反、y 清零、y 取反、选加法或 AND、输出取反。你写的每一条算术指令，最后都只是让这些控制位取不同的 0/1。</p>
+<p>内存同理：一个 Bit 是“Mux + DFF”，<code>load=1</code> 时时钟沿写入新值，<code>load=0</code> 时把旧值绕回来保持；16 个 Bit 并排就是 Register；RAM 再用地址译码器选中某一行，读出或写入。所谓“内存”，就是很多个带写使能的寄存器加一套选址逻辑。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>A 指令</th>
+<th>C 指令</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>最高位与位模式</td>
+<td><code>0</code> 加 15 位值（<code>0vvvvvvvvvvvvvvv</code>）</td>
+<td><code>111</code> 加 comp、dest、jump 字段（<code>111accccccdddjjj</code>）</td>
+</tr>
+<tr>
+<td>主要作用</td>
+<td>把 0–32767 的常数或符号地址装入 A</td>
+<td>让 ALU 计算，按目标位写 A、D、M，按跳转位改 PC</td>
+</tr>
+<tr>
+<td>典型写法</td>
+<td><code>@16384</code>、<code>@SCREEN</code>、<code>@R0</code></td>
+<td><code>D=M+1</code>、<code>M=D</code>、<code>0;JMP</code>、<code>D;JEQ</code></td>
+</tr>
+<tr>
+<td>能否直接带常数</td>
+<td>能，但只有 15 位，范围是 <code>0–32767</code></td>
+<td>不能；常数要先 <code>@k</code> 放进 A，再参与运算</td>
+</tr>
+<tr>
+<td>执行后的状态</td>
+<td>A 立即变成该值；后续指令中的 <code>M</code> 便以它为地址</td>
+<td>被选中的 A、D、M 更新；跳转成立时 <code>PC=A</code>，否则 <code>PC=PC+1</code></td>
+</tr>
+<tr>
+<td>常见用途</td>
+<td>准备地址、准备常数、给跳转准备目标</td>
+<td>算术与逻辑运算、赋值、条件跳转与无条件跳转</td>
+</tr>
+<tr>
+<td>易错点</td>
+<td>写 <code>@40000</code>；以为 <code>@x</code> 会读取 <code>M[x]</code></td>
+<td>把 <code>dest</code> 当成必然存在；跳转测试 ALU 输出，却误以为测试旧 D</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：A 指令“备料”，C 指令“干活”；先 <code>@</code> 定地址或常数，再用 <code>dest=comp;jump</code> 算、写、跳。</p>
+</p>
+<h2>再往下看：一条指令怎样变成硬件动作</h2>
+<p>Hack CPU 每个时钟周期做四件事：</p>
+<ol>
+<li><strong>取指</strong>：PC 指向 ROM 的某一行，把那条 16 位指令取出来。</li>
+<li><strong>译码</strong>：最高位是 0，就是 A 指令，低 15 位是常数；最高位是 1，就是 C 指令，后面的位分别选 ALU 输入、运算、目标和跳转条件。</li>
+<li><strong>执行</strong>：A 指令把常数装进 A 寄存器；C 指令让 ALU 用 D 和 A（或 M）算出结果，再按目标位写回 A、D 或 M。</li>
+<li><strong>更新 PC</strong>：如果跳转条件成立，PC 变成 A 的值；否则 PC 加 1，继续下一条。</li>
+</ol>
+<p>注意“组合逻辑先稳定，时钟沿再写入”这个顺序：在一个周期内，ALU 和 Mux 的计算可以来回传播，但只有时钟沿到来时，D、A、PC 和 RAM 才真正更新。这样电路不会在一条指令执行到一半时把中间结果写进寄存器。</p>
+<p>把汇编和硬件对上，关键在 A 寄存器：它既能当数据，也能当地址。<code>@SCREEN</code> 把 16384 装进 A；紧接着 <code>M=-1</code> 就是“把 -1 写进 RAM[16384]”。而 16384 正好是屏幕内存的起点，键盘在 24576，读这个地址就能知道当前按键。这就是内存映射 I/O：屏幕和键盘不是特殊指令，只是被分配了固定地址的内存。</p>
+<p>再写一个乘法：<code>R0 = R1 * R2</code>，用重复加法实现，假设两个数都非负：</p>
+<pre data-no-enhance="1"><code class="language-asm">@R0
+M=0
+(LOOP)
+@R1
+D=M
+@END
+D;JEQ
+@R2
+D=M
+@R0
+M=D+M
+@R1
+M=M-1
+@LOOP
+0;JMP
+(END)
+@END
+0;JMP</code></pre>
+<p>当 <code>R1=3、R2=5</code> 时，循环执行三次，<code>RAM[0]</code> 最终是 15。屏幕填充只需把“加到 R0”换成“往 RAM[A] 写 -1，再让 A 加 1”，每写一个字就涂黑 16 个像素；写到 <code>R1</code> 个字数就停。负数和溢出不在这个最小例子里处理：16 位结果会按 2 的 16 次方回绕，负数乘法要先处理符号，或改用移位加法。</p>
+<details>
+<summary>先想 10 秒：为什么一条 <code>M=-1</code> 能改 16 个像素，而不是 1 个？</summary>
+<p>因为屏幕按 16 位字编址，一个字对应横向 16 个像素；<code>M=-1</code> 把 16 位全写成 1，所以这 16 个点一起变黑。地址加 1 才是下一组 16 像素。</p>
+</details>
+</p>
+<h2>对比：Hack 与真实 CPU</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>Hack（nand2tetris）</th>
+<th>x86-64（真实 CPU）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>字长</td>
+<td>16 位</td>
+<td>64 位，可兼容 32/16/8 位</td>
+</tr>
+<tr>
+<td>指令格式</td>
+<td>只有 A 指令和 C 指令</td>
+<td>变长指令，格式很多</td>
+</tr>
+<tr>
+<td>寻址</td>
+<td>A 寄存器 + M[A]，规则很少</td>
+<td>寄存器、立即数、基址、变址、比例等</td>
+</tr>
+<tr>
+<td>寄存器</td>
+<td>A、D、PC 三个核心寄存器</td>
+<td>通用寄存器、标志寄存器、向量寄存器等</td>
+</tr>
+<tr>
+<td>I/O</td>
+<td>屏幕/键盘映射到固定内存地址</td>
+<td>MMIO、端口 I/O、系统调用、设备驱动</td>
+</tr>
+<tr>
+<td>实现</td>
+<td>教学用，单周期、无流水线</td>
+<td>流水线、缓存、虚拟内存、乱序执行</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>Hack 用最小规则把“取指—译码—执行”讲透，x86 用复杂规则换性能和兼容；先学骨架，再看工程。</strong></p>
+</p>
+<h2>实战：7–14 天怎么排</h2>
+<p>难度约 ★★★，建议 7–14 天，适合学过一门编程语言、想补底层的人。验收标准只有三条：HDL 通过官方测试、汇编程序结果正确、你能讲清一条指令的执行流程。把“核心功能”列成本地待办，每完成一项就跑一次官方测试，别等全部写完才验收。</p>
+<ol>
+<li><strong>第 1–2 天，Project 1</strong>：Not、And、Or、Xor、Mux、DMux，以及 16 位版本和多路选择器；每个 <code>.hdl</code> 配 <code>.tst/.cmp</code>。</li>
+<li><strong>第 3 天，Project 2</strong>：HalfAdder、FullAdder、Add16、Inc16、ALU；先手算 3+5，再让模拟器对。</li>
+<li><strong>第 4–5 天，Project 3</strong>：DFF、Bit、Register、RAM8 到 RAM16K、PC；重点验证 <code>load=0</code> 时保持、时钟沿才写入。</li>
+<li><strong>第 6–8 天，Project 4</strong>：乘法、屏幕填充、键盘输入；用官方 Assembler 汇编，在 CPU Emulator 里看 RAM 和屏幕。</li>
+<li><strong>第 9–10 天，Project 5</strong>：CPU、Memory、Computer；跑官方测试程序，并用自己的话复述取指—译码—执行—更新 PC。</li>
+<li><strong>第 11–14 天，进阶</strong>：Project 6 汇编器、Project 7–8 虚拟机；有余力再做 9–12 和 FPGA。</li>
+</ol>
+<p>卡住时再对照参考实现，先只看目录结构和接口，不要直接抄。做完后回看自己的 ALU 控制位、RAM 写使能和汇编循环，和参考设计比“为什么这样连”，比“能不能跑”更有价值。</p>
+</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>错：</strong>在 HDL 里写 <code>if (sel) out=a;</code>。<strong>对：</strong>基础 HDL 没有过程式 if，用 <code>Mux</code> 表达选择；组合逻辑要写成“所有候选都算出来，再选一个”。</li>
+<li><strong>错：</strong>把 1 位的 <code>And</code> 直接接到 16 位总线。<strong>对：</strong>位宽必须一致；16 位要用 <code>And16</code>，<code>true/false</code> 只适用于 1 位引脚。</li>
+<li><strong>错：</strong>写 <code>@40000</code> 想装一个大常数。<strong>对：</strong>A 指令只有 15 位，常数范围是 0–32767；更大的数要用多条算术指令拼出来。</li>
+<li><strong>错：</strong>写完 <code>M=M-1</code> 立刻 <code>D;JGT</code>，以为 D 会自动更新。<strong>对：</strong>跳转测试的是 ALU 输出，D 可能还是旧值；要显式补一条 <code>D=M</code>。</li>
+<li><strong>错：</strong>以为 <code>M=-1</code> 只画一个像素。<strong>对：</strong>屏幕按字映射，一个字 16 位就是 16 个像素；地址加 1 是下一组 16 像素，换行还要按每行 32 个字计算。</li>
+</ul>
+</p>
+<h2>再深入一点：汇编器、虚拟机和 FPGA</h2>
+<p>Project 6 让你写汇编器：第一遍扫描 <code>(LABEL)</code> 记下地址，第二遍把 <code>@symbol</code>、<code>dest=comp;jump</code> 翻译成 16 位机器码；变量从 RAM[16] 开始分配，预定义符号如 <code>SCREEN</code>、<code>KBD</code> 先查表。写完它，你会真正理解“符号只是地址的别名”。</p>
+<p>Project 7–8 的虚拟机把一门栈式语言翻译成 Hack 汇编：<code>push/pop</code> 操作栈指针，函数调用要建帧、保存返回地址和局部变量。再往后 9–12 是高级语言、编译器和操作系统：编译器把 Jack 代码降成 VM 命令，VM 再降成汇编，最后用这些积木做出俄罗斯方块。做完 12 个项目、写一篇学习笔记、或用 FPGA 把 Hack 跑一遍，都是很好的加分项；FPGA 还会逼你面对时钟、复位、按键消抖和显示时序这些真实硬件问题。</p>
+<p>真实 CPU 则在这套骨架上加了流水线、缓存、虚拟内存、中断和乱序执行。它们让芯片更快，但没有改变最底层的事实：指令还是“取出来、译码、选数据、算、写回、改 PC”。你先在 Hack 上把这条链走通，再看 x86 或 RISC-V，就不会被复杂的指令格式吓住。</p>
+</p>
+<h2>一句话记住</h2>
+<blockquote>
+<p>NAND 是种子，HDL 长出门与寄存器，CPU 把指令变成动作，汇编只是这套动作的名字；每一层都在模拟器里过关，黑盒就会一层层打开。</p>
+</blockquote>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://github.com/nand2tetris/nand2tetris" target="_blank" rel="noopener nofollow">nand2tetris/nand2tetris</a>：课程材料与项目骨架，先自己做，卡住再对照。</li>
+<li><a href="https://www.nand2tetris.org/" target="_blank" rel="noopener nofollow">nand2tetris 官方网站</a>：课程说明、工具与项目安排。</li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/practice-asm-nand2tetris/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/practice-asm-nand2tetris/" title="练习：用 nand2tetris 从门电路到汇编" target="_blank" rel="external">https://www.pingquan.vip/practice-asm-nand2tetris/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/39410/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/39410/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48015/" title="汇编基础学习地图：这门课怎么学"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/39407/" title="练习：从零写一个引导扇区 / 迷你内核"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

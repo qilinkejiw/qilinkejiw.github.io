@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>可变参数模板与折叠表达式 | 麒麟科技</title>
+  <meta name="description" content="这篇写给“会写普通函数模板、但一看到 ... 就发怵”的同学…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="可变参数模板与折叠表达式">
+  <meta property="og:url" content="https://www.pingquan.vip/cpp-adv-variadic-fold/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇写给“会写普通函数模板、但一看到 ... 就发怵”的同学…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/cpp-adv-variadic-fold/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-adv-variadic-fold-diagram.png">
+  <meta property="article:published_time" content="2022-04-25T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T03:59:05">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="C++17">
+  <meta property="article:tag" content="可变参数模板">
+  <meta property="article:tag" content="折叠表达式">
+  <meta property="article:tag" content="模板">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-adv-variadic-fold-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-50429" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/cpp-adv-variadic-fold/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">可变参数模板与折叠表达式</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/cpp-adv-variadic-fold/" target="_blank">
+            <time datetime="2022-04-25T09:00:00" itemprop="datePublished">2022-04-25</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c17/" rel="tag" target="_blank">C++17</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%8f%af%e5%8f%98%e5%8f%82%e6%95%b0%e6%a8%a1%e6%9d%bf/" rel="tag" target="_blank">可变参数模板</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%8a%98%e5%8f%a0%e8%a1%a8%e8%be%be%e5%bc%8f/" rel="tag" target="_blank">折叠表达式</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%a8%a1%e6%9d%bf/" rel="tag" target="_blank">模板</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/cpp-adv-variadic-fold/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/cpp-adv-variadic-fold/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/cpp-adv-variadic-fold/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇写给“会写普通函数模板、但一看到 <code>...</code> 就发怵”的同学：我们从一个能跑的最短例子出发，逐步走到 C++17 折叠表达式，每段代码都可以直接编译验证，建议按顺序边读边敲。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能说清 <code>Args...</code>、“包展开”和 <code>sizeof...(args)</code> 三者的分工，并指出它们各自发生在编译期的哪一步。</li>
+<li>能自己写出递归展开与折叠表达式两个版本的求和函数，并解释编译器为它们生成的东西有何不同。</li>
+<li>能判断一个可变参数接口在“空参数包”“实参类型不一致”“需要转发实参”三种情况下会不会出问题。</li>
+<li>能读懂日志库、工厂函数里常见的 <code>template &lt;class... Args&gt;</code> 写法，而不是靠猜。</li>
+</ul>
+</p>
+<h2>先建立直觉：参数包是一列还没挂满的火车</h2>
+<p>把 <code>Args...</code> 想成一列火车，车厢数量在你写代码时根本不知道，要等调用点把实参塞进来才定下来。编译器看到 <code>f(1, 2.5, "hi")</code>，就先点出三节车厢：<code>int</code>、<code>double</code>、<code>const char*</code>，然后在“你要用它们”的地方一节节取下来装上去。</p>
+<p>关键的一句话是：<strong>参数包本身不能直接用</strong>。写 <code>args[0]</code> 不行，对 <code>args</code> 做 <code>for</code> 循环也不行——它不是容器，只是一个“待展开的占位符”。所以后面所有技巧其实都在回答同一个问题：<em>我该在什么地方、以什么形式，把它展开？</em></p>
+<details>
+<summary>先想 10 秒：在函数里写 <code>sizeof(args)</code> 和 <code>sizeof...(args)</code>，得到的是同一个东西吗？</summary>
+<p>不是。前者是一个实参对象的大小，包里不止一个实参时这行根本编译不过；后者才是<strong>实参的个数</strong>。括号里放 <code>...</code> 是“数车厢”，不是“量车厢”。</p>
+</details>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>先只数个数，建立手感：</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;cstddef&gt;
+
+template &lt;class... Args&gt;
+std::size_t how_many(Args... args) {
+    return sizeof...(args);
+}
+
+int main() {
+    std::cout &lt;&lt; how_many() &lt;&lt; ' ' &lt;&lt; how_many(1, 2.5, "hi") &lt;&lt; 'n';
+}
+</code></pre>
+<p>预期输出 <code>0 3</code>。注意 <code>how_many()</code> 是完全合法的：空包也是一种包，这一点后面会反复用到。</p>
+<p>接下来要真正“用”到每个实参。C++11 的经典办法是递归：每次拿走第一个，剩下的重新包成一组交给同名模板。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+template &lt;class T&gt;
+T total(T v) { return v; }              // 到站：只剩一个实参
+
+template &lt;class T, class... Rest&gt;
+T total(T first, Rest... rest) {        // 拆一节车厢
+    return first + total(rest...);      // 剩下的重新打包
+}
+
+int main() {
+    std::cout &lt;&lt; total(1, 2, 3, 4) &lt;&lt; 'n';
+}
+</code></pre>
+<p>预期输出 <code>10</code>。那个“只收一个参数”的重载不是可有可无的润色，而是必须存在的到站站台；少了它，递归会一直实例化下去，直到编译器报“找不到匹配的重载”。</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-adv-variadic-fold-diagram.png" alt="再往下看：参数包是怎样被展开的（原理）（示意图）" width="2000" height="1040" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：再往下看：参数包是怎样被展开的（原理）</figcaption></figure>
+</p>
+<h2>再往下看：参数包是怎样被展开的（原理）</h2>
+<p>编译器处理可变参数模板其实就三步，把这三步分清，绝大多数红字报错你自己就能定位：</p>
+<ol>
+<li><strong>推导</strong>：从实参推出一组类型，比如 <code>Args = {int, int, int, int}</code>，同时把 <code>rest</code> 标记为“待展开的包”。</li>
+<li><strong>展开</strong>：只要看到 <code>rest...</code> 这种“模式”，就把包里每个元素依次塞进去，生成 <code>total(2, 3, 4)</code> 这样的新调用。这是编译期的文本级替换式生成，<strong>不是运行时循环</strong>。</li>
+<li><strong>实例化</strong>：每个新签名都是一份全新的函数实体，直到撞上那个到站重载为止。</li>
+</ol>
+<p>所以递归展开的代价是：实例数量随参数个数线性增长，编译更慢、目标文件更大。C++17 的折叠表达式就是为了把这三步压成一步——不生成中间函数，直接把运算符插到相邻实参之间。</p>
+<pre><code class="language-cpp">template &lt;class... Args&gt;
+auto total17(Args... args) {
+    return (args + ... + 0);   // 展开成 1 + (2 + (3 + (4 + 0)))
+}
+</code></pre>
+<details>
+<summary>先想 10 秒：为什么这里尾巴上要写一个 <code>+ 0</code>？</summary>
+<p>因为一元折叠 <code>(args + ...)</code> 在空包时没有值可折叠，标准直接判为不合法。写成二元形式后，<code>0</code> 就是包为空时的初值，<code>total17()</code> 才返回 0。</p>
+</details>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>递归展开（C++11）</th>
+<th>折叠表达式（C++17）</th>
+<th>initializer_list</th>
+<th>C 风格 va_list</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>展开时机</td>
+<td>编译期逐个实例化</td>
+<td>编译期直接生成表达式</td>
+<td>运行期遍历</td>
+<td>运行期遍历</td>
+</tr>
+<tr>
+<td>类型安全</td>
+<td>每个实参独立类型</td>
+<td>每个实参独立类型</td>
+<td>同一类型或共同基类</td>
+<td>无检查，靠调用者自觉</td>
+</tr>
+<tr>
+<td>空包处理</td>
+<td>必须另写到站重载</td>
+<td>一元折叠报错，二元折叠用初值</td>
+<td>天然支持空列表</td>
+<td>个数为 0 时自行判断</td>
+</tr>
+<tr>
+<td>编译开销</td>
+<td>随参数个数线性增长</td>
+<td>小，只有一个表达式</td>
+<td>小</td>
+<td>最小</td>
+</tr>
+<tr>
+<td>典型用途</td>
+<td>逐个处理、逻辑各不相同</td>
+<td>同类运算、批量输出</td>
+<td>同类型参数集合</td>
+<td>对接 C 库老接口</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：能折叠就别递归，类型不同才用模板，类型相同用 initializer_list，只有对接 C 接口才碰 va_list。</p>
+</p>
+<h2>对比：几种可变参数写法的取舍</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>递归展开（C++11）</th>
+<th>折叠表达式（C++17）</th>
+<th>initializer_list</th>
+<th>C 风格 va_list</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>展开时机</td>
+<td>编译期，逐个实例化</td>
+<td>编译期，直接生成表达式</td>
+<td>运行期遍历</td>
+<td>运行期遍历</td>
+</tr>
+<tr>
+<td>类型安全</td>
+<td>每个实参独立类型</td>
+<td>每个实参独立类型</td>
+<td>必须同一类型或共同基类</td>
+<td>无检查，全靠调用者自觉</td>
+</tr>
+<tr>
+<td>空包处理</td>
+<td>必须单独写一个到站重载</td>
+<td>一元折叠报错，二元折叠用初值兜底</td>
+<td>天然支持空列表</td>
+<td>个数为 0 时需自行判断</td>
+</tr>
+<tr>
+<td>编译开销</td>
+<td>随参数个数线性增长</td>
+<td>小，只有一个表达式</td>
+<td>小</td>
+<td>最小</td>
+</tr>
+<tr>
+<td>典型用途</td>
+<td>逐个处理、每个实参逻辑不同</td>
+<td>同类运算、批量输出、批量调用</td>
+<td>同类型参数集合</td>
+<td>对接 C 库与老接口</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：能折叠就别递归，类型不同才用模板，类型相同用 <code>initializer_list</code>，只有对接 C 接口才碰 <code>va_list</code>。</p>
+</p>
+<h2>实战：写一个不会炸编译器的日志接口</h2>
+<p>下面是折叠表达式最实用的形态——二元左折叠，把 <code>std::cout</code> 当作起始值，逐个 <code>&lt;&lt;</code> 下去：</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;string&gt;
+
+template &lt;class... Args&gt;
+void log_line(Args&amp;&amp;... args) {
+    std::cout &lt;&lt; "[log] ";
+    (std::cout &lt;&lt; ... &lt;&lt; args) &lt;&lt; 'n';
+}
+
+int main() {
+    std::string name = "pack";
+    log_line("name=", name, " size=", name.size());
+    log_line();
+}
+</code></pre>
+<p>预期输出两行：<code>[log] name=pack size=4</code> 和 <code>[log] </code>。第二个调用是空包，但因为它带起始值 <code>std::cout</code>，依然合法——这正是二元折叠相对一元折叠的价值。</p>
+</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li>错：只写递归那个重载，忘记到站版本，编译期一直实例化到 <code>total()</code> 才报错。对：补一个单参重载，或干脆改用折叠表达式。</li>
+<li>错：空包时写 <code>return (args + ...);</code> 得到“没有可折叠的值”。对：写 <code>(args + ... + 0)</code> 给一个初值。</li>
+<li>错：用 <code>Args... args</code> 按值接收大对象，每个实参白拷一遍。对：写 <code>Args&amp;&amp;... args</code>，转发时用 <code>std::forward&lt;Args&gt;(args)...</code>。</li>
+<li>错：以为展开是运行期循环，于是把运行期才知道个数的数据往参数包里塞。对：参数个数必须在编译期确定；个数不定就换成容器或 <code>initializer_list</code>。</li>
+</ul>
+</p>
+<h2>再深入一点：完美转发与逗号折叠</h2>
+<p><code>Args&amp;&amp;...</code> 是转发引用，但<strong>具名的形参本身是左值</strong>，直接传下去会把右值当左值拷贝。所以要配 <code>std::forward</code>。另外折叠的不只是 <code>+</code>，逗号也能折叠，用来“对每个实参依次做一件事、不关心返回值”：</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;utility&gt;
+
+template &lt;class F, class... Args&gt;
+void for_each_arg(F f, Args&amp;&amp;... args) {
+    (f(std::forward&lt;Args&gt;(args)), ...);   // 逗号折叠：逐个调用
+}
+
+int main() {
+    for_each_arg([](int v) { std::cout &lt;&lt; v * 2 &lt;&lt; ' '; }, 1, 2, 3);
+    std::cout &lt;&lt; 'n';
+}
+</code></pre>
+<p>预期输出 <code>2 4 6 </code>。逗号折叠在空包时展开为 <code>void()</code>，不会报错；但注意它要求每个实参都能接受同一个 <code>f</code>，类型差异太大时会退化成编译错误——这时的信号是：你该换回递归或重载了。</p>
+</p>
+<h2>一句话记住</h2>
+<p>参数包不能直接用，只能被展开：要给初值就用二元折叠，要逐类型处理就递归并留一个到站重载。</p>
+</p>
+<h2>延伸阅读</h2>
+<p><a href="https://zh.cppreference.com/w/cpp">cppreference 中文</a> 的<a href="https://zh.cppreference.com/w/cpp/language/parameter_pack">参数包</a>与<a href="https://zh.cppreference.com/w/cpp/language/fold">折叠表达式</a>两页，建议对照本文把每个例子再跑一遍。</p>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：50429），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/cpp-adv-variadic-fold/" title="可变参数模板与折叠表达式" target="_blank" rel="external">https://www.pingquan.vip/cpp-adv-variadic-fold/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/50429/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/50429/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2552/" title="Python3 xlwt库基本教程"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3380/" title="Java 变量类型"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>thread_local 与 quick_exit：线程局部存储和快速退出的实现 | 麒麟科技</title>
+  <meta name="description" content="面向已经会写 C++11、却想弄清“语法背后发生了什么”的读者：读完后，你能从线程存储、初始化守卫和退出调用链解释 thread_local 与 quick_exit，而不是只记住结论。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="thread_local 与 quick_exit：线程局部存储和快速退出的实现">
+  <meta property="og:url" content="https://www.pingquan.vip/cpp11-v2-thread-local-exit/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="面向已经会写 C++11、却想弄清“语法背后发生了什么”的读者：读完后，你能从线程存储、初始化守卫和退出调用链解释 thread_local 与 quick_exit，而不是只记住结论。">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/cpp11-v2-thread-local-exit/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-thread-local-exit-diagram.png">
+  <meta property="article:published_time" content="2021-06-22T09:00:00">
+  <meta property="article:modified_time" content="2026-11-09T05:58:47">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++11">
+  <meta property="article:tag" content="quick_exit">
+  <meta property="article:tag" content="thread_local">
+  <meta property="article:tag" content="TLS">
+  <meta property="article:tag" content="线程">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-thread-local-exit-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-49600" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/cpp11-v2-thread-local-exit/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">thread_local 与 quick_exit：线程局部存储和快速退出的实现</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/cpp11-v2-thread-local-exit/" target="_blank">
+            <time datetime="2021-06-22T09:00:00" itemprop="datePublished">2021-06-22</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c11/" rel="tag" target="_blank">C++11</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/quick_exit/" rel="tag" target="_blank">quick_exit</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/thread_local/" rel="tag" target="_blank">thread_local</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/tls/" rel="tag" target="_blank">TLS</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%ba%bf%e7%a8%8b/" rel="tag" target="_blank">线程</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/cpp11-v2-thread-local-exit/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/cpp11-v2-thread-local-exit/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/cpp11-v2-thread-local-exit/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>面向已经会写 C++11、却想弄清“语法背后发生了什么”的读者：读完后，你能从线程存储、初始化守卫和退出调用链解释 <code>thread_local</code> 与 <code>quick_exit</code>，而不是只记住结论。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>说清一个 <code>thread_local</code> 对象在哪个线程、什么时刻被创建和销毁。</li>
+</p>
+<li>看懂编译器常见的 TLS 寻址、初始化守卫和线程退出析构机制。</li>
+</p>
+<li>用 <code>thread_local</code> 证明线程间数据隔离，并观察析构顺序。</li>
+</p>
+<li>解释 <code>at_quick_exit</code>/<code>quick_exit</code> 的函数表，以及它和 <code>exit</code>/<code>abort</code>/<code>_Exit</code> 的差别。</li>
+</ul>
+<h2>先建立直觉：两套“账本”</h2>
+</p>
+<p>把线程想成各自带抽屉的工人。<code>thread_local</code> 是线程局部存储（TLS）：同一个名字，在每只抽屉里各放一份。一个线程写自己的抽屉，不会改到另一个线程的副本；线程结束，抽屉里的对象也进入销毁流程。</p>
+<p>把进程退出想成散场。<code>exit</code> 会叫上登记过的清理函数、销毁静态对象、冲刷流；<code>quick_exit</code> 则像另一张紧急名单，只叫 <code>at_quick_exit</code> 登记的人，不打扫房间。标准规定“叫谁、按什么顺序叫”，但名单怎么存、TLS 段怎么排，属于实现细节。</p>
+<h2>从最小例子开始</h2>
+<p>先看一个最小模型。下面只有声明和自增，真正要点是：两个线程执行同一个 <code>bump</code>，看到的并不是同一块内存。</p>
+<pre><code class="language-cpp">thread_local int counter = 0;
+
+void bump() {
+    ++counter;
+}
+</code></pre>
+<p>若线程 A 调用 <code>bump</code> 一百次、线程 B 调用两百次，主线程随后读 <code>counter</code>，常见结果是 0：主线程读的是主线程那一份。两个工作线程打印 <code>&amp;counter</code>，通常会得到不同地址；这些地址不是“变量的唯一地址”，而是各自 TLS 块中的地址。</p>
+<p>如果把声明搬进函数，写成函数内的 <code>thread_local</code> 对象，它仍是每线程一份，但初始化时机变成该线程第一次执行到声明处；这一点和命名空间作用域的 <code>thread_local</code> 不完全一样。</p>
+</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-thread-local-exit-diagram.png" alt="原理：编译器与标准库做了什么（示意图）" width="2000" height="1280" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：原理：编译器与标准库做了什么</figcaption></figure>
+<h2>原理：编译器与标准库做了什么</h2>
+<h3>thread_local：名字没变，存储被分到每个线程</h3>
+<p>语言标准先给出语义：<code>thread_local</code> 变量具有线程存储期，每个线程拥有独立对象，生命周期与所属线程绑定。命名空间作用域或静态成员的 <code>thread_local</code>，若只做常量初始化，线程开始时存储就已是初值；若需要动态初始化，标准允许实现把它放在线程启动时或首次使用附近，具体属于实现定义。函数内的 <code>thread_local</code> 更明确：该线程第一次执行到声明时初始化，之后重复经过声明不会再次初始化。</p>
+</p>
+<p>实现上，常见 ELF 工具链把线程局部变量放进 <code>.tdata</code>（有初值）和 <code>.tbss</code>（零初值）这样的 TLS 段。每个线程有一块线程控制块（TCB），线程指针指向它，TLS 块与 TCB 相关联。编译器不会把 <code>counter</code> 当成普通全局符号直接读写，而是改写成“当前线程基址加偏移”。在 x86-64 上，本地执行模型可能生成类似 <code>%fs:offset</code> 的访问；通用动态模型则把模块号和偏移交给 <code>__tls_get_addr</code>，由运行时找到当前线程的 TLS 块。具体指令和模型选择不是标准规定，而是 ABI 与链接方式的选择。</p>
+<p>动态初始化通常需要守卫。函数内 <code>thread_local</code> 的守卫必须是每线程的：线程 A 初始化过，不代表线程 B 初始化过。常见做法是访问前检查守卫，未初始化就调用构造路径并置位；若构造抛出异常，守卫保持未完成，下一次进入还可重试。线程退出时，运行时需要知道哪些对象要析构，常见实现会把析构登记到线程退出清理链（例如 GNU 环境的 <code>__cxa_thread_atexit</code> 一类接口），再由线程退出流程调用。</p>
+<p>因此，<code>thread_local</code> 的代价不只有读一个变量：可能有守卫分支、TLS 查找调用、首次动态分配，以及线程退出时的析构登记。本地执行模型往往最便宜；通用动态模型更灵活，但访问链更长。取地址也遵循同一规则：<code>&amp;counter</code> 在当前线程中计算，得到当前线程副本的地址。把该地址传给别的线程，并不会让别的线程的 <code>counter</code> 变成同一个对象；它只是指向原线程的副本，原线程结束后还可能悬空。</p>
+<details>
+<summary>先想 10 秒：函数内 <code>thread_local</code> 的初始化守卫是全局一个，还是每线程一个？</summary>
+<p>每线程一个。对象本身就是每线程一份，A 线程的“已初始化”不能替 B 线程作保证；否则 B 会跳过自己的构造。</p>
+</details>
+<h3>quick_exit：只走一张独立的函数表</h3>
+<p><code>quick_exit(status)</code> 的语义很窄：调用通过 <code>at_quick_exit</code> 登记的函数，然后结束进程。它不调用 <code>atexit</code> 登记的函数，不运行静态存储期或线程存储期对象的析构，也不保证刷新 C 流或 C++ 流缓冲区。标准要求实现至少支持 32 个登记，<code>at_quick_exit</code> 登记失败时返回非 0。</p>
+<p>常见 libc 的实现是维护一张函数指针表：登记时追加，<code>quick_exit</code> 时按登记逆序逐个调用，最后把状态码交给宿主环境。调用链大致是：<code>main</code> → <code>quick_exit</code> → 遍历 quick 表并逆序调用 → 终止进程。它适合“必须马上退出，但不能保证普通析构不会卡住”的场景；若还需要输出，应该在调用前显式冲刷，或在 quick 处理函数里冲刷。</p>
+<details>
+<summary>先想 10 秒：<code>quick_exit</code> 会不会顺带调用 <code>atexit</code> 登记的函数？</summary>
+<p>不会。两张表是分开的；<code>quick_exit</code> 只看 <code>at_quick_exit</code> 表，正常 <code>exit</code> 才走 <code>atexit</code> 与常规析构路径。</p>
+</details>
+<h2>自己动手：实现一个简化版</h2>
+<p>下面两个程序不是重写 libc，而是把机制缩到可观察的最小规模。第一个验证“每线程一份”和“线程退出析构”，第二个验证“quick 表逆序调用”和“绕过普通清理”。第一个用 <code>-std=c++11 -pthread</code> 编译。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;mutex&gt;
+#include &lt;thread&gt;
+
+std::mutex io_mutex;
+thread_local int tls_counter = 0;
+
+struct Tracked {
+    int value;
+    explicit Tracked(int v) : value(v) {
+        std::lock_guard&lt;std::mutex&gt; lock(io_mutex);
+        std::cout &lt;&lt; "ctor " &lt;&lt; std::this_thread::get_id()
+                  &lt;&lt; " value=" &lt;&lt; value &lt;&lt; '\n';
+    }
+    ~Tracked() {
+        std::lock_guard&lt;std::mutex&gt; lock(io_mutex);
+        std::cout &lt;&lt; "dtor " &lt;&lt; std::this_thread::get_id()
+                  &lt;&lt; " value=" &lt;&lt; value &lt;&lt; '\n';
+    }
+};
+
+void worker(int id, int rounds) {
+    thread_local Tracked marker(7);
+    (void)marker;
+    for (int i = 0; i &lt; rounds; ++i) {
+        ++tls_counter;
+    }
+    std::lock_guard&lt;std::mutex&gt; lock(io_mutex);
+    std::cout &lt;&lt; "worker " &lt;&lt; id &lt;&lt; ": counter=" &lt;&lt; tls_counter
+              &lt;&lt; ", addr=" &lt;&lt; &amp;tls_counter &lt;&lt; '\n';
+}
+
+int main() {
+    std::cout &lt;&lt; "main before: " &lt;&lt; tls_counter
+              &lt;&lt; ", addr=" &lt;&lt; &amp;tls_counter &lt;&lt; '\n';
+    std::thread t1(worker, 1, 100);
+    std::thread t2(worker, 2, 200);
+    t1.join();
+    t2.join();
+    std::cout &lt;&lt; "main after: " &lt;&lt; tls_counter
+              &lt;&lt; ", addr=" &lt;&lt; &amp;tls_counter &lt;&lt; '\n';
+}
+</code></pre>
+<p>一种可能的输出如下；线程 id、地址以及两个线程日志的先后会变，但两个计数不会互相串，主线程的计数仍是 0。</p>
+<pre><code class="language-cpp">main before: 0, addr=0x7ffd...
+ctor 13984... value=7
+worker 1: counter=100, addr=0x7f3a...
+ctor 13984... value=7
+worker 2: counter=200, addr=0x7f3a...
+dtor 13984... value=7
+dtor 13984... value=7
+main after: 0, addr=0x7ffd...
+</code></pre>
+<p><code>tls_counter</code> 是命名空间作用域的 <code>thread_local</code>，<code>marker</code> 是函数内的 <code>thread_local</code>：前者每个线程都有独立存储，后者还多了“首次执行到声明才构造”的守卫。两个 worker 都构造并析构自己的 <code>marker</code>，主线程从未调用 <code>worker</code>，所以没有主线程的 <code>marker</code> 日志。</p>
+<p>第二个程序登记两个 quick 处理函数，再调用 <code>quick_exit(2)</code>。每个处理函数里显式冲刷输出，避免观察结果受缓冲区策略影响。</p>
+<pre><code class="language-cpp">#include &lt;cstdio&gt;
+#include &lt;cstdlib&gt;
+
+struct NormalObject {
+    ~NormalObject() {
+        std::printf("static destructor: not called\n");
+        std::fflush(stdout);
+    }
+};
+
+NormalObject normal_object;
+
+void at_exit_only() {
+    std::printf("atexit handler: not called\n");
+    std::fflush(stdout);
+}
+
+void q_first() {
+    std::printf("quick handler q_first\n");
+    std::fflush(stdout);
+}
+
+void q_second() {
+    std::printf("quick handler q_second\n");
+    std::fflush(stdout);
+}
+
+int main() {
+    if (std::at_quick_exit(q_first) != 0) {
+        return 1;
+    }
+    if (std::at_quick_exit(q_second) != 0) {
+        return 1;
+    }
+    std::atexit(at_exit_only);
+    std::printf("main: before quick_exit\n");
+    std::fflush(stdout);
+    std::quick_exit(2);
+}
+</code></pre>
+<pre><code class="language-cpp">main: before quick_exit
+quick handler q_second
+quick handler q_first
+</code></pre>
+<p>程序结束后 <code>$?</code> 为 2。输出里没有静态对象析构信息，也没有 <code>atexit</code> 信息，说明 <code>quick_exit</code> 绕过了普通清理；两个 quick 处理函数按登记逆序执行。若把 <code>std::fflush</code> 去掉再重定向输出，处理函数里的文字可能根本看不到：标准并不保证 <code>quick_exit</code> 替你刷新流。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>thread_local</th>
+<th>全局/静态变量</th>
+<th>pthread_key_t</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>对象数量</td>
+<td>每个线程一个</td>
+<td>进程内一个</td>
+<td>每个线程一个值槽，键本身进程共享</td>
+</tr>
+<tr>
+<td>存储位置</td>
+<td>当前线程 TLS 块</td>
+<td>进程数据段</td>
+<td>线程库键槽；实际对象常由程序分配</td>
+</tr>
+<tr>
+<td>初始化</td>
+<td>常量初始化就绪；动态初始化可能线程启动或首次使用，实现定义</td>
+<td>程序启动阶段，动态初始化顺序受规则约束</td>
+<td>调用 pthread_setspecific 时写入</td>
+</tr>
+<tr>
+<td>销毁</td>
+<td>线程退出时销毁；quick_exit/_Exit 不保证</td>
+<td>正常退出时销毁</td>
+<td>可设 destructor；POSIX 实现可能多轮调用</td>
+</tr>
+<tr>
+<td>访问</td>
+<td>线程指针加偏移，或 __tls_get_addr 等查找</td>
+<td>通常一次地址访问</td>
+<td>pthread_getspecific 等函数调用</td>
+</tr>
+<tr>
+<td>类型安全</td>
+<td>有</td>
+<td>有</td>
+<td>void*，需自行转换</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：同名字，不同副本；线程走，副本亡。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>exit</th>
+<th>quick_exit</th>
+<th>abort</th>
+<th>_Exit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>atexit 函数</td>
+<td>调用</td>
+<td>不调用</td>
+<td>不调用</td>
+<td>不调用</td>
+</tr>
+<tr>
+<td>at_quick_exit 函数</td>
+<td>不调用</td>
+<td>逆序调用</td>
+<td>不调用</td>
+<td>不调用</td>
+</tr>
+<tr>
+<td>静态/线程局部析构</td>
+<td>销毁静态对象；不调用 thread_local 析构</td>
+<td>不调用</td>
+<td>不调用</td>
+<td>不调用</td>
+</tr>
+<tr>
+<td>stdio 缓冲区</td>
+<td>刷新并关闭 C 流</td>
+<td>不保证刷新</td>
+<td>不保证刷新</td>
+<td>不保证刷新</td>
+</tr>
+<tr>
+<td>终止性质</td>
+<td>正常终止</td>
+<td>快速终止</td>
+<td>异常终止，通常触发 SIGABRT</td>
+<td>立即终止</td>
+</tr>
+<tr>
+<td>典型用途</td>
+<td>正常收尾</td>
+<td>跳过可能卡住的析构</td>
+<td>不可恢复错误</td>
+<td>极端快速退出</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：正常收尾找 exit，快速退出找 quick_exit，致命错误 abort，立即消失 _Exit。</p>
+</p>
+<h2>对比：线程局部存储与进程退出</h2>
+<p><code>thread_local</code>、全局变量和 <code>pthread_key_t</code> 解决的是不同层次的问题：前两者是语言级存储期，后者是 POSIX 线程库提供的每线程值槽。退出函数也不在同一层：<code>exit</code> 走完整清理，<code>quick_exit</code> 走专用函数表，<code>abort</code> 与 <code>_Exit</code> 更直接。两张表把维度和对象对齐，方便查差异。</p>
+<h2>易错点：先错后对</h2>
+<p><strong>错：</strong>“线程退出时，<code>thread_local</code> 一定按我写的先后顺序析构。”<strong>对：</strong>标准有析构顺序规则，但跨翻译单元、跨首次使用路径的顺序并不等于源码中声明的位置；常见实现通常按构造逆序登记，不能把它当成可移植的业务顺序。若两个对象析构互相依赖，应显式管理生命周期。</p>
+<p><strong>错：</strong>“在 A 的析构函数里访问另一个 <code>thread_local</code> 总是安全。”<strong>对：</strong>那个对象可能已经先被销毁；访问生命周期已结束的对象是未定义行为。析构函数里应尽量只处理自己持有的资源，或使用明确的、仍然存活的依赖。</p>
+<p><strong>错：</strong>“<code>quick_exit</code> 会像 <code>exit</code> 一样刷新输出。”<strong>对：</strong>标准不保证。重定向到文件时更容易丢字；应在调用前 <code>fflush</code>，或在 quick 处理函数中冲刷。</p>
+<p><strong>错：</strong>“<code>at_quick_exit</code> 一定登记成功。”<strong>对：</strong>失败会返回非 0。忽略返回值，退出时就会少调用一个处理函数，排查起来很隐蔽。</p>
+<p>还有一个常见误解：<code>thread_local</code> 的名字不能跨线程共享，但把地址传出去并非被语言禁止；只是那个地址指向原线程的副本，别的线程解引用它不等于访问自己的副本，而且原线程结束后可能悬空。</p>
+<h2>边界与现代 C++</h2>
+</p>
+<p><code>thread_local</code> 绑定的是线程，不是协程或异步任务；在 C++20 协程里，同一线程上的不同协程可能看到同一份线程局部对象，不能拿它当“每任务上下文”。C++17 起可以用 <code>inline thread_local</code> 在头文件中定义同一实体，避免多个翻译单元各有一份；C++11 读者则通常把定义放进一个源文件。</p>
+<p><code>quick_exit</code> 与 <code>at_quick_exit</code> 自 C++11 起存在，但并非所有旧工具链都完整支持；移植时要确认目标库。对正常收尾，优先 <code>exit</code> 或显式清理；对致命错误，<code>abort</code> 更符合“异常终止”的语义；只有确实需要跳过可能卡住的析构时，<code>quick_exit</code> 才合适。信号处理场景还要考虑异步信号安全，不能把这里的普通输出与复杂清理当成通用方案。</p>
+<h2>一句话记住</h2>
+<blockquote>
+<p><code>thread_local</code> 用当前线程的 TLS 块保存独立副本，靠守卫完成按线程初始化；<code>quick_exit</code> 只逆序走自己的 quick 函数表，不碰普通析构和 <code>atexit</code>。</p>
+</blockquote>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://stroustrup.com/C++11FAQ.html">Stroustrup：C++11 FAQ</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/storage_duration">cppreference：存储期与链接</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/utility/program/quick_exit">cppreference：quick_exit</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/utility/program/at_quick_exit">cppreference：at_quick_exit</a></li>
+</ul>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/?p=49600），并保留原文链接。</p>
+</div>
+</p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/cpp11-v2-thread-local-exit/" title="thread_local 与 quick_exit：线程局部存储和快速退出的实现" target="_blank" rel="external">https://www.pingquan.vip/cpp11-v2-thread-local-exit/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49600/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49600/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49601/" title="通用属性与 Unicode：[[…]]、char16_t/char32_t 与编码转换的实现"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49599/" title="追踪返回类型与右尖括号改进：模板返回类型的写法与解析规则"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

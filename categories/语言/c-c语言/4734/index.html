@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>WinDbg 远程与内核调试 | 麒麟科技</title>
+  <meta name="description" content="WinDbg 远程与内核调试 上一章我们把 gdb 拆成&amp;#…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="WinDbg 远程与内核调试">
+  <meta property="og:url" content="https://www.pingquan.vip/windbg-remote/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="WinDbg 远程与内核调试 上一章我们把 gdb 拆成&amp;#…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/windbg-remote/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="">
+  <meta property="article:published_time" content="2023-05-05T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T05:06:40">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="编程">
+  <meta property="article:tag" content="调试">
+  <meta name="twitter:image" content="">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-4734" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/windbg-remote/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">WinDbg 远程与内核调试</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/windbg-remote/" target="_blank">
+            <time datetime="2023-05-05T09:00:00" itemprop="datePublished">2023-05-05</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%96%e7%a8%8b/" rel="tag" target="_blank">编程</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e8%b0%83%e8%af%95/" rel="tag" target="_blank">调试</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/windbg-remote/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/windbg-remote/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/windbg-remote/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <h2>WinDbg 远程与内核调试</h2>
+<p>上一章我们把 gdb 拆成&#8221;主机上的 gdb + 目标机上的 gdbserver&#8221;，同样的思路搬到 Windows 上，就变成了调试服务器（dbgsrv/kdsrv）与 kdnet。差别在于：Windows 上最让人头疼的一类崩溃——蓝屏（bugcheck）——发生在内核态，而内核一旦出问题，整台机器就冻住了，你根本不可能再在它自己的系统里敲命令。<strong>于是&#8221;用另一台机器调试这台机器&#8221;从可选技巧变成了刚需。</strong></p>
+<h2 class="tutheader">一、原理先行：为什么&#8221;远程&#8221;在架构上本来就成立</h2>
+</p>
+<p>很多人以为 WinDbg 是个&#8221;大程序&#8221;，其实它只是一个外壳。真正的调试引擎是 <em>dbgeng.dll</em>，符号解析靠 <em>dbghelp.dll</em>，下载符号靠 <em>symsrv.dll</em>。外壳与引擎之间是接口调用关系，所以把引擎搬到另一台机器、让外壳通过网络指挥它，是顺势而为，而不是硬凑出来的功能。这和 gdb / gdbserver 的分工是同一个道理。</p>
+<p>再看两种调试的&#8221;冻结粒度&#8221;，这是理解内核调试的关键。用户态调试时，被调试进程暂停了，操作系统和别的进程照常运行，调试器还能借助系统的网络栈收发数据。可内核调试不一样：断点命中时，目标机的<strong>所有 CPU 都会被冻结</strong>（通过核间中断让每个核进入停机状态），时钟中断被接管，整机停摆。此时仍然能跑的，只有 KD 协议在网卡/串口驱动里那一小段极简代码。生活化一点说，这像心脏手术里的&#8221;深低温停循环&#8221;：病人自己的循环停了，靠体外循环机维持医生与病人之间的对话。这根&#8221;体外循环管&#8221;就是 KD 通道。</p>
+<p>由此推出两条铁律：第一，指令不能走被调试机自己的网络栈和键盘，必须走一条旁路通道（串口、USB 或专用网卡）；第二，WinDbg 必须跑在<strong>另一个执行环境</strong>里——另一台物理机，或者宿主机上的 WinDbg 去调虚拟机里的内核（反向也可以）。顺带说清符号：C++ 标准从未规定调试信息长什么样，MSVC 用 PDB（CodeView 格式），GCC/Clang 用 DWARF，两者互不通读。PE 头里记着对应 PDB 的 GUID 和 Age，批次不一致 WinDbg 会直接报 mismatch。<strong>远程通道传的只是控制命令，符号文件永远留在调试机这一侧。</strong></p>
+<h2 class="tutheader">二、示例一：一个堆悬空指针，为什么远程会话才看得清</h2>
+<pre lang="cpp"><code class="cpp">#include &lt;cstdio&gt;
+#include &lt;cstring&gt;
+
+struct Packet {
+    int  id;              // 4 字节
+    char name[24];        // 紧跟其后，含末尾 ' '
+};
+
+static Packet* g_last = nullptr;   // 悬空指针的"重灾区"
+
+Packet* make_packet(int id, const char* name) {
+    Packet* p = new Packet;        // 注意：不写括号 -> 成员是未初始化的随机值
+    p-&gt;id = id;
+    std::strncpy(p-&gt;name, name, sizeof(p-&gt;name) - 1);
+    p-&gt;name[sizeof(p-&gt;name) - 1] = ' ';
+    return p;
+}
+
+int main() {
+    g_last = make_packet(1, "ping");
+    std::printf("sent: %sn", g_last-&gt;name);
+
+    delete g_last;                 // 对象已销毁，但 g_last 还指着那块内存
+    // g_last = nullptr;           // 正确做法：delete 后立即置空
+
+    Packet* fresh = make_packet(2, "pong");
+    std::printf("fresh: id=%d name=%sn", fresh-&gt;id, fresh-&gt;name);
+
+    std::printf("last: id=%dn", g_last-&gt;id);   // 读已释放内存：垃圾值或访问违例
+    return 0;
+}
+</code></pre>
+<p>逐段拆解。<strong>struct Packet</strong> 的内存布局是&#8221;int 占 4 字节 + 24 字节字符数组&#8221;，没有填充，一个对象 28 字节，在调试器里用 <em>dt</em> 一看便知。<strong>new Packet 与 new Packet() 的区别</strong>是经典坑：前者对 POD 成员不做初始化，后者会零初始化；在 MSVC 调试堆（/MDd）下，未初始化内存被填成 <em>0xCDCDCDCD</em>，释放后的内存被填成 <em>0xFEEEFEEE</em>——这也是为什么你在调试器里看到这两个&#8221;魔数&#8221;就能立刻判断&#8221;这是没初始化&#8221;还是&#8221;这是用了已释放的内存&#8221;。<strong>delete g_last 之后没有置空</strong>，g_last 就成了悬空指针，属于未定义行为：读到的可能是旧值、可能是填充值，也可能直接触发访问违例，这与 C 里 free 之后继续解引用是同一类错误。</p>
+</p>
+<pre lang="shell"><code class="shell">C:demo&gt; cl /nologo /Zi /Od /MDd uaf.cpp
+C:demo&gt; gflags /p /enable uaf.exe /full      &amp; REM 开启页堆 + 用户态栈回溯（UST）
+C:demo&gt; uaf.exe
+
+0:001&gt; sxe av            REM 收到访问违例时先中断，而不是直接挂掉
+0:001&gt; g
+0:001&gt; kb                REM 看调用栈，定位到 main 里那一行
+0:001&gt; ?? g_last         REM 用 C++ 表达式求值器直接看这个全局指针
+0:001&gt; !heap -p -a 0x00b3f1a0   REM 带 UST 时能打印出这块内存的分配/释放调用栈
+0:001&gt; dt uaf!Packet 0x00b3f1a0 REM 按结构体类型展开内存，验证 0xFEEEFEEE
+</code></pre>
+<p>期望输出与解读：<em>!heap -p -a</em> 会明确指出该地址&#8221;已被释放&#8221;，并列出当初 <em>new Packet</em> 与 <em>delete</em> 的调用栈——这正是普通 printf 调试做不到的。<em>dt</em> 输出的字段如果全是 <em>feeefeee</em>，就实锤了&#8221;内存已被回收&#8221;，而不是&#8221;数据被算错了&#8221;。注意 <em>!heap -p</em> 只在开了 gflags 页堆或 UST 时有效，平时只检查是否越界（&#8221;no man&#8217;s land&#8221; 填充为 <em>0xFDFDFDFD</em>）。</p>
+<h2 class="tutheader">三、双机调试的三条通道：串口、USB、网络</h2>
+<ul class="list">
+<li><strong>串口（serial）</strong>：最古老也最稳，典型配置 115200 波特率。慢，适合老设备；在虚拟机里通常表现为一个命名管道，如 .pipecom_1。</li>
+<li><strong>USB 3.0（usb）</strong>：需要目标机端口支持调试能力，速度比串口快，配置较挑机器。</li>
+<li><strong>网络（kdnet）</strong>：现代首选。KD 驱动工作在网卡 miniport 层，绕过 NDIS 协议栈直接收发以太帧，所以它<strong>必须独占一块网卡</strong>（系统里会多出一个 KdNic 设备），并且不支持 WiFi 和多数 USB 网卡。可以想成&#8221;给手术室单独拉的一条专线&#8221;：这条线上不能混跑网卡的普通业务流量。</li>
+</ul>
+<p>目标机侧推荐用 <em>kdnet.exe</em> 自动生成配置，它会把 key 一起算好：</p>
+<pre lang="shell"><code class="shell">C:&gt; kdnet.exe 192.168.1.100 50000
+Enabling network debugging on Intel(R) Ethernet Connection I219-LM.
+To use this configuration, run the following command:
+bcdedit /dbgsettings net hostip:192.168.1.100 port:50000 key:1.2.3.4
+
+C:&gt; bcdedit /dbgsettings net hostip:192.168.1.100 port:50000 key:1.2.3.4
+C:&gt; bcdedit /debug on
+C:&gt; bcdedit /dbgsettings
+key                     1.2.3.4
+busparams               0.25.0
+C:&gt; shutdown /r /t 0
+</code></pre>
+<p><em>bcdedit /dbgsettings</em> 回显出 key，说明引导项写进去了；<strong>必须完整重启</strong>才生效（Windows 的&#8221;快速启动&#8221;是休眠恢复，可能让改动不生效，用 shutdown /r /t 0 更保险）。主机侧只需一条命令：</p>
+</p>
+<pre lang="shell"><code class="shell">C:&gt; windbg -k net:port=50000,key=1.2.3.4
+Connected to target 192.168.1.50 on port 50000 on local IP 192.168.1.100.
+Kernel Debugger connection established.
+Windows 11 Kernel Version 22621 MP (8 procs) Free x64
+Kernel base = 0xfffff800`3f800000 PsLoadedModuleList = 0xfffff800`4042a2f0
+kd&gt; .symfix
+kd&gt; .reload
+kd&gt; lm
+kd&gt; !process 0 0
+kd&gt; k
+kd&gt; !analyze -v
+</code></pre>
+<p>看到 <em>kd&gt;</em> 提示符就是接管成功了。<em>.symfix + .reload</em> 把符号路径指向微软公共符号服务器并强制重载——<strong>别跳过这一步</strong>，否则 <em>!process</em> 之类的命令只会吐出一堆裸地址。<em>lm</em> 列出已加载模块及其 PDB 是否匹配，<em>k</em> 打印内核调用栈，<em>!analyze -v</em> 是蓝屏分析的第一站。若一直停在 &#8220;Waiting to reconnect&#8230;&#8221;，依次检查：目标机是否真以调试模式启动、key 是否一致、网线是否插在被 kdnet 占用的那块网卡上。串口方式则换成 <em>bcdedit /dbgsettings serial debugport:1 baudrate:115200</em>，主机用 <em>windbg -k com:port=.pipecom_1,baud=115200</em>。</p>
+<h2 class="tutheader">四、WinDbg Preview 与调试服务器（dbgsrv / kdsrv）</h2>
+</p>
+<p>WinDbg Preview 与经典 WinDbg 共用同一套引擎，只是外壳换成了现代 UI，内核连接入口在&#8221;启动调试 → 附加到内核 → 网络/串口&#8221;。真正体现&#8221;远程&#8221;本质的是两个服务器工具：<strong>dbgsrv.exe 代理用户态进程调试，kdsrv.exe 代理内核调试会话</strong>。dbgsrv 用在&#8221;目标进程在 A 机、我的 WinDbg 在 B 机&#8221;的场景；kdsrv 用在&#8221;串口插在 A 机，而我想在更远的 B 机调试&#8221;这种多跳代理场景。</p>
+<pre lang="shell"><code class="shell">REM 机器 A：把本机上要调的进程做成服务端
+A:&gt; dbgsrv.exe -t tcp:port=5005
+
+REM 机器 B：注意 server 侧写小写 port=，client 侧写大写 Port= 且必须带 Server=
+B:&gt; windbg -remote tcp:Port=5005,Server=192.168.1.10
+
+REM 也可以把已经开着的会话变成服务器（在调试器里执行）
+0:001&gt; .server tcp:port=6000
+
+REM 机器 A 接串口，机器 B 通过 kdsrv 多跳
+A:&gt; kdsrv.exe -t tcp:port=5006
+B:&gt; windbg -k kdsrv:server=@{tcp:server=192.168.1.10,port=5006},transport=com:port=com1,baud=115200
+</code></pre>
+<p><strong>这里藏着本章最著名的坑：<em>port=</em> 与 <em>Port=</em> 大小写敏感。</strong>服务器侧的传输描述用小写 port=，客户端连接串用大写 Port= 并且要带 Server=，写反了的报错通常是模糊的连接失败，能让人排查半天。另外 <em>@{&#8230;}</em> 这种写法表示&#8221;嵌套的传输字符串&#8221;，是内核调试服务器特有的语法。</p>
+<h2 class="tutheader">五、示例二：在断点处改了内存，程序却毫无反应</h2>
+<pre lang="cpp"><code class="cpp">#include &lt;atomic&gt;
+#include &lt;chrono&gt;
+#include &lt;cstdio&gt;
+#include &lt;thread&gt;
+
+static std::atomic&lt;bool&gt; g_stop{false};   // C++11：真正的原子标志
+
+int main() {
+    std::thread worker([] {                // 无捕获 lambda，C++11 起可用
+        unsigned long long n = 0;
+        while (!g_stop.load(std::memory_order_relaxed)) {
+            ++n;                           // 忙等，模拟卡死的业务线程
+        }
+        std::printf(&quot;worker stopped after %llu roundsn&quot;, n);
+    });
+
+    std::printf(&quot;main: worker is spinning, break in and set g_stopn&quot;);
+    std::this_thread::sleep_for(std::chrono::seconds(30));  // 留出介入窗口
+    g_stop.store(true, std::memory_order_relaxed);
+
+    worker.join();
+    return 0;
+}</code></pre>
+<p>这段代码模拟的是&#8221;某个线程卡在循环里&#8221;的现场，正是内核/远程调试最常接手的案子。<strong>std::atomic&lt;bool&gt; g_stop{false}</strong> 用花括号初始化，是 C++11 的统一初始化语法；<em>load/store</em> 明确写出内存序，这里只需&#8221;看得见、不撕裂&#8221;，relaxed 足够。<strong>std::thread</strong> 与 lambda 也都是 C++11 才有的东西；C++11 之前只能写 <em>static volatile bool g_stop = false;</em> 再配 pthread/Win32 线程 API，而 volatile 在标准里根本不是同步原语，只是 MSVC 的 <em>/volatile:ms</em> 让它&#8221;恰好能用&#8221;。</p>
+<pre lang="shell"><code class="shell">0:002&gt; ~*k                REM 列出所有线程的调用栈，找出正在忙等的那条
+0:002&gt; ~1s                REM 切换到工作线程（~ 换线程，s 是 set thread）
+1:002&gt; x demo2!g_stop     REM 查符号地址，例如 0x00b3f1a0
+1:002&gt; eb 0x00b3f1a0 1    REM 写 1 字节（atomic&lt;bool&gt; 只占 1 字节）
+1:002&gt; g
+worker stopped after 1837294 rounds
+</code></pre>
+<p>如果你把 g_stop 换成普通的 <em>bool</em> 并用 <em>/O2</em> 编译，同样的 <em>eb</em> 操作会<strong>完全不生效</strong>：编译器早把标志读进寄存器，循环体里根本没有内存访问，改内存自然无用。这时很多人的第一反应是&#8221;调试器坏了&#8221;，其实是优化把变量&#8221;搬走了&#8221;。正确做法有三条：用 /Od 的 Debug 构建复现；把标志声明为 volatile 或 std::atomic；或者改用硬件写断点 <em>ba w1 0x00b3f1a0</em> 观察谁在写它——这也顺便说明为什么内核调试里 <em>ba</em>、<em>eb</em>、<em>r</em> 这些命令如此重要。</p>
+<h2 class="tutheader">六、物理机与虚拟机场景</h2>
+<p>物理机双机调试：A 机跑 WinDbg，B 机是被调试目标，中间用交叉网线或专用交换机端口相连。注意事项：BIOS 里关掉网卡的节能/唤醒特性，别让网卡在低功耗下丢包；目标机的 kdnet 网卡最好专卡专用。虚拟机场景更省事，也是学习阶段的首选：VMware 把串口映射成命名管道（serial0.fileType = &#8220;pipe&#8221;、serial0.fileName = &#8220;.pipecom_1&#8243;），宿主机用 <em>windbg -k com:port=.pipecom_1,baud=115200</em> 连上即可；Hyper-V 则走 kdnet，把虚拟机网卡接在&#8221;外部&#8221;虚拟交换机上，宿主机直接 <em>windbg -k net:port=50000,key=&#8230;</em>。核心不变：<strong>调试器与目标机必须处在两个可以同时运行、又能互相说话的环境里。</strong></p>
+</p>
+<h2 class="tutheader">七、安全注意事项与常见误区</h2>
+<p>最后必须强调安全。KD 通道是<strong>明文、无强认证</strong>的：key 只是一串防串线的弱校验值，任何人都能嗅探到，一旦拿到 key 且网络可达，就能对目标机内核做任意读写——读取所有进程内存、改内核结构、绕过一切用户态保护。所以：</p>
+<ul class="list">
+<li>只在与外网物理隔离的实验网/内网开启内核调试，<strong>绝不能停在生产环境</strong>。</li>
+<li>用完立即关闭：<em>bcdedit /debug off</em>，并清掉调试设置（<em>bcdedit /dbgsettings &#8230; reset</em> 或 bcdedit /deletevalue）。</li>
+<li>dbgsrv / .server 默认无认证，务必用防火墙限制来源，并配合 <em>password=</em> 参数；严禁把 5005/5006 之类的端口暴露到公网。</li>
+<li>开调试模式本身有性能开销（中断路径多了 KD 检查），且会削弱系统的安全边界——别为了图方便长期留着。</li>
+<li>转储文件里可能含明文口令、密钥等敏感数据，dump 属于机密资料，分析完要按合规流程处理。</li>
+</ul>
+<p>常见误区速查：</p>
+</p>
+<ol class="list">
+<li>在目标机本地执行 windbg -k：内核调试需要第二个执行环境，&#8221;本机调本机内核&#8221;是做不到的。</li>
+<li>port= 与 Port= 混用、client 侧漏写 Server=，导致连不上。</li>
+</p>
+<li>忘了 .reload，或 PDB 与二进制不是同一次编译：符号错位会让栈回溯全错，可用 <em>!chkimg</em> 校验二进制与符号是否匹配。</li>
+<li>拿 WiFi 或 NAT 网卡配 kdnet：表现为永远 &#8220;Waiting to reconnect&#8221;，因为 kdnet 不支持这类网卡。</li>
+<li>串口两端 baud 不一致，只看到满屏乱码。</li>
+</p>
+<li>误以为 key 是密码可以随意分享——它挡不住任何有心人。</li>
+</ol>
+<p>🧭 <a href="https://www.pingquan.vip/%e8%b0%83%e8%af%95-%e6%80%bb%e8%a7%88/" target="_blank" rel="noopener">返回调试地图</a>：按症状查工具、按阶段选文章。</p>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">版权声明</div>
+<p>本文为本站原创整理，欢迎分享（请注明出处）。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/windbg-remote/" title="WinDbg 远程与内核调试" target="_blank" rel="external">https://www.pingquan.vip/windbg-remote/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4734/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4734/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4736/" title="Visual Studio 调试器"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4732/" title="WinDbg 常用命令"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

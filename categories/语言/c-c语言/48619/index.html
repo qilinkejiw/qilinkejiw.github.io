@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>Lambda 表达式到底生成了什么：匿名类、闭包布局与手写脱糖 | 麒麟科技</title>
+  <meta name="description" content="学完你能做什么 能指出每个 lambda 表达式生成一个唯一、无名的闭包类型，并用 static_assert 与 std::is_same 验证两个“长得一样”的 lambda 并不同型。 能画出闭包对象的内存布局…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Lambda 表达式到底生成了什么：匿名类、闭包布局与手写脱糖">
+  <meta property="og:url" content="https://www.pingquan.vip/cpp11-v2-lambda-closure/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="学完你能做什么 能指出每个 lambda 表达式生成一个唯一、无名的闭包类型，并用 static_assert 与 std::is_same 验证两个“长得一样”的 lambda 并不同型。 能画出闭包对象的内存布局…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/cpp11-v2-lambda-closure/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-lambda-closure-diagram.png">
+  <meta property="article:published_time" content="2021-06-22T09:00:00">
+  <meta property="article:modified_time" content="2026-10-29T09:59:00">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++11">
+  <meta property="article:tag" content="Lambda">
+  <meta property="article:tag" content="匿名类">
+  <meta property="article:tag" content="类型推导">
+  <meta property="article:tag" content="闭包">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-lambda-closure-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-48619" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/cpp11-v2-lambda-closure/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">Lambda 表达式到底生成了什么：匿名类、闭包布局与手写脱糖</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/cpp11-v2-lambda-closure/" target="_blank">
+            <time datetime="2021-06-22T09:00:00" itemprop="datePublished">2021-06-22</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c11/" rel="tag" target="_blank">C++11</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/lambda/" rel="tag" target="_blank">Lambda</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%8c%bf%e5%90%8d%e7%b1%bb/" rel="tag" target="_blank">匿名类</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%b1%bb%e5%9e%8b%e6%8e%a8%e5%af%bc/" rel="tag" target="_blank">类型推导</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e9%97%ad%e5%8c%85/" rel="tag" target="_blank">闭包</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/cpp11-v2-lambda-closure/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/cpp11-v2-lambda-closure/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/cpp11-v2-lambda-closure/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>写给已经会写 C++11 lambda、却想弄懂“编译器到底生成了什么”的读者：读完后你能把任意捕获列表翻译成闭包类，并解释它的成员、签名、大小和转换规则。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能指出每个 lambda 表达式生成一个唯一、无名的闭包类型，并用 <code>static_assert</code> 与 <code>std::is_same</code> 验证两个“长得一样”的 lambda 并不同型。</li>
+<li>能画出闭包对象的内存布局，说明值捕获、引用捕获和 <code>mutable</code> 分别落在哪里。</li>
+<li>能把手写捕获的 lambda 脱糖成等价的 <code>struct</code> 与 <code>operator()</code>，并对比调用结果。</li>
+<li>能实现一个 <code>mini::bind_first</code>，理解 <code>std::bind</code> 的“可调用对象 + 存储实参”模型。</li>
+<li>能识别悬空引用、<code>this</code> 捕获、状态拷贝等常见陷阱。</li>
+</ul>
+</p>
+<h2>先建立直觉：lambda 不是函数，而是一个对象</h2>
+<p>先把一个误解拆掉：lambda 不是“匿名函数”这么简单。标准规定，lambda 表达式产生一个<strong>闭包对象</strong>，它的类型叫<strong>闭包类型</strong>，由编译器生成且没有可供你书写的名字。你写的捕获列表，变成这个类的非静态数据成员；你写的函数体，变成它的 <code>operator()</code>；调用 lambda，就是调用这个对象的成员函数。</p>
+<p>所以 <code>auto f = [base](int x) { return x &gt; base; };</code> 之后，<code>f</code> 是一个对象，不是函数。类型名你写不出来，但可以用 <code>auto</code>、<code>decltype(f)</code> 或模板参数接住它。编译器完全可以把这个对象放在栈上、拷贝、按值传给模板；它和手写函数对象在语义上属于同一类东西。</p>
+</p>
+<h2>从最小例子开始</h2>
+<p>先看一个最小验证。两个 lambda 的 token 完全一样，但它们是两个不同的表达式，因此得到两个不同的闭包类型：</p>
+<pre><code class="language-cpp">#include &lt;type_traits&gt;
+#include &lt;cstddef&gt;
+
+int main() {
+    auto a = [](int x) { return x + 1; };
+    auto b = [](int x) { return x + 1; };
+    static_assert(!std::is_same&lt;decltype(a), decltype(b)&gt;::value,
+                  "identical-looking lambdas have different types");
+
+    int (*fp)(int) = a;
+    return (fp(41) == 42 &amp;&amp; sizeof(a) &gt;= 1) ? 0 : 1;
+}
+</code></pre>
+<p><code>static_assert</code> 在编译期通过，说明 <code>decltype(a)</code> 与 <code>decltype(b)</code> 不是同一类型。注意这不是“值不同”，而是类型不同；即使把两个 lambda 写在同一个函数里、捕获同样多的变量，也不会合并成同一个类。</p>
+<p>无捕获的 lambda 还能赋给同签名的函数指针，因为标准要求它提供到函数指针的转换；一旦有捕获，就没有这个转换。原因很直接：函数指针只存代码地址，没有地方放闭包对象里的状态。</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-lambda-closure-diagram.png" alt="原理：编译器与标准库做了什么（示意图）" width="2000" height="1240" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：原理：编译器与标准库做了什么</figcaption></figure>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>值捕获 [x]</th>
+<th>引用捕获 [&amp;x]</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>成员形态</td>
+<td>一份副本，类型同被捕获对象</td>
+<td>引用成员；常见实现存指针</td>
+</tr>
+<tr>
+<td>创建时动作</td>
+<td>拷贝被捕获对象；C++11 无初始化捕获</td>
+<td>绑定原对象，不拷贝</td>
+</tr>
+<tr>
+<td>生命周期</td>
+<td>随闭包对象</td>
+<td>不延长原对象生命周期</td>
+</tr>
+<tr>
+<td>修改原对象</td>
+<td>不影响闭包里的副本</td>
+<td>会影响原对象（若可写）</td>
+</tr>
+<tr>
+<td>典型大小</td>
+<td>被捕获对象大小 + 填充</td>
+<td>常为指针大小</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：值捕获存副本，引用捕获存绑定；副本随对象走，引用看原对象寿命。</p>
+</p>
+<h2>原理：编译器与标准库做了什么</h2>
+<p>把 <code>[base](int x) { return x &gt; base; }</code> 交给编译器，常见实现会生成一个近似下面的类（名字只是示意，真实名字不可写）：一个 <code>int base</code> 数据成员，以及一个 <code>bool operator()(int x) const</code>。默认的 <code>const</code> 很关键：lambda 的函数体在默认情况下不能修改按值捕获的成员；写 <code>mutable</code> 后，<code>operator()</code> 去掉 <code>const</code>，状态才能被修改。</p>
+<p>引用捕获 <code>[&amp;base]</code> 则生成引用成员；语言层面它是引用，常见 ABI 用指针实现，所以 <code>sizeof</code> 往往是一个指针大小。引用成员在拷贝闭包时只复制绑定关系，不会复制被引用的对象，这也是引用捕获容易产生生命周期问题的根源。</p>
+<p>内存里发生的事可以这样看：创建一个有捕获的 lambda 时，编译器先构造闭包对象，值捕获在<strong>创建时</strong>把被捕获对象拷贝进成员；引用捕获只绑定原对象，不拷贝。之后每次调用 <code>f(11)</code>，实际调用链是 <code>f.operator()(11)</code>，函数体通过 <code>this</code> 读取成员。没有虚函数、没有运行期类型查找，通常还能被内联，所以直接调用闭包的代价很低。</p>
+<details>
+<summary>先想 10 秒：为什么引用捕获的闭包拷贝后，不会复制被引用的对象？</summary>
+<p>因为成员是引用，拷贝闭包只拷贝“引用”这个绑定关系；副本仍指向同一个原对象。原对象销毁后，两个闭包都悬空。</p>
+</details>
+<p>闭包对象的大小由数据成员决定，但具体布局由实现定义。常见实现按捕获出现顺序放置成员，并在需要时插入对齐填充；标准不保证成员顺序，也不保证你能安全地 <code>memcpy</code> 或序列化闭包对象。空的、无捕获的 lambda 没有数据成员，但完整对象的大小至少为 1 字节，常见实现就是 1。捕获越多、越大，闭包对象通常越大；引用捕获一般只增加一个指针大小。</p>
+<p>无捕获 lambda 转函数指针的机制也值得说清：编译器可以生成一个与 lambda 函数体同签名的普通函数，并提供转换运算符返回它的地址。这个转换只对无捕获 lambda 存在，因为无捕获闭包没有状态，函数指针足以表示调用。有捕获时，状态在对象里，函数指针无法携带，标准不允许这种隐式转换。</p>
+<p>标准库一侧则是“接收可调用对象”的模板：<code>std::function</code> 做类型擦除，内部保存闭包副本并用固定接口转发；<code>std::bind</code> 返回一个未指定类型的可调用对象，保存原可调用对象和绑定实参，调用时按占位符重排参数。它们不是 lambda 本身，而是把闭包当成“满足调用表达式”的对象来使用。</p>
+</p>
+<h2>自己动手：实现一个简化版</h2>
+<p>先手工脱糖。下面的 lambda 与 <code>GreaterThan</code> 在行为上等价；按引用捕获则对应一个带引用成员的类。注意 <code>sizeof(GreaterThanRef)</code> 的具体值取决于 ABI，下面只按“常见实现为指针大小”理解。</p>
+<pre><code class="language-cpp">#include &lt;cstddef&gt;
+#include &lt;iostream&gt;
+
+struct GreaterThan {
+    int base;
+    bool operator()(int x) const { return x &gt; base; }
+};
+
+struct GreaterThanRef {
+    int&amp; base;
+    bool operator()(int x) const { return x &gt; base; }
+};
+
+int main() {
+    int base = 10;
+
+    auto f = [base](int x) { return x &gt; base; };
+    GreaterThan g = { base };
+    std::cout &lt;&lt; f(11) &lt;&lt; ' ' &lt;&lt; g(11) &lt;&lt; '\n';       // 1 1
+
+    auto r = [&amp;base](int x) { return x &gt; base; };
+    GreaterThanRef gr = { base };
+    base = 100;
+    std::cout &lt;&lt; r(50) &lt;&lt; ' ' &lt;&lt; gr(50) &lt;&lt; '\n';     // 0 0
+    std::cout &lt;&lt; sizeof(GreaterThanRef) &lt;&lt; '\n';   // 常见实现：指针大小
+}
+</code></pre>
+<p>这段程序的输出是 <code>1 1</code>、<code>0 0</code>，最后一行是引用捕获结构的大小（常见 64 位平台为 <code>8</code>）。<code>f</code> 和 <code>g</code> 都在创建时拷贝了当时的 <code>base</code>；<code>r</code> 和 <code>gr</code> 则共享后来的 <code>base = 100</code>，所以 <code>50</code> 不再大于阈值。</p>
+<p>接着实现一个最小绑定器。它只做一件事：保存可调用对象和第一个实参，调用时把保存的实参放在参数列表最前面。这个模型正是理解 <code>std::bind</code> 的入口：绑定器本身也是一个可调用对象，内部不过是“可调用对象 + 若干存储的实参”。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;type_traits&gt;
+#include &lt;utility&gt;
+
+namespace mini {
+
+template &lt;class F, class A&gt;
+class BoundFirst {
+public:
+    BoundFirst(F f, A a) : f_(std::move(f)), a_(std::move(a)) {}
+
+    template &lt;class... Args&gt;
+    typename std::result_of&lt;F&amp;(A&amp;, Args&amp;&amp;...)&gt;::type
+    operator()(Args&amp;&amp;... args) {
+        return f_(a_, std::forward&lt;Args&gt;(args)...);
+    }
+
+private:
+    F f_;
+    A a_;
+};
+
+template &lt;class F, class A&gt;
+BoundFirst&lt;typename std::decay&lt;F&gt;::type, typename std::decay&lt;A&gt;::type&gt;
+bind_first(F&amp;&amp; f, A&amp;&amp; a) {
+    typedef typename std::decay&lt;F&gt;::type DF;
+    typedef typename std::decay&lt;A&gt;::type DA;
+    return BoundFirst&lt;DF, DA&gt;(std::forward&lt;F&gt;(f), std::forward&lt;A&gt;(a));
+}
+
+} // namespace mini
+
+bool between(int lo, int hi, int x) {
+    return lo &lt;= x &amp;&amp; x &lt;= hi;
+}
+
+int main() {
+    auto in_10_20 = mini::bind_first(between, 10);
+    std::cout &lt;&lt; in_10_20(20, 15) &lt;&lt; '\n';   // 1
+
+    auto add = [](int a, int b) { return a + b; };
+    auto add10 = mini::bind_first(add, 10);
+    std::cout &lt;&lt; add10(5) &lt;&lt; '\n';            // 15
+}
+</code></pre>
+<p>预期输出为两行：<code>1</code> 和 <code>15</code>。第一次调用把 <code>10</code> 作为 <code>between</code> 的第一个参数，随后传入的 <code>20</code>、<code>15</code> 分别对应 <code>hi</code> 和 <code>x</code>；第二次把 <code>10</code> 绑给 <code>add</code> 的第一个参数，再传入 <code>5</code>。真实 <code>std::bind</code> 还要处理占位符、成员函数指针、<code>reference_wrapper</code> 和重载，但骨架就是这里的“存储 + 转发调用”。</p>
+<p>如果把 <code>mini::bind_first</code> 的结果存进 <code>std::function</code>，就会多一层类型擦除：调用要经过固定接口，常见实现还可能为较大的闭包分配堆内存。标准只规定可观察行为，不规定是否分配、用什么布局。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>lambda 闭包</th>
+<th>手写函数对象</th>
+<th>函数指针</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>类型身份</td>
+<td>每个表达式唯一、无名</td>
+<td>程序员命名，可复用</td>
+<td>由签名决定，不含状态</td>
+</tr>
+<tr>
+<td>状态存放</td>
+<td>捕获列表生成非静态成员</td>
+<td>自定义成员</td>
+<td>无对象状态</td>
+</tr>
+<tr>
+<td>调用方式</td>
+<td>f(args) 即 f.operator()(args)</td>
+<td>同左</td>
+<td>(*fp)(args)</td>
+</tr>
+<tr>
+<td>转函数指针</td>
+<td>仅无捕获可隐式转换</td>
+<td>可自定义转换运算符</td>
+<td>本身就是函数指针</td>
+</tr>
+<tr>
+<td>常见大小</td>
+<td>空闭包至少 1；随捕获增长</td>
+<td>由成员决定</td>
+<td>一个指针大小</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：捕获变成员，函数体变 operator()，调用就是成员调用。</p>
+</p>
+<h2>对比：lambda、函数对象与函数指针</h2>
+<p>把三者放在一起看，lambda 的优势是“就地定义、自动生成成员和调用运算符”，手写函数对象的优势是“类型可命名、可复用、可加构造函数”，函数指针的优势是“小、稳定、可跨 C 接口”，代价是没有状态。不要把 <code>std::function</code> 也当成“lambda 的类型”：它是类型擦除容器，能装闭包、函数指针和函数对象。</p>
+<p>另外一个常见混淆是“无捕获 lambda 的类型就是函数指针”。不是。它只是<strong>可以转换</strong>成函数指针；<code>decltype(lambda)</code> 仍然是闭包类型，函数指针只是转换后的结果。用 <code>auto</code> 接住的也是闭包对象。</p>
+</p>
+<h2>易错点：先错后对</h2>
+<ol>
+<li><strong>悬空引用捕获。</strong><code>auto make() { int x = 1; return [&amp;x] { return x; }; }</code> 返回后 <code>x</code> 已销毁，闭包里的引用/指针悬空。改用值捕获 <code>[x]</code>，或让被引用对象的生命周期覆盖闭包。</li>
+<li><strong>成员函数里的 <code>[=]</code> 捕获的是 <code>this</code> 指针。</strong>函数体里的成员访问等价于 <code>this-&gt;member</code>，不是把整个对象复制进闭包。对象先销毁、闭包后调用，就会悬空。C++11 可显式写 <code>[this]</code>；真正复制对象要用 C++17 的 <code>[*this]</code> 或先做一份局部副本。</li>
+<li><strong><code>mutable</code> 的状态属于闭包对象。</strong>按值捕获的成员在闭包里有一份自己的存储，拷贝闭包会拷贝这份状态。比如 <code>int n = 0; auto c1 = [n]() mutable { return ++n; }; auto c2 = c1;</code>，之后 <code>c1()</code> 与 <code>c2()</code> 各自从自己的副本开始，不会共享计数。</li>
+<li><strong>全局变量和静态变量不能写进捕获列表。</strong>它们有静态存储期，本来就能直接访问；捕获它们会直接编译错误。需要区分“能访问”和“需要捕获”。</li>
+<li><strong>引用捕获的拷贝不是深拷贝。</strong>拷贝闭包只复制引用绑定，两个闭包仍指向同一个对象；<code>mutable</code> 也不能让引用重新绑定。</li>
+</ol>
+<details>
+<summary>先想 10 秒：为什么有捕获的 lambda 不能转成函数指针？</summary>
+<p>函数指针只有一个代码地址，无法携带闭包对象里的成员状态；无捕获闭包没有状态，才可能用普通函数表示。</p>
+</details>
+</p>
+<h2>边界与现代 C++</h2>
+<p>C++11 的闭包类型不可默认构造、不可拷贝赋值（无捕获 lambda 的默认构造是 C++20 才放宽的），所以不要把闭包当成可以随意默认构造的普通类。C++14 增加泛型 lambda 和初始化捕获（如 <code>[p = std::make_shared&lt;int&gt;(1)]</code>），C++17 增加 <code>constexpr</code> lambda 与 <code>[*this]</code>，C++20 又增加模板 lambda 和无捕获 lambda 的默认构造/赋值。不同标准下能写什么，要以编译选项为准。</p>
+<p>还要记住实现边界：闭包类型的名字、成员顺序、填充、<code>sizeof</code> 的具体值、<code>std::function</code> 是否使用小对象优化，都是实现定义或常见实现细节，不是语言标准承诺。跨编译器传递闭包对象时，最稳妥的是传可调用接口或重新构造，而不是依赖二进制布局。</p>
+</p>
+<h2>一句话记住</h2>
+<blockquote>
+<p>lambda 表达式 = 编译器生成的唯一闭包类的临时对象；捕获列表是成员，函数体是 <code>operator()</code>，调用就是成员函数调用。</p>
+</blockquote>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://stroustrup.com/C++11FAQ.html">Stroustrup: C++11 FAQ</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/lambda">cppreference：Lambda 表达式</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/utility/functional/bind">cppreference：std::bind</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/utility/functional/function">cppreference：std::function</a></li>
+</ul>
+<p>其他参考：<a href="https://zhuanlan.zhihu.com/p/139515439" target="_blank" rel="noopener">知乎《C++11 新特性》</a>；<a href="https://github.com/YingnanHan/Analysis-of-the-Core-Features-of-Modern-C-Language/blob/main/03.05%20lambda%E8%A1%A8%E8%BE%BE%E5%BC%8F%E4%B8%AD%E7%9A%84%E7%B1%BB%E5%9E%8B%E6%8E%A8%E5%AF%BC/%E6%BA%90.cpp" target="_blank" rel="noopener">GitHub：lambda 表达式中的类型推导（源.cpp）</a>。</p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/cpp11-v2-lambda-closure/），并保留原文链接。</p>
+</div>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/cpp11-v2-lambda-closure/" title="Lambda 表达式到底生成了什么：匿名类、闭包布局与手写脱糖" target="_blank" rel="external">https://www.pingquan.vip/cpp11-v2-lambda-closure/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48619/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48619/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48620/" title="auto 与 decltype 的推导规则：编译器在编译期做了什么"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48618/" title="C++11 的底层实现：新语法是怎样被“翻译”成旧语法的"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

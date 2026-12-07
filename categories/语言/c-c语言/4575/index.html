@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>FDO 与 AutoFDO：用采样反馈指导编译优化 | 麒麟科技</title>
+  <meta name="description" content="这篇给已经会写基础 C++、想在不改业务代码的前提下稳定压榨…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="FDO 与 AutoFDO：用采样反馈指导编译优化">
+  <meta property="og:url" content="https://www.pingquan.vip/%e7%bc%96%e8%af%91%e4%bc%98%e5%8c%96-autofdo/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇给已经会写基础 C++、想在不改业务代码的前提下稳定压榨…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/%e7%bc%96%e8%af%91%e4%bc%98%e5%8c%96-autofdo/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/e7bc96e8af91e4bc98e58c96-autofdo-diagram.png">
+  <meta property="article:published_time" content="2015-12-04T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T07:09:25">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="CPU">
+  <meta property="article:tag" content="微架构">
+  <meta property="article:tag" content="性能优化">
+  <meta property="article:tag" content="编译优化">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/e7bc96e8af91e4bc98e58c96-autofdo-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-4575" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/%e7%bc%96%e8%af%91%e4%bc%98%e5%8c%96-autofdo/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">FDO 与 AutoFDO：用采样反馈指导编译优化</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/%e7%bc%96%e8%af%91%e4%bc%98%e5%8c%96-autofdo/" target="_blank">
+            <time datetime="2015-12-04T09:00:00" itemprop="datePublished">2015-12-04</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/cpu/" rel="tag" target="_blank">CPU</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%be%ae%e6%9e%b6%e6%9e%84/" rel="tag" target="_blank">微架构</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">性能优化</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%96%e8%af%91%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">编译优化</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/%e7%bc%96%e8%af%91%e4%bc%98%e5%8c%96-autofdo/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/%e7%bc%96%e8%af%91%e4%bc%98%e5%8c%96-autofdo/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/%e7%bc%96%e8%af%91%e4%bc%98%e5%8c%96-autofdo/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇给已经会写基础 C++、想在不改业务代码的前提下稳定压榨性能的读者：先用“真实流量投票”建立直觉，再走通 GCC/Clang 的“采集—重建—验证”闭环。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>说出 FDO/PGO 与普通 <code>-O2</code> 编译的本质区别。</li>
+<li>用 GCC 独立完成“插桩构建 → 跑代表性负载 → 反馈重建”三步。</li>
+<li>说清 Clang 与 AutoFDO 在采集方式上的差异。</li>
+<li>判断一个项目是否值得上 FDO，并避开训练集偏差、版本漂移等常见坑。</li>
+<li>理解 FDO 与 BOLT 为什么可以叠加使用。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/e7bc96e8af91e4bc98e58c96-autofdo-diagram.png" alt="先建立直觉：让真实流量替你投票（示意图）" width="2000" height="1240" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：让真实流量替你投票</figcaption></figure>
+<h2>先建立直觉：让真实流量替你投票</h2>
+<p>想象一家新开的便利店：光靠地图猜送货路线不够，最好先看一周真实订单都集中送到哪里。反馈驱动优化（Feedback-Directed Optimization，FDO，也常称 PGO）就是这个思路：让程序用真实负载跑一遍，记录哪些分支更常走、哪些函数更常被调用、哪些调用目标更常见，再让编译器按这些概率重排代码。</p>
+<p>它的价值在于：通常能带来 5%–20% 的稳定收益，而且不修改一行业务代码。收益来自“用真实负载训练”；如果训练集没有代表性，收益会消失，甚至让性能倒退。</p>
+<details>
+<summary>先想 10 秒：为什么只跑基准测试，反而可能让生产更慢？</summary>
+<p>因为优化器会专门照顾基准测试走过的分支，生产里的长尾分支反而变成“被冷落的路”。代码布局围绕错误目标排列后，缓存命中与分支预测的收益都会下降。</p>
+</details>
+<h2>从最简单的用法开始</h2>
+<p>下面用一个小程序制造“热分支”和“冷分支”。每 100 次调用里，只有 1 次走 <code>cold</code>，其余都走 <code>hot</code>。</p>
+<pre><code class="language-cpp">#include &lt;cstdio&gt;
+
+static inline int hot(int n) { return n + 1; }
+static inline int cold(int n) { return n * 7; }
+
+int dispatch(int n) {
+    if (n % 100 == 0)
+        return cold(n);
+    return hot(n);
+}
+
+int main() {
+    long long total = 0;
+    for (int i = 1; i &lt;= 20000; ++i)
+        total += dispatch(i);
+    std::printf("%lldn", total);
+    return 0;
+}
+</code></pre>
+<p>预期输出：<code>212089800</code>。优化前后逻辑不变，变的是编译器把更热的分支放到更近、更容易预测的路径上。</p>
+<p>传统 FDO 的最小闭环如下：</p>
+<ul>
+<li>插桩构建：<code>g++ -O2 -fprofile-generate -o demo_prof demo.cpp</code></li>
+<li>跑代表性负载：<code>./demo_prof</code>，生成 <code>.gcda</code> 数据。</li>
+<li>反馈重建：<code>g++ -O2 -fprofile-use -fprofile-correction -o demo demo.cpp</code></li>
+<li>A/B 验证：<code>/usr/bin/time -f "%e" ./demo --input test.bin</code> 多跑几轮。</li>
+</ul>
+<h2>再往下看：计数器如何变成编译决策</h2>
+<p>插桩构建会在分支、函数入口和调用点埋下计数器。运行一次并不会改变程序结果，只是把这些位置被执行的次数写到 <code>.gcda</code>。重建时，编译器把计数换算成概率，然后做三类调整：把更热的小函数内联；把热路径放在连续代码段里；把数量很少的寄存器优先留给热变量，冷变量放到内存。寄存器是 CPU 内部最快的小容量存储，数量很少，所以“留给谁”很关键。</p>
+<p>间接调用的常见目标也会被记录下来，编译器可以为它生成更顺的预测路径。但这些决策完全来自训练数据，所以关键不是命令本身，而是训练负载必须覆盖生产的主要分支。</p>
+<details>
+<summary>先想 10 秒：为什么采样数据也能改变寄存器分配？</summary>
+<p>采样会告诉我们哪些函数和代码行占用时间更多。编译器据此知道哪条路径“热”，于是把更常访问的变量优先安排进寄存器，把冷数据放回内存，减少热路径上的访存停顿。</p>
+</details>
+<h2>对比</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>传统 PGO / FDO</th>
+<th>AutoFDO</th>
+<th>BOLT</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>采集什么</td>
+<td>插桩运行产生的计数与分支频率</td>
+<td><code>perf</code> 采样的调用栈与分支</td>
+<td>链接后二进制的执行轨迹</td>
+</tr>
+<tr>
+<td>最突出优点</td>
+<td>数据最精确</td>
+<td>生产二进制可直接采样</td>
+<td>可重排已生成的代码布局</td>
+</tr>
+<tr>
+<td>主要代价</td>
+<td>需要插桩构建，运行慢</td>
+<td>依赖符号与采样质量</td>
+<td>构建链更复杂</td>
+</tr>
+</tbody>
+</table>
+<p>一句口诀：要精度上传统 FDO，要低开销上 AutoFDO，要补救已生成代码上 BOLT。</p>
+<table>
+<thead>
+<tr>
+<th>检查项</th>
+<th>适合上 FDO</th>
+<th>先补齐 / 先修</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>服务稳定性</td>
+<td>长期在线、负载稳定</td>
+<td>频繁重启或流量剧烈抖动</td>
+</tr>
+<tr>
+<td>负载代表性</td>
+<td>有压测或灰度，可覆盖主要与长尾分支</td>
+<td>只有微基准，与生产特征脱节</td>
+</tr>
+<tr>
+<td>版本可复现</td>
+<td>能保存 profile、符号与构建版本</td>
+<td>源码与 profile 对应不上</td>
+</tr>
+<tr>
+<td>成本接受度</td>
+<td>能接受更长构建与更复杂发布</td>
+<td>发布链路要求极简，无自动化支撑</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：稳定、有代表性、可复现、能接受成本，四件事齐了再上 FDO。</p>
+<h2>实战：订单服务的 FDO 闭环</h2>
+<p>先确认四件事再动手：服务稳定、负载模式清晰，已排除算法与锁争用问题；有可靠压测或灰度环境；构建系统能保存 profile、符号与版本，便于复现；团队能接受更长的构建时间与更复杂的发布流程。</p>
+<p>如果服务长期在线、不能接受插桩的明显开销，可以用 AutoFDO：</p>
+<ul>
+<li>带符号构建并保留帧指针：<code>g++ -O2 -g -fno-omit-frame-pointer -o app app.cpp</code></li>
+<li>生产或压测环境采样：<code>perf record -b -e cycles:u -g -p $(pidof app) -- sleep 60</code></li>
+<li>导出轨迹：<code>perf script &gt; app.perf</code></li>
+<li>转成编译器可读 profile：<code>create_llvm_prof --binary=./app --profile=app.perf --out=app.afdo</code></li>
+<li>用反馈重建：<code>clang++ -O2 -fprofile-sample-use=app.afdo -o app_opt app.cpp</code></li>
+</ul>
+<p>AutoFDO 的优势是“采样式”，开销低，适合长期在线服务；但采样偏差会直接进入优化决策，短时采样或流量不均时不要急着上线。</p>
+<h2>易错点</h2>
+<ul>
+<li><strong>错</strong>：只跑微基准测试就重建。<strong>对</strong>：用生产或灰度中的代表性负载训练，覆盖主要长尾分支。</li>
+<li><strong>错</strong>：源码改完还沿用旧 profile。<strong>对</strong>：同一版本重新采集，避免版本漂移导致的错误提示或收益下降。</li>
+<li><strong>错</strong>：AutoFDO 只留地址、丢掉符号。<strong>对</strong>：保留符号与帧指针，否则编译器无法把地址映射回函数。</li>
+<li><strong>错</strong>：只看平均耗时。<strong>对</strong>：同时看吞吐和 P99 等分位数，防止平均值好看、尾延迟变差。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>GCC 传统 FDO</th>
+<th>Clang 传统 FDO</th>
+<th>AutoFDO</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>采集构建</td>
+<td><code>g++ -O2 -fprofile-generate -o demo_prof demo.cpp</code></td>
+<td><code>clang++ -O2 -fprofile-instr-generate -o demo_prof demo.cpp</code></td>
+<td>不插桩；用 <code>perf record -F 99 -g -p $(pidof app) -- sleep 60</code> 采样</td>
+</tr>
+<tr>
+<td>运行负载</td>
+<td><code>./demo_prof</code>，生成 <code>*.gcda</code></td>
+<td><code>./demo_prof</code>，生成 <code>*.profraw</code></td>
+<td>无需另跑插桩版，直接采生产或压测进程</td>
+</tr>
+<tr>
+<td>数据转换</td>
+<td>无需转换</td>
+<td><code>llvm-profdata merge -o demo.profdata default.profraw</code></td>
+<td><code>perf script &gt; app.perf</code>，再 <code>create_llvm_prof --binary=./app --profile=app.perf --out=app.afdo</code></td>
+</tr>
+<tr>
+<td>反馈重建</td>
+<td><code>g++ -O2 -fprofile-use -fprofile-correction -o demo demo.cpp</code></td>
+<td><code>clang++ -O2 -fprofile-instr-use=demo.profdata -o demo demo.cpp</code></td>
+<td><code>clang++ -O2 -fprofile-sample-use=app.afdo -o app_opt app.cpp</code></td>
+</tr>
+</tbody>
+</table>
+<p>口诀：GCC 用 <code>-fprofile-generate</code> / <code>-fprofile-use</code>，Clang 用 <code>-fprofile-instr-generate</code> / <code>-fprofile-instr-use</code>，AutoFDO 用 perf 采样加 <code>-fprofile-sample-use</code>。</p>
+<h2>再深入一点：Clang、AutoFDO 与 BOLT</h2>
+<p>Clang 的传统流程用 <code>-fprofile-instr-generate</code> 与 <code>-fprofile-instr-use</code>：先运行插桩程序得到 <code>.profraw</code>，再用 <code>llvm-profdata merge</code> 合并，最后携带 <code>.profdata</code> 重建。</p>
+<p>FDO 影响的是编译期的内联与布局；BOLT 则在链接后对已有二进制做基本块重排。两者可以叠加：先 FDO 构建，再用 BOLT 优化布局。顺序与收益因项目而异，必须逐项 A/B。继续阅读：<a href="https://www.pingquan.vip/?p=4577" target="_blank" rel="noopener">BOLT</a>、<a href="https://www.pingquan.vip/?p=4583" target="_blank" rel="noopener">LLVM 优化管线</a>。</p>
+<h2>一句话记住</h2>
+<p>FDO 不是让程序跑得更快的神奇开关，而是用真实运行数据告诉编译器“热路在哪里”；训练数据有代表性，优化才有效。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/">C++ 参考（cppreference 中文）</a></li>
+<li><a href="https://www.pingquan.vip/?p=43691" target="_blank" rel="noopener">编译器优化</a></li>
+<li><a href="https://www.pingquan.vip/?p=4577" target="_blank" rel="noopener">BOLT</a></li>
+<li><a href="https://www.pingquan.vip/?p=4583" target="_blank" rel="noopener">LLVM 优化管线</a></li>
+<li><a href="https://www.pingquan.vip/?p=43139" target="_blank" rel="noopener">知识地图</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：4575），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/%e7%bc%96%e8%af%91%e4%bc%98%e5%8c%96-autofdo/" title="FDO 与 AutoFDO：用采样反馈指导编译优化" target="_blank" rel="external">https://www.pingquan.vip/%e7%bc%96%e8%af%91%e4%bc%98%e5%8c%96-autofdo/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4575/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4575/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4577/" title="BOLT：链接后重排二进制布局"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4555/" title="分支预测：为什么“可能”比“随机”更快"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

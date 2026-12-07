@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>pragma 详解（二）：平台差异与实战 | 麒麟科技</title>
+  <meta name="description" content="面向会写头文件和结构体、开始接触编译器开关的 C/C++ 学…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="pragma 详解（二）：平台差异与实战">
+  <meta property="og:url" content="https://www.pingquan.vip/pragma1/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="面向会写头文件和结构体、开始接触编译器开关的 C/C++ 学…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/pragma1/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/pragma1-diagram.png">
+  <meta property="article:published_time" content="2020-01-18T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T04:03:12">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="C++进阶">
+  <meta property="article:tag" content="模板与泛型">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/pragma1-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-4755" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/pragma1/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">pragma 详解（二）：平台差异与实战</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/pragma1/" target="_blank">
+            <time datetime="2020-01-18T09:00:00" itemprop="datePublished">2020-01-18</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c%e8%bf%9b%e9%98%b6/" rel="tag" target="_blank">C++进阶</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%a8%a1%e6%9d%bf%e4%b8%8e%e6%b3%9b%e5%9e%8b/" rel="tag" target="_blank">模板与泛型</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/pragma1/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/pragma1/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/pragma1/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>面向会写头文件和结构体、开始接触编译器开关的 C/C++ 学习者：先按标题顺序读，把每条 <code>#pragma</code> 当成“给编译器的便签”，最后动手跑一次结构体布局示例。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能说出 <code>#pragma</code> 与普通代码的区别，以及它为什么常和特定编译器绑定。</li>
+<li>能用 <code>#pragma pack</code> 改变结构体对齐，并用 <code>offsetof</code> 验证偏移量。</li>
+<li>能判断 <code>inline_depth</code>、<code>loop</code> 这些指令是“必须执行”还是“只作提示”。</li>
+<li>能避开 <code>runtime_checks</code>、<code>managed</code> 等常见“写了不生效”的坑。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/pragma1-diagram.png" alt="先建立直觉：#pragma 是给编译器的便签（示意图）" width="2000" height="1240" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：#pragma 是给编译器的便签</figcaption></figure>
+<table>
+<thead>
+<tr>
+<th>指令</th>
+<th>作用</th>
+<th>生效条件 / 参数</th>
+<th>易忽略点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>#pragma inline_depth(n)</code></td>
+<td>限制内联展开的最大层数</td>
+<td>需 <code>/Ob1</code> 或 <code>/Ob2</code>；<code>n</code> 取 0~255，缺省 254</td>
+<td>只作用于之后第一个函数；嵌套设置只减不增；对 <code>__forceinline</code> 无效；递归函数按 16 层计</td>
+</tr>
+<tr>
+<td><code>#pragma inline_recursion(on|off)</code></td>
+<td>控制递归调用自身是否继续展开</td>
+<td>需 <code>/Ob1</code> 或 <code>/Ob2</code>；缺省 <code>off</code></td>
+<td><code>on</code> 时按 <code>inline_depth</code> 的深度展开</td>
+</tr>
+<tr>
+<td><code>#pragma intrinsic(f)</code></td>
+<td>允许编译器用内建形式代替已知函数调用</td>
+<td>只能写在全局范围；常见候选如 <code>memcpy</code>、<code>memset</code>、<code>abs</code></td>
+<td>部分浮点函数仅在 <code>/Oi /Og /fp:fast</code> 等条件下才真正 intrinsic</td>
+</tr>
+<tr>
+<td><code>#pragma loop(...)</code></td>
+<td>只作并行化 / 向量化提示</td>
+<td>并行化需 <code>/Qpar</code>；<code>hint_parallel(n)</code> 中 <code>n=0</code> 表示尽量多线程</td>
+<td>有跨迭代依赖或把标量写到循环外时不会并行；<code>no_vector</code> 关闭自动向量化，<code>ivdep</code> 提示忽略向量依赖</td>
+</tr>
+<tr>
+<td><code>#pragma optimize("...", on|off)</code></td>
+<td>做函数级优化开关</td>
+<td><code>g</code>=全局优化，<code>s/t</code>=短 / 快机器码，<code>y</code>=生成栈帧</td>
+<td>空串表示关闭或恢复之前指定项</td>
+</tr>
+<tr>
+<td><code>#pragma pack(n)</code></td>
+<td>改变后续 <code>struct</code>、<code>union</code>、<code>class</code> 的对齐</td>
+<td><code>n</code> 取 1、2、4、8、16；不带参数取 <code>/Zp</code> 或 8</td>
+<td>影响后续所有相关声明，直到再次 <code>pack</code> 或 <code>#pragma pack()</code> 重置；<code>show</code> 输出当前值，<code>push/pop</code> 保存恢复；过紧可能更慢甚至硬件异常</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>先看“需不需要编译开关”，再看“是否只作提示”；布局类会影响二进制，优化类未必强制。</strong></p>
+</p>
+<h2>先建立直觉：<code>#pragma</code> 是给编译器的便签</h2>
+<p>程序运行时不会执行它；它是在“把源码翻译成机器码”这一步告诉编译器：这一段怎么排内存、怎么优化、要不要打印信息。它只影响编译决策，不产生普通运行语句；不认识某条 <code>#pragma</code> 时，编译器通常忽略并可能告警，而不是让程序崩溃。</p>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>三个日常场景可以先建立手感：</p>
+<ul>
+<li>在头文件开头写 <code>#pragma once</code>，让同一个翻译单元只打开这个文件一次。它效果类似 <code>#ifndef</code> 头文件保护，能减少重复编译，也有助于避免类型被定义两次；跨平台项目仍建议保留标准头文件保护。</li>
+<li>写 <code>#pragma message("Compiling " __FILE__)</code>，编译时输出信息而不中断编译；参数可以是宏、字符串或二者拼接，但宏应返回字符串类型，必要时先转换。</li>
+<li>写 <code>#pragma pack(2)</code>，让之后声明的结构体按更小的边界对齐。</li>
+</ul>
+</p>
+<h2>再往下看：<code>#pragma</code> 改变的是编译决策</h2>
+<h3>内联与优化</h3>
+<ul>
+<li><code>inline_depth(n)</code> 指定内联调用最多展开几层；<code>n</code> 取 0 到 255，0 禁用，255 不限制，缺省 254。比如深度 4 时，A 调 B 调 C 这 3 次都展开；改成 2 后只展开 A、B，C 退回普通函数调用。它需要 <code>/Ob1</code> 或 <code>/Ob2</code>，作用于之后第一个函数；嵌套设置只减不增，对 <code>__forceinline</code> 无效，递归函数按 16 层计。</li>
+<li><code>inline_recursion(on|off)</code> 控制递归调用自身是否继续展开；缺省 <code>off</code>，自调用只展开一次；<code>on</code> 则一直展开到 <code>inline_depth</code> 的深度。同样要求 <code>/Ob1</code> 或 <code>/Ob2</code>。</li>
+<li><code>intrinsic(f)</code> 告诉编译器函数行为已知，可在更优时直接使用内建形式而不做普通调用；好处是少一次调用开销，代价是插入额外代码、程序可能变大。常见候选：<code>_disable _enable _inp _inpw _lrotl _lrotr _strset abs fabs labs memcmp memcpy memset _outp _outpw _rotl _rotr strcat strcmp strcpy strlen</code>。以下浮点函数不真正 intrinsic，而是直接走浮点芯片：<code>acos asin cosh fmod pow sinh tanh</code>；在 <code>/Oi /Og /fp:fast</code>（或 <code>/Ox /O1 /O2</code>）下，<code>atan atan2 cos exp log log10 sin sqrt tan</code> 才成为真正 intrinsic。该指令只能在全局范围使用。</li>
+<li><code>loop(hint_parallel(n))</code> 只提示编译器并行化，<code>n=0</code> 表示尽量多线程，需 <code>/Qpar</code>；有跨迭代依赖或把标量写到循环外时不会并行。 <code>no_vector</code> 关闭默认开启的自动向量化；<code>ivdep</code> 提示忽略向量依赖。指令必须紧贴循环体之前，多个选项分多条写。</li>
+<li><code>optimize("...", on|off)</code> 做函数级开关：<code>g</code> 全局优化，<code>s</code> 或 <code>t</code> 短/快机器码，<code>y</code> 生成栈帧；空串表示关闭或恢复之前指定项。</li>
+</ul>
+<h3>内存布局</h3>
+<ul>
+<li><code>pack</code> 改变后续声明的 <code>struct</code>、<code>union</code> 或 <code>class</code> 对齐；<code>n</code> 有效值 1、2、4、8、16，不带参数取 <code>/Zp</code> 或 8。它可省内存，但过紧可能使访问变慢甚至硬件异常；<code>show</code> 输出当前值，<code>push/pop</code> 保存恢复对齐状态。例如默认 8 字节对齐的整数可被压到 4 字节边界。</li>
+</ul>
+</p>
+<h2>对比：防止头文件重复包含的两种写法</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th><code>#pragma once</code></th>
+<th><code>#ifndef</code> 头文件保护</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>是否标准</td>
+<td>不是 C++ 标准，靠主流编译器支持</td>
+<td>标准预处理写法，所有编译器可用</td>
+</tr>
+<tr>
+<td>主要风险</td>
+<td>同一文件存在多个物理副本时可能失效</td>
+<td>宏名撞名会让保护失灵</td>
+</tr>
+<tr>
+<td>代码量</td>
+<td>一行</td>
+<td>三行左右</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>内部项目求省事用 <code>once</code>，跨平台或库代码用 <code>#ifndef</code> 更稳。</strong></p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>默认对齐：<code>struct S</code></th>
+<th><code>#pragma pack(2)</code> 后：<code>struct T</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>对齐上限</td>
+<td>8 字节，<code>double</code> 落在 8 字节边界</td>
+<td>2 字节，<code>double</code> 可按 2 字节边界安放</td>
+</tr>
+<tr>
+<td>字段偏移</td>
+<td><code>i: 0</code>，<code>j: 4</code>，<code>k: 8</code></td>
+<td><code>i: 0</code>，<code>j: 4</code>，<code>k: 6</code></td>
+</tr>
+<tr>
+<td>结构体大小</td>
+<td>16 字节</td>
+<td>14 字节</td>
+</tr>
+<tr>
+<td>主要取舍</td>
+<td>访问对齐、性能通常更好</td>
+<td>更省内存，但未对齐访问可能变慢，极端平台可能硬件异常</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong><code>pack</code> 影响后续所有相关声明，直到再次 <code>pack</code> 或重置；用 <code>offsetof</code> 验证偏移，不要靠肉眼猜布局。</strong></p>
+</p>
+<h2>实战：验证一次结构体内存布局</h2>
+<p>下面的代码不打印逻辑结果，而是打印字段在结构体中的偏移，用来直观看见对齐变化。</p>
+<pre><code class="language-cpp">#include &lt;stddef.h&gt;
+#include &lt;stdio.h&gt;
+
+struct S { int i; short j; double k; };
+#pragma pack(2)
+struct T { int i; short j; double k; };
+#pragma pack()
+
+int main(void) {
+    printf(&quot;S: %zu %zu %zun&quot;, offsetof(S, i), offsetof(S, j), offsetof(S, k));
+    printf(&quot;T: %zu %zu %zun&quot;, offsetof(T, i), offsetof(T, j), offsetof(T, k));
+    return 0;
+}
+</code></pre>
+<p>预期输出：<code>S: 0 4 8</code>，<code>T: 0 4 6</code>。默认对齐下 <code>double</code> 落在 8 字节边界；<code>pack(2)</code> 后它可紧跟在 <code>short</code> 后、落在 6。</p>
+</p>
+<h2>易错点：先看错法，再看对法</h2>
+<ul>
+<li>错误：以为把 <code>#pragma pack(1)</code> 放进文件就能自动优化所有结构；正确：它会影响之后所有相关声明，直到再次 <code>pack</code> 或重置，而且高频访问时可能因未对齐更慢。</li>
+<li>错误：在没开 <code>/RTC</code> 时写 <code>#pragma runtime_checks("s", restore)</code> 希望打开栈检查；正确：<code>restore</code> 只恢复编译选项已指定的检查，原本没开就不会凭空开启。</li>
+<li>错误：先写 <code>#pragma inline_depth(6)</code>，后面又写 8，以为能加回 8；正确：嵌套深度只减不增，仍是 6。</li>
+</ul>
+<details>
+<summary>先想 10 秒：<code>#pragma once</code> 和头文件保护完全等价吗？</summary>
+<p>主流编译器上效果相似，但 <code>#pragma once</code> 不是 C++ 标准；它按物理文件去重，文件被复制成两份时可能失效，所以跨平台库仍建议用 <code>#ifndef</code>。</p>
+</details>
+<details>
+<summary>先想 10 秒：<code>restore</code> 能“无中生有”开启运行时检查吗？</summary>
+<p>不能。它只是把检查恢复成 <code>/RTC</code> 已指定的状态；编译选项没开的那部分，<code>restore</code> 也不会补开。</p>
+</details>
+</p>
+<h2>再深入一点：平台相关的其余指令</h2>
+<h3>宏状态与编辑器折叠</h3>
+<p><code>push_macro</code> 把宏值压入栈顶，<code>pop_macro</code> 恢复宏值，两者配合使用。 <code>region</code> 和 <code>endregion</code> 成对出现，只给 Visual Studio 提供可折叠的代码大纲区域。</p>
+<h3>运行时检查与区域设置</h3>
+<p><code>runtime_checks</code> 的 <code>s</code>、<code>c</code>、<code>u</code> 分别对应栈帧校验、窄化赋值丢数据、变量定义前使用；空串加 <code>off</code> 全部关闭，空串加 <code>restore</code> 回到 <code>/RTC</code> 设定。 <code>setlocale</code> 指定宽字符常量和字符串转换时使用的区域设置。</p>
+<h3>C++/CLI 与成员指针</h3>
+<p><code>managed</code> 或 <code>unmanaged</code> 在 <code>/clr</code> 下按函数控制托管或非托管，缺省托管；未开 <code>/clr</code> 会被忽略，须写在函数体前且 <code>#include</code> 之后。<code>make_public</code> 把一个本机类型设为公共程序集可访问，常用于无法修改的头文件；若本机类型出现在公共函数签名里，它也必须公共，否则产生 C4692 警告，且只能在全局范围使用。<code>pointers_to_members</code> 控制成员指针表示：<code>full_generality</code> 更通用，<code>best_case</code> 是默认；<code>single_inheritance</code> 只适合单继承，<code>multiple_inheritance</code> 不支持虚继承，<code>virtual_inheritance</code> 是 <code>full_generality</code> 的默认，建议放在所有 <code>#include</code> 之后。</p>
+<h3>段与 OpenMP</h3>
+<p><code>section</code> 在目标文件里创建段，属性可包含 <code>read</code>、<code>write</code>、<code>execute</code>、<code>shared</code>、<code>nopage</code>、<code>nocache</code>、<code>discard</code>、<code>remove</code>；但必须配合 <code>__declspec(allocate)</code> 才会真正把数据放进该段。<code>omp</code> 用于引入 OpenMP 指令。</p>
+</p>
+<h2>一句话记住</h2>
+<p><strong><code>#pragma</code> 不是运行期代码，而是“求编译器按某种策略翻译”；它带来便利，也会绑定平台、改变二进制布局，所以要先理解边界再使用。</strong></p>
+<h2>延伸阅读</h2>
+<p><a href="https://zh.cppreference.com/w/cpp/preprocessor/impl">cppreference：实现定义的 pragma</a> · <a href="https://www.jianshu.com/p/3cef414630f9">更多 MSVC pragma 示例</a></p>
+<hr>
+<h2>最小可运行示例（自测）</h2>
+<p>pragma pack：按 1 字节对齐压缩结构体，断言 sizeof(H)==5 与字段偏移。 在实训台直接运行；断言通过或输出 ok 即表示示例成立。</p>
+<pre data-smartfix-example="pragma"><code class="language-cpp">#include &lt;cassert&gt;
+#include &lt;cstddef&gt;
+#include &lt;cstdio&gt;
+
+#pragma pack(push, 1)
+struct H { char c; int i; };
+#pragma pack(pop)
+
+static_assert(sizeof(H) == 5, &quot;packed struct must be 5 bytes&quot;);
+
+int main() {
+    H h{&#039;x&#039;, 42};
+    assert(offsetof(H, i) == 1);
+    assert(h.i == 42);
+    std::printf(&quot;pragma pack ok: sizeof=%zun&quot;, sizeof(H));
+    return 0;
+}</code></pre>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：4755），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/pragma1/" title="pragma 详解（二）：平台差异与实战" target="_blank" rel="external">https://www.pingquan.vip/pragma1/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4755/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4755/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3006/" title="C语言 标准库 – &lt;limits.h&gt;"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/209339/" title="make -j 与调试：并行、增量、.PHONY 与常见错误"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

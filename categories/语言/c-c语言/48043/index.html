@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>汇编与 C 互操作：内联汇编与链接 | 麒麟科技</title>
+  <meta name="description" content="这篇写给会写 C、但一碰寄存器和链接错误就发怵的读者；先看整…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="汇编与 C 互操作：内联汇编与链接">
+  <meta property="og:url" content="https://www.pingquan.vip/asm-and-c/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇写给会写 C、但一碰寄存器和链接错误就发怵的读者；先看整…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/asm-and-c/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/asm-and-c-diagram.png">
+  <meta property="article:published_time" content="2012-08-23T09:00:00">
+  <meta property="article:modified_time" content="2026-11-15T12:32:23">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C语言">
+  <meta property="article:tag" content="PIC">
+  <meta property="article:tag" content="内联汇编">
+  <meta property="article:tag" content="汇编">
+  <meta property="article:tag" content="链接">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/asm-and-c-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-48043" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/asm-and-c/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">汇编与 C 互操作：内联汇编与链接</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/asm-and-c/" target="_blank">
+            <time datetime="2012-08-23T09:00:00" itemprop="datePublished">2012-08-23</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c%e8%af%ad%e8%a8%80/" rel="tag" target="_blank">C语言</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/pic/" rel="tag" target="_blank">PIC</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%86%85%e8%81%94%e6%b1%87%e7%bc%96/" rel="tag" target="_blank">内联汇编</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%b1%87%e7%bc%96/" rel="tag" target="_blank">汇编</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e9%93%be%e6%8e%a5/" rel="tag" target="_blank">链接</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/asm-and-c/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/asm-and-c/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/asm-and-c/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇写给会写 C、但一碰寄存器和链接错误就发怵的读者；先看整体机制，再跑最小例子，最后用 ABI 和重定位解释“为什么”。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>说清 <code>.o</code> 文件里的符号表、重定位表各回答什么问题，链接器最后补的是什么。</li>
+<li>写出带输入、输出、破坏项的 GCC 内联汇编，并解释 <code>=&amp;r</code>、<code>"cc"</code>、<code>"memory"</code> 的作用。</li>
+<li>把 NASM 汇编导出为全局符号供 C 调用，并用 <code>nm</code>、<code>readelf -r</code> 验证。</li>
+<li>按 System V AMD64 ABI 传参、返回、保存寄存器、对齐栈，并避开 PIE 下的绝对地址。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/asm-and-c-diagram.png" alt="先建立直觉：接口编号与预留螺丝孔（示意图）" width="2000" height="1340" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：接口编号与预留螺丝孔</figcaption></figure>
+</p>
+<h2>先建立直觉：接口编号与预留螺丝孔</h2>
+<p>一个 C 文件通常先编译成汇编，再由汇编器做成 <code>.o</code> 目标文件。目标文件里除了机器码，还有两张关键表：<strong>符号表</strong>回答“这个名字由谁定义、谁在引用”，<strong>重定位表</strong>回答“哪条指令里的地址还空着”。链接器把多个 <code>.o</code> 拼起来，按符号名对接，再把空地址填上。</p>
+<p>可以把链接器想成总装厂：符号是接口编号，重定位是预留的螺丝孔。接口编号对不上，就是 <code>undefined reference</code>；螺丝孔对不上，就是重定位错误。内联汇编发生在更早的编译阶段，编译器直接把指令塞进 C 函数，所以你必须用约束告诉它“我要占哪些寄存器、会改什么”。</p>
+<details>
+<summary>先想 10 秒：两个 .o 文件互不认识，凭什么能拼在一起？</summary>
+<p>靠符号名建立对应关系，靠重定位表找到要填地址的位置；链接器不理解函数语义，只做名字匹配和地址修补。</p>
+</details>
+</p>
+<h2>从最简单的用法开始：把两条指令塞进 C</h2>
+<p>GCC 扩展内联汇编由四部分组成：指令模板、输出、输入、破坏列表。编译器并不理解每条指令的语义，它只按约束分配寄存器或内存。常见约束：<code>r</code> 表示通用寄存器，<code>m</code> 表示内存，<code>i</code> 表示编译期常量，<code>g</code> 表示寄存器、内存或立即数；输出里的 <code>=</code> 是只写，<code>+</code> 是读写，<code>&amp;</code> 是 early-clobber。模板里的 <code>%[名字]</code> 最终会被替换成真实操作数。</p>
+<pre data-no-enhance="1"><code class="language-c">#include &lt;stdio.h&gt;
+
+static long add_asm(long a, long b)
+{
+    long out;
+    __asm__ (
+        "movq %[a], %[out]\n\t"
+        "addq %[b], %[out]"
+        : [out] "=&amp;r" (out)
+        : [a] "r" (a), [b] "r" (b)
+        : "cc"
+    );
+    return out;
+}
+
+int main(void)
+{
+    printf("%ld\n", add_asm(20, 22));
+    return 0;
+}</code></pre>
+<p>编译运行：<code>gcc -O2 inline_add.c -o inline_add &amp;&amp; ./inline_add</code>，预期输出 <code>42</code>。</p>
+<p><code>static</code> 让 <code>add_asm</code> 只在本翻译单元可见，符号是局部的，别的汇编文件不能按名字调用；<code>movq %[a], %[out]</code> 在默认的 AT&amp;T 语法里是“源在前、目的在后”，等价于 <code>out = a</code>；<code>addq %[b], %[out]</code> 等价于 <code>out += b</code>。</p>
+<p><code>=&amp;r</code> 拆开看：<code>=</code> 只写，<code>r</code> 用通用寄存器，<code>&amp;</code> 要求输出先占座、不能和任何输入共用。若去掉 <code>&amp;</code>，编译器可能让 <code>out</code> 和 <code>b</code> 用同一个寄存器，第一条 <code>movq</code> 就把还没读的 <code>b</code> 覆盖了。</p>
+<p><code>"cc"</code> 表示标志寄存器会被修改；<code>add</code> 会影响 CF、ZF 等标志，不告诉编译器，它可能错误复用之前的条件跳转结果。若汇编还读写编译器看不见的内存，要加 <code>"memory"</code>，它的意思是“内存内容可能变了”，不是刷新 CPU 缓存。纯计算通常不必写 <code>volatile</code>；只有端口 I/O 这类编译器看不见的副作用才需要，而且 <code>volatile</code> 不能代替 <code>"memory"</code>。</p>
+<p>若更喜欢 Intel 语法（目的在前），把模板改成 <code>mov %[out], %[a]</code> 和 <code>add %[out], %[b]</code>，编译时加 <code>-masm=intel</code>。GCC 默认是 AT&amp;T；两种写法不仅顺序相反，寄存器前缀和指令后缀也不同，<code>-masm=intel</code> 不能省。</p>
+<table>
+<thead>
+<tr>
+<th>写法</th>
+<th>含义</th>
+<th>典型用法</th>
+<th>常见坑</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>r</code></td>
+<td>任意通用寄存器</td>
+<td><code>"r"(x)</code> 把变量放进寄存器</td>
+<td>不要假设编译器选了哪个寄存器</td>
+</tr>
+<tr>
+<td><code>m</code></td>
+<td>内存操作数</td>
+<td>需要直接读写变量所在内存</td>
+<td>地址必须可寻址，不能配给常量</td>
+</tr>
+<tr>
+<td><code>i</code></td>
+<td>编译期整数常量</td>
+<td><code>"i"(4)</code> 生成立即数</td>
+<td>运行时才确定的变量不能当 <code>i</code></td>
+</tr>
+<tr>
+<td><code>g</code></td>
+<td>寄存器、内存或立即数皆可</td>
+<td>让编译器自由选择</td>
+<td>模板要能同时接受这三种形式</td>
+</tr>
+<tr>
+<td><code>=</code></td>
+<td>只写输出</td>
+<td><code>"=r"(out)</code></td>
+<td>读取旧值会得到未定义结果</td>
+</tr>
+<tr>
+<td><code>+</code></td>
+<td>读写操作数</td>
+<td><code>"+r"(acc)</code> 原地累加</td>
+<td>既作输入又作输出时只写一次</td>
+</tr>
+<tr>
+<td><code>&amp;</code></td>
+<td>early-clobber：输出不得与输入共用寄存器</td>
+<td><code>"=&amp;r"(out)</code> 先写输出、后读输入</td>
+<td>漏写会被输入覆盖，结果偶发错误</td>
+</tr>
+<tr>
+<td><code>"cc"</code></td>
+<td>会修改标志寄存器</td>
+<td><code>add</code>/<code>sub</code>/<code>cmp</code> 等指令之后</td>
+<td>漏写会让编译器错误复用条件码</td>
+</tr>
+<tr>
+<td><code>"memory"</code></td>
+<td>编译器不得假设内存未变</td>
+<td>汇编读写编译器看不见的内存</td>
+<td>它只是编译器屏障，不是 CPU 内存屏障</td>
+</tr>
+<tr>
+<td><code>%[名字]</code></td>
+<td>按名字引用操作数</td>
+<td><code>movq %[a], %[out]</code></td>
+<td>名字必须先在输出/输入列表里声明</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：输入输出靠约束分工，<code>&amp;</code> 防覆盖，<code>"cc"</code> 报标志，<code>"memory"</code> 报内存。</p>
+</p>
+<h2>再往下看：独立汇编文件的边界</h2>
+<p>独立汇编适合启动代码、复用底层函数，或替换编译器生成的代码。GAS 常用 <code>.s</code>，本课的 NASM 用 <code>.asm</code>，流程一致：先汇编成 <code>.o</code>，再交给链接器。它像外包施工队：C 和汇编互不认识，只能靠符号名和 ABI 对接。</p>
+<p>汇编里用 <code>global</code> 把名字导出为链接器可见的全局符号；没有 <code>global</code> 的标签通常只在文件内部有效，作用类似 C 的 <code>static</code>。C 侧的 <code>extern</code> 只是声明“别处有这个东西”，真正定义在汇编目标文件里。跨文件时，<code>global</code> 与 <code>extern</code> 必须成对出现，否则就是 <code>undefined reference</code>。</p>
+</p>
+<h2>对比：内联汇编与独立汇编</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>内联汇编</th>
+<th>独立 .s/.asm 文件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>发生阶段</td>
+<td>编译阶段，指令嵌进 C 函数</td>
+<td>先汇编成 .o，再由链接器拼接</td>
+</tr>
+<tr>
+<td>寄存器分配</td>
+<td>由约束交给编译器安排</td>
+<td>自己按 ABI 选寄存器并保存</td>
+</tr>
+<tr>
+<td>符号边界</td>
+<td>受 C 作用域约束，static 函数外部不可见</td>
+<td>用 global/extern 明确导出与引用</td>
+</tr>
+<tr>
+<td>可移植性</td>
+<td>受编译器语法和约束影响</td>
+<td>与汇编语法、ABI 绑定更紧，但边界清楚</td>
+</tr>
+<tr>
+<td>适合场景</td>
+<td>短小、局部、要和 C 变量紧密配合</td>
+<td>启动代码、底层函数复用、替换生成代码</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>短期贴身用内联，长期独立走链接；约束交代清楚，ABI 守住边界。</strong></p>
+</p>
+<h2>实战：给 C 加一个汇编计数器</h2>
+<p>下面从汇编导出全局变量和函数，让 C 读取、调用：</p>
+<pre data-no-enhance><code class="language-asm">; counter.asm — NASM, Linux x86-64
+default rel
+
+section .data
+global asm_counter
+asm_counter: dq 7
+
+section .text
+global bump_counter
+bump_counter:
+    add qword [rel asm_counter], rdi
+    mov rax, [rel asm_counter]
+    ret
+
+section .note.GNU-stack noalloc noexec nowrite progbits</code></pre>
+<pre data-no-enhance><code class="language-c">/* main.c */
+#include &lt;stdio.h&gt;
+
+extern long asm_counter;
+long bump_counter(long inc);
+
+int main(void)
+{
+    printf("before=%ld\n", asm_counter);
+    long now = bump_counter(5);
+    printf("after=%ld\n", now);
+    return 0;
+}</code></pre>
+<p>构建：<code>nasm -f elf64 counter.asm -o counter.o</code>；用 <code>readelf -r counter.o</code> 看重定位；再 <code>gcc main.c counter.o -o counter_demo &amp;&amp; ./counter_demo</code>，预期输出 <code>before=7</code> 和 <code>after=12</code>。</p>
+<p><code>default rel</code> 让普通内存引用默认走 RIP 相对寻址，代码里再显式写 <code>[rel 符号]</code>，在 PIE 可执行文件里也能安全定位。<code>rdi</code> 是 Linux x86-64 的第一个整数参数寄存器，<code>rax</code> 是返回值寄存器；所以函数从 <code>rdi</code> 取增量，加到全局变量，再把新值放进 <code>rax</code> 返回。<code>.note.GNU-stack</code> 声明栈不需要可执行权限，避免链接器发出可执行栈警告。</p>
+<p>用 <code>nm counter.o</code> 看，<code>bump_counter</code> 是 <code>T</code>，<code>asm_counter</code> 是 <code>D</code>；<code>main.o</code> 对它们的引用是 <code>U</code>。链接器就是靠这些符号把两边接起来。</p>
+</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>把内联汇编当 NASM：</strong>内联汇编是 GAS 的方言，没有 <code>section</code>、<code>global</code> 这些独立汇编指令；默认 AT&amp;T，加 <code>-masm=intel</code> 才按 Intel 顺序写。AT&amp;T 源在前、寄存器带 <code>%</code>，和 NASM 正好相反。</li>
+<li><strong>用老式基本 asm：</strong><code>asm("...")</code> 只做字符串替换，不声明输入输出和破坏项；现代代码优先用扩展 asm 的四段式写法。</li>
+<li><strong>硬编码寄存器：</strong>直接写 <code>rax</code> 却不在破坏列表里声明，编译器会以为它没变；正确做法是用 <code>r</code>、<code>m</code> 等约束让编译器分配。</li>
+<li><strong>把 volatile 当万能屏障：</strong><code>volatile</code> 主要防止汇编被删除或移动，不等于内存屏障；涉及共享内存时要加 <code>"memory"</code>。</li>
+<li><strong>忽略符号可见性：</strong>C 的 <code>static</code> 函数不能被独立汇编文件调用；跨文件时 <code>global</code> 与 <code>extern</code> 必须成对出现。</li>
+<li><strong>在 PIE 中写绝对地址：</strong>把符号地址硬编码进指令，可能产生不能用于 PIE 的重定位；用 <code>lea</code> 加 RIP 相对寻址，或通过 GOT/PLT 访问外部符号。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>寄存器 / 规则</th>
+<th>保存责任</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>整数参数 1–6</td>
+<td><code>rdi</code>、<code>rsi</code>、<code>rdx</code>、<code>rcx</code>、<code>r8</code>、<code>r9</code></td>
+<td>调用者（跨调用需自己保存）</td>
+<td>第 7 个起的整数参数放到栈上</td>
+</tr>
+<tr>
+<td>返回值</td>
+<td><code>rax</code>，128 位用 <code>rdx:rax</code></td>
+<td>调用者</td>
+<td>函数返回后立即可读</td>
+</tr>
+<tr>
+<td>浮点 / 向量参数</td>
+<td><code>xmm0</code>–<code>xmm7</code></td>
+<td>调用者</td>
+<td>与整数参数分开计数</td>
+</tr>
+<tr>
+<td>被调函数必须保住</td>
+<td><code>rbx</code>、<code>rbp</code>、<code>r12</code>–<code>r15</code></td>
+<td>被调函数（callee）</td>
+<td>用了先 <code>push</code>，返回前恢复</td>
+</tr>
+<tr>
+<td>可自由改动</td>
+<td><code>rax</code>、<code>rcx</code>、<code>rdx</code>、<code>rsi</code>、<code>rdi</code>、<code>r8</code>–<code>r11</code></td>
+<td>调用者（caller）</td>
+<td>调用返回后值不保证还在</td>
+</tr>
+<tr>
+<td>栈对齐</td>
+<td>执行 <code>call</code> 前 <code>rsp % 16 == 0</code></td>
+<td>调用者</td>
+<td>函数入口为 <code>rsp % 16 == 8</code>，再 <code>sub rsp, 8</code> 即可补回对齐</td>
+</tr>
+<tr>
+<td>变参函数</td>
+<td><code>al</code> = 传入的向量寄存器个数</td>
+<td>调用者</td>
+<td>纯整数调用先 <code>xor eax, eax</code> 清零</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：参数六个寄存器、返回看 <code>rax</code>；callee 保住 <code>rbx</code>/<code>rbp</code>/<code>r12</code>–<code>r15</code>，<code>call</code> 前栈对齐。</p>
+</p>
+<h2>再深入一点：PIC、GOT/PLT 与 ABI</h2>
+<p>链接器跨文件只认全局符号和弱符号，所以 C 文件作用域的 <code>static</code> 会变成局部绑定，独立汇编无法通过 <code>call</code> 或符号引用访问它；确实要跨文件调用，就去掉 <code>static</code>，或在 C 里提供非 static 的包装函数。</p>
+<p>PIC 的核心是“代码搬到哪里都能跑”。汇编器生成目标文件时并不知道最终装载地址，只能先留下重定位项，由链接器或动态加载器填写。常见发行版的 GCC 默认生成 PIE，程序基址会随机化；把符号地址硬编码进指令（例如绝对寻址的 <code>mov rax, [abs asm_counter]</code>）可能产生不能用于 PIE 的重定位，而 <code>lea rax, [rel asm_counter]</code> 只计算相对距离，安全得多。这就像指路说“向前走二十米”，而不是“去绝对门牌 0x401000”；要取变量内容，还得再解引用一次。对共享库中的外部变量，通常还要经过 GOT；调用外部函数通常经过 PLT，例如 <code>call puts wrt ..plt</code>。</p>
+<p>Linux x86-64 遵循 System V AMD64 ABI。整数参数依次放 <code>rdi</code>、<code>rsi</code>、<code>rdx</code>、<code>rcx</code>、<code>r8</code>、<code>r9</code>，更多参数放栈上；返回值放 <code>rax</code>。<code>rbx</code>、<code>rbp</code>、<code>r12</code> 到 <code>r15</code> 是 callee-saved，被调函数要用就先保存、返回前恢复；<code>rax</code>、<code>rcx</code>、<code>rdx</code>、<code>rsi</code>、<code>rdi</code>、<code>r8</code> 到 <code>r11</code> 是 caller-saved。执行 <code>call</code> 前，<code>rsp</code> 必须是 16 的倍数；<code>call</code> 压入返回地址后，函数入口的 <code>rsp</code> 余 8，所以汇编函数里再调用 C 时常先 <code>push rbp</code> 或 <code>sub rsp, 8</code>，调用后再恢复。</p>
+<p>调用 <code>printf</code> 这类可变参数函数时，<code>al</code> 要放使用的向量寄存器个数，纯整数调用通常先用 <code>xor eax, eax</code> 清零；调用外部 C 函数用 PLT 形式，并保证字符串地址已在 <code>rdi</code> 里。ABI 不是建议书：随意破坏 <code>rbx</code>，调用者可能在很久之后才崩；栈没对齐，libc 里的 SSE 指令甚至可能直接触发异常。</p>
+<details>
+<summary>先想 10 秒：入口 rsp 已经余 8，为什么还要再减 8？</summary>
+<p>因为 ABI 要求的是“执行 call 之前”rsp 为 16 的倍数。入口余 8 是上一条 call 压入返回地址造成的；再减 8 正好补回对齐，返回前再加回来。</p>
+</details>
+</p>
+<h2>一句话记住</h2>
+<blockquote>
+<p>内联汇编靠约束和编译器协商，独立汇编靠符号和 ABI 对接；链接器只负责把名字和空地址补齐，寄存器与栈的规矩得你自己守。</p>
+</blockquote>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://gcc.gnu.org/onlinedocs/gcc/Extended-Asm.html">GCC：Extended Asm</a></li>
+<li><a href="https://www.nasm.us/doc/">NASM 官方文档</a></li>
+<li><a href="https://refspecs.linuxbase.org/elf/x86_64-abi-0.99.pdf">System V AMD64 ABI</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/asm">cppreference：asm 声明</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/asm-and-c/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/asm-and-c/" title="汇编与 C 互操作：内联汇编与链接" target="_blank" rel="external">https://www.pingquan.vip/asm-and-c/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48043/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48043/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48045/" title="Linux 系统调用：不靠 libc 完成输入输出"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48041/" title="局部变量、数组与递归：栈上的生命周期"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

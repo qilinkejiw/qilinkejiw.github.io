@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>Java如何实现协程 | 麒麟科技</title>
+  <meta name="description" content="这篇写给会写 Java 线程、但第一次接触「协程」的人：按「…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Java如何实现协程">
+  <meta property="og:url" content="https://www.pingquan.vip/java-x3pi2oso/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇写给会写 Java 线程、但第一次接触「协程」的人：按「…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/java-x3pi2oso/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/java-x3pi2oso-diagram-1.png?v=4bb6b327">
+  <meta property="article:published_time" content="2022-04-14T09:00:00">
+  <meta property="article:modified_time" content="2026-11-15T12:30:59">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="Java">
+  <meta property="article:tag" content="入门">
+  <meta property="article:tag" content="协程">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/java-x3pi2oso-diagram-1.png?v=4bb6b327">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-3536" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/java-x3pi2oso/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">Java如何实现协程</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/java-x3pi2oso/" target="_blank">
+            <time datetime="2022-04-14T09:00:00" itemprop="datePublished">2022-04-14</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/java/" rel="tag" target="_blank">Java</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%85%a5%e9%97%a8/" rel="tag" target="_blank">入门</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%8d%8f%e7%a8%8b/" rel="tag" target="_blank">协程</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/java-x3pi2oso/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/java-x3pi2oso/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/java-x3pi2oso/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇写给会写 Java 线程、但第一次接触「协程」的人：按「直觉 → 用法 → 原理 → 进阶」四步读，看到代码先自己猜输出，再往下看结论，效果最好。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能用自己的话说清协程、Fiber、绿色线程三者的关系，以及协程为什么能让异步代码长得像同步代码。</li>
+<li>能读懂 Quasar 的 channel 示例，并指出它和 Go 的 <code>go</code> 写法差在哪里。</li>
+<li>能解释一百万个 Thread 为什么直接报 <code>OutOfMemoryError</code>，一百万个 Fiber 却还能跑起来。</li>
+<li>能说明在 <code>@Suspendable</code> 方法里吞掉 <code>SuspendExecution</code> 为什么会出 bug。</li>
+<li>能分清 Instrument、Continuation、Scheduler 三块各自负责什么。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/java-x3pi2oso-diagram-1.png?v=4bb6b327" alt="先建立直觉：协程是「线程的线程」（示意图）" width="2000" height="1180" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：协程是「线程的线程」</figcaption></figure>
+</p>
+<h2>先建立直觉：协程是「线程的线程」</h2>
+<p>同一个东西在不同语言里换着名字出现：Fiber（纤程）、GreenThread（绿色线程），说的其实是同一类。<strong>最土也最好懂的说法是：它是「线程的线程」</strong>——在操作系统线程之上，再叠一层由程序自己排班的执行单元。</p>
+<p>为什么要多这一层？因为线程贵的地方不是算得快不快，而是等得久不久。一条线程被 I/O 卡住时，它对 CPU 来说完全闲着，可你又不能随手把它丢掉。</p>
+<p>协程的做法是把调度权收回来：一遇到会阻塞的操作就立刻放手，先把当前调用栈上的数据记下来；等阻塞结束，再找一条线程把这份栈恢复出来，接着往下跑。对写代码的人来说，顺序、<code>if</code>、<code>for</code> 照写，看起来和同步代码一模一样。这一整套流程叫 coroutine；而在 coroutine 调度下真正执行代码的那个单元，叫 Fiber。</p>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>先看 Go 版本：把「产生数字」和「求平方」拆成两个人，中间用 channel（管道，用来在协程之间传值）对接，目标是打印 0 到 9 的平方。</p>
+<pre data-no-enhance="1"><code>func numbers(out chan int) {
+    for i := 0; i &lt; 10; i++ { out &lt;- i }
+    close(out)
+}
+func squares(out, in chan int) {
+    for v := range in { out &lt;- v * v }
+    close(out)
+}
+func main() {
+    n := make(chan int); s := make(chan int)
+    go numbers(n)        // go 关键字：交给运行时排班
+    go squares(s, n)
+    for v := range s { fmt.Println(v) }
+}</code></pre>
+<p>预期输出每行一个数，依次是 0、1、4、9、16、25、36、49、64、81。channel 把两边彻底解耦：生产者只管放，消费者只管取，谁都不用知道对方是谁。可以把它想成 Java 里的 <code>SynchronousQueue</code>——送一个、收一个，配对成功才继续走。</p>
+<p>换成 Quasar，结构几乎不用改：</p>
+<pre data-no-enhance="1"><code class="language-java">private static void printAll(Channel&lt;Integer&gt; in)
+        throws SuspendExecution, InterruptedException {
+    Integer v;
+    while ((v = in.receive()) != null) {   // 收到 null 说明上游 close 了
+        System.out.println(v);
+    }
+}
+
+public static void main(String[] args) throws Exception {
+    Channel&lt;Integer&gt; nums = Channels.newChannel(-1);   // -1：不缓存，直接交接
+    Channel&lt;Integer&gt; sq = Channels.newChannel(-1);
+    new Fiber(() -&gt; {
+        for (int i = 0; i &lt; 10; i++) nums.send(i);
+        nums.close();
+    }).start();
+    new Fiber(() -&gt; {
+        Integer v;
+        while ((v = nums.receive()) != null) sq.send(v * v);
+        sq.close();
+    }).start();
+    printAll(sq);
+}</code></pre>
+<p>输出与 Go 版完全一致。两处要注意：<code>new Fiber(...)</code> 就是 Go 里 <code>go</code> 的对应物；方法声明必须写 <code>throws SuspendExecution</code>，它不是普通的受检异常，而是「我可能在这里挂起」的暗号，下面会讲清楚。对比之下 Java 版更啰嗦，还得依赖第三方库——这就是 Java 的风格。</p>
+<details>
+<summary>先想 10 秒：Go 版的主循环为什么不会在打印完第一个数字后就退出？</summary>
+<p>因为无缓冲 channel 是一个同步点：<code>squares</code> 往 <code>s</code> 里放一个值，必须等 <code>main</code> 收走才能继续，两边像接力棒一样轮流推进，直到上游 <code>close</code> 让 <code>range</code> 自然结束。</p>
+</details>
+</p>
+<h2>再往下看：Quasar 是怎么做到的</h2>
+<p>思路和 Go 很像，区别在于：Go 的调度是语言内置的，Quasar 是框架在「外面」帮你补上的。它由三块组成。</p>
+<ul>
+<li><strong>Instrument</strong>：负责代码植入，比如在挂起前后插入上下文的保存与恢复逻辑。</li>
+<li><strong>Continuation</strong>：保存方法调用的信息，例如局部变量和引用，相当于一份用户态的栈；这正是它和 akka 那类「固定 callback 接口」的异步框架最大的不同。</li>
+<li><strong>Scheduler</strong>：调度器，决定把哪个 Fiber 放到哪条 OS 线程上执行。</li>
+</ul>
+<p>Fiber 本质上就是一个 continuation：它记录运行实例的状态，可以被随时中断，也能随后在中断的地方恢复。让这件事生效的手段是<strong>修改字节码</strong>，所以跑 Quasar 程序要先让 java-agent 在运行时改写你的代码（编译期做也可以）。调度器默认用带 work-stealing（工作窃取，空闲线程去别人的队列里「偷」任务）的 <code>ForkJoinPool</code>；这一点重要，是因为你无法预知哪个 Fiber 先跑完，窃取机制能尽量把 CPU 喂满。</p>
+<p>那它怎么知道该改哪些方法？java-agent 运行时扫描哪些方法可能被中断，然后在方法调用前、以及调度回来的位置插入 continuation 逻辑。方法标了 <code>@Suspendable</code>，就会走下面这套处理。</p>
+<p>假设方法 <code>f</code> 标了 <code>@Suspendable</code>，并且调用同样标注的 <code>g</code>：所有调用 <code>f</code> 的地方都会被插入字节码，用来记录当前 Fiber 栈上的状态，以便将来动态恢复（Fiber 和线程一样有自己的栈）。在 suspendable 的方法链内部，Fiber 的父类会调用 <code>Fiber.park</code>，抛出一个 <code>SuspendExecution</code>，让当前线程停下来，把机会交给调度器。</p>
+<p>这个异常由 Fiber 自己接住，业务代码不该看到它。当这个 Fiber 被唤醒时（调度器调用 <code>Fiber.unpark</code>），<code>f</code> 会从被中断的位置重新执行，而 <code>g</code> 的返回值会被塞进 <code>f</code> 的恢复点，写起来就像 <code>g</code> 的 return 变成了 <code>f</code> 的局部变量，callback 嵌套就这样被消灭了。</p>
+<p>说白了只有一句话：想办法让正在跑的线程栈停下来，好让调度器插进来。JVM 里让线程中断的路只有两条——抛异常，或者 return。Quasar 选了抛异常，所以代码里到处能看到 <code>SuspendExecution</code>。</p>
+</p>
+<h2>对比</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>OS Thread</th>
+<th>Quasar Fiber</th>
+<th>Go goroutine</th>
+<th>C++20 协程</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>谁来调度</td>
+<td>操作系统内核</td>
+<td>Quasar Scheduler（默认 ForkJoinPool）</td>
+<td>Go runtime 内置调度器</td>
+<td>你自己写的代码 / promise</td>
+</tr>
+<tr>
+<td>栈和状态放在哪</td>
+<td>内核管理的线程栈</td>
+<td>用户态 continuation，随时保存与恢复</td>
+<td>用户态小栈，可按需增长</td>
+<td>无栈，状态放在堆上的协程帧</td>
+</tr>
+<tr>
+<td>怎么暂停</td>
+<td>内核抢占、阻塞</td>
+<td>字节码织入 + 抛 SuspendExecution</td>
+<td>runtime 接管</td>
+<td>co_await / co_yield，编译期变状态机</td>
+</tr>
+<tr>
+<td>能开多少</td>
+<td>几千个就吃力</td>
+<td>百万级</td>
+<td>百万级</td>
+<td>取决于你写的调度器</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>谁管调度、栈放哪里、靠什么暂停</strong>——这三个问题答得出来，你就分得清一门语言里的「协程」到底是什么货色。</p>
+</p>
+<h2>实战：一百万个「线程」到底吃多少内存</h2>
+<p>光说便宜没意义，跑个数。先来一百万个 Thread：</p>
+<pre data-no-enhance="1"><code class="language-java">for (int i = 0; i &lt; 1_000_000; i++) {
+    new Thread(() -&gt; {
+        try { Thread.sleep(10_000); } catch (InterruptedException e) { }
+    }).start();
+}</code></pre>
+<p>预期输出是一句报错：<code>Exception in thread "main" java.lang.OutOfMemoryError: unable to create new native thread</code>。这很合理，每条线程都要向系统要资源。</p>
+<p>再换成一万个……不，一百万个 Fiber（Quasar 的 <code>Strand.sleep</code> 相当于 <code>Thread.sleep</code>，但睡的是 Fiber）：</p>
+<pre data-no-enhance="1"><code class="language-java">int N = 1_000_000;
+CountDownLatch latch = new CountDownLatch(1);
+AtomicInteger count = new AtomicInteger(0);
+for (int i = 0; i &lt; N; i++) {
+    new Fiber(() -&gt; {
+        if (count.incrementAndGet() == N) System.out.println("done");
+        Strand.sleep(1_000_000);
+    }).start();
+}
+latch.await();   // 卡住主线程，别让程序跑完就退出</code></pre>
+<p>预期输出一行 <code>done</code>，随后程序保持运行（因为 latch 一直没放行）。加 <code>latch</code> 和长 sleep 都是为了留住这些 Fiber，方便测内存。官方宣称一个空闲 Fiber 约占 400 字节，按这个算应该是 400MB 堆；但用 <code>jmap -heap pid</code> 看，实际大约 1000MB，也就是每个 Fiber 约 1KB。数量级对得上，具体数字比宣传的要高。</p>
+<details>
+<summary>先想 10 秒：同样是「一百万个执行单元」，为什么 Thread 直接崩、Fiber 却只花约 1GB？</summary>
+<p>因为 Thread 和内核线程一一对应，栈与调度都由内核分配和维护；Fiber 是用户态的执行单元，栈信息按需保存成 continuation，调度完全在应用进程内完成，天然便宜得多。</p>
+</details>
+</p>
+<h2>易错点（先错后对）</h2>
+<p>先看错误写法——把 <code>SuspendExecution</code> 当成普通异常吞掉：</p>
+<pre data-no-enhance="1"><code class="language-java">@Suspendable
+int bad() {
+    try {
+        return g() * 2;
+    } catch (Throwable t) {   // 错：连 SuspendExecution 一起接了
+        return -1;
+    }
+}</code></pre>
+<p>为什么错？<code>SuspendExecution</code> 不是错误，而是 Quasar 的「暂停信号」，是靠抛异常实现的控制流。业务代码把它接走，调度器就失去了这次挂起的上下文，Fiber 没法在正确位置恢复，结果要么错乱要么卡死。</p>
+<p>正确写法是：只处理业务异常，或者接住之后立刻抛出去，表明「这不该发生」：</p>
+<pre data-no-enhance="1"><code class="language-java">@Suspendable
+public int f() {
+    try {
+        return g() * 2;
+    } catch (SuspendExecution s) {
+        throw new AssertionError(s);   // 走到这里说明有 bug
+    }
+}</code></pre>
+<p>另外两个常见坑：一是方法链上漏了 <code>@Suspendable</code>，织入就不会发生；二是把 <code>receive()</code> 返回的 <code>null</code> 当成普通数据，其实它是「上游已经 close」的信号，循环要靠它结束。</p>
+</p>
+<h2>再深入一点：C++20 的协程</h2>
+<p>Java 这边靠运行期改字节码加有栈的 continuation；C++20 走了另一条路：编译器把协程函数编译成一个状态机，挂起点前后的局部变量存在堆上的「协程帧」里，<code>co_await</code> 决定何时挂起、何时恢复——这叫无栈协程。它不绑定任何调度器，谁恢复、在哪条线程恢复，全看你写的 awaiter 和调度逻辑。</p>
+<pre data-no-enhance="1"><code>task&lt;int&gt; f() {
+    int v = co_await g();   // 挂起点：这里保存协程帧
+    co_return v * 2;
+}</code></pre>
+<p>所以「协程」这个词在 C++ 里更像一套语法脚手架；在 Go 和 Quasar 里则是一套现成的调度系统。</p>
+</p>
+<h2>一句话记住</h2>
+<p>协程的全部秘密就是：把「等待」从线程身上卸下来，用保存和恢复自己的栈，换取百万级的并发。</p>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://docs.oracle.com/javase/tutorial/">Oracle Java 官方教程</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/coroutines">cppreference 中文：协程</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/thread/thread">cppreference 中文：std::thread</a></li>
+<li>JAVA 多线程编程</li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/java-x3pi2oso/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/java-x3pi2oso/" title="Java如何实现协程" target="_blank" rel="external">https://www.pingquan.vip/java-x3pi2oso/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3536/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3536/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/15796/" title="__declspec(dllexport/dllimport)"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/50443/" title="无锁队列、内存序与并行算法"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

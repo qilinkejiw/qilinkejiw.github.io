@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>alignas | 麒麟科技</title>
+  <meta name="description" content="面向已经会写 C++11 语法、却说不清对象为何这样摆放的读者：读完你能从 alignof/alignas 的声明，追到编译器的布局规则、new 的分配边界，以及 std::align 的指针调整。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="alignas">
+  <meta property="og:url" content="https://www.pingquan.vip/%e5%86%85%e5%ad%98-%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90-alignas/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="面向已经会写 C++11 语法、却说不清对象为何这样摆放的读者：读完你能从 alignof/alignas 的声明，追到编译器的布局规则、new 的分配边界，以及 std::align 的指针调整。">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/%e5%86%85%e5%ad%98-%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90-alignas/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/e58685e5ad98-e58685e5ad98e5afb9e9bd90-alignas-diagram.png">
+  <meta property="article:published_time" content="2021-06-22T09:00:00">
+  <meta property="article:modified_time" content="2026-11-09T05:58:45">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="alignas">
+  <meta property="article:tag" content="alignof">
+  <meta property="article:tag" content="C++11">
+  <meta property="article:tag" content="内存对齐">
+  <meta property="article:tag" content="内存布局">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/e58685e5ad98-e58685e5ad98e5afb9e9bd90-alignas-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-5055" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/%e5%86%85%e5%ad%98-%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90-alignas/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">alignas</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/%e5%86%85%e5%ad%98-%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90-alignas/" target="_blank">
+            <time datetime="2021-06-22T09:00:00" itemprop="datePublished">2021-06-22</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/alignas/" rel="tag" target="_blank">alignas</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/alignof/" rel="tag" target="_blank">alignof</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c11/" rel="tag" target="_blank">C++11</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90/" rel="tag" target="_blank">内存对齐</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%86%85%e5%ad%98%e5%b8%83%e5%b1%80/" rel="tag" target="_blank">内存布局</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/%e5%86%85%e5%ad%98-%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90-alignas/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/%e5%86%85%e5%ad%98-%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90-alignas/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/%e5%86%85%e5%ad%98-%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90-alignas/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>面向已经会写 C++11 语法、却说不清对象为何这样摆放的读者：读完你能从 alignof/alignas 的声明，追到编译器的布局规则、new 的分配边界，以及 std::align 的指针调整。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能解释 <code>alignof(T)</code> 的返回值含义，并说出 <code>alignas</code> 与自然对齐冲突时的规则。</li>
+<li>能画出结构体成员的偏移和 padding，说明 <code>sizeof</code> 为什么变大。</li>
+<li>能说明 C++11 的 <code>new</code> 为什么不一定满足 64 字节过度对齐，并用 <code>std::align</code> 从 buffer 切出对齐地址。</li>
+<li>能识别 <code>alignas</code> 的常见误用：削弱自然对齐、误当 packing、忽略数组元素对齐。</li>
+</ul>
+<h2>先建立直觉：对齐是地址的整除约定</h2>
+<p>每个完整对象类型都有<strong>对齐要求</strong>（alignment requirement）：这种类型的对象，地址必须是某个值的整数倍。这个值由 ABI 和编译器决定；<code>alignof(T)</code> 就是在问它。它回答的是“地址要满足什么整除条件”，不是“类型占多少字节”，也不是“成员在哪个偏移”。</p>
+<p>为什么需要它？常见处理器对多字节读写、向量指令、原子操作和缓存行有地址约束；把对象放在合适边界，访问更自然。标准只规定必须满足对齐，不规定 <code>int</code> 一定 4 字节、<code>CacheLine</code> 一定 64 字节；这些是常见实现的数值。通常把不超过 <code>std::max_align_t</code> 的对齐叫基础对齐，更严格的叫<strong>过度对齐</strong>（over-aligned）。</p>
+<p>把三件事分开看：语言标准给出“地址必须对齐、不能削弱、N 必须是 2 的幂”等约束；编译器按 ABI 计算自然对齐、插入 padding；标准库的 <code>std::align</code> 只是在一段已有内存里调整指针，不负责分配，也不负责构造对象。</p>
+<h2>从最小例子开始</h2>
+<p>先看一个只有两个成员的结构体。下面的数值在常见 64 位平台上是这样，具体值仍由实现决定：</p>
+<pre><code class="language-cpp">#include &lt;cstddef&gt;
+#include &lt;iostream&gt;
+
+struct S {
+    char c;
+    int i;
+};
+
+int main() {
+    std::cout &lt;&lt; "alignof(S)=" &lt;&lt; alignof(S) &lt;&lt; '\n';
+    std::cout &lt;&lt; "sizeof(S)=" &lt;&lt; sizeof(S) &lt;&lt; '\n';
+    std::cout &lt;&lt; "offsetof(S,i)=" &lt;&lt; offsetof(S, i) &lt;&lt; '\n';
+}</code></pre>
+<p>常见输出是 <code>alignof(S)=4</code>、<code>sizeof(S)=8</code>、<code>offsetof(S,i)=4</code>。原因是 <code>c</code> 占偏移 0 的 1 字节；<code>i</code> 若放在偏移 1，就不满足 4 字节对齐，所以编译器在中间插入 3 字节 padding，让 <code>i</code> 从偏移 4 开始。结构体总大小还要是 <code>alignof(S)</code> 的整数倍，否则数组的第二个元素无法让它的 <code>i</code> 对齐；这里总大小 8 已经是 <code>alignof(S)</code> 的整数倍，末尾不需要再补，<code>sizeof(S)</code> 就是 8。</p>
+<details>
+<summary>先想 10 秒：如果 <code>sizeof(S)</code> 取 5，数组 <code>S a[2]</code> 会出什么问题？</summary>
+<p><code>a[1]</code> 从基址加 5 开始，它的 <code>i</code> 落在偏移 5+4=9，通常不是 4 的倍数。结构体大小按对齐取整，正是为了让每个数组元素都保持成员对齐。</p>
+</details>
+<p><strong>padding 不是成员，也不保存业务数据。</strong>它是布局留下的空洞；<code>offsetof</code> 量的是成员地址相对对象起点的字节数，不是 padding 的大小，也不能直接推出对齐值。</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/e58685e5ad98-e58685e5ad98e5afb9e9bd90-alignas-diagram.png" alt="原理：编译器与标准库做了什么（示意图）" width="2000" height="1280" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：原理：编译器与标准库做了什么</figcaption></figure>
+<h2>原理：编译器与标准库做了什么</h2>
+<p>编译阶段，前端和 ABI 一起为每个类型算出一个对齐值。对结构体，常见做法是取所有成员对齐要求的最大值，再结合类上的 <code>alignas</code>；布局时按声明顺序放置成员，把每个成员的偏移向上取整到它的对齐要求，最后把总大小向上取整到结构体对齐要求。对于同一访问级别的非静态成员，标准要求后声明者地址更高；具体偏移和访问级别之间的排列仍受 ABI 影响。</p>
+<p><code>alignas</code> 是<strong>约束</strong>，不是新的数据类型。它可以写在变量、非位域成员或类定义上；<code>alignas(N)</code> 的 N 必须是 2 的幂，<code>alignas(0)</code> 被忽略，且不能把对齐要求降得比自然对齐更弱。<code>alignas(T)</code> 的形式等价于按 <code>alignof(T)</code> 施加约束。它不能用于 typedef、函数参数和位域。写在成员上时，成员类型仍是原来的类型，例如 <code>alignas(64) int id;</code> 的 <code>id</code> 仍是 <code>int</code>，改变的是它的地址约束、偏移，以及可能被抬高的结构体对齐；写在整个类上时，会改变该类型的对齐要求和 <code>sizeof</code>。</p>
+<p>以本文的 <code>CacheLine</code> 为例，成员数据本身占 28 字节；内部先补 4 字节让 <code>value</code> 从 8 开始，布局到 <code>tag</code> 结束是 32 字节。类要求 64 字节对齐，所以尾部再补 32 字节：</p>
+<ul>
+<li>偏移 0–3：<code>int id</code>；4–7：padding；</li>
+<li>偏移 8–15：<code>double value</code>；16–31：<code>char tag[16]</code>；</li>
+<li>偏移 32–63：尾部 padding，使 <code>sizeof</code> 成为 64 的倍数。</li>
+</ul>
+<p>这里有两个不同层面的“对齐”：成员的偏移要满足成员对齐，整个对象的地址要满足类型对齐。两者共同决定 padding 和 <code>sizeof</code>。</p>
+<p>分配阶段是另一个坑。C++11 的普通 <code>new T</code> 通常只把 <code>sizeof(T)</code> 传给 <code>operator new(size_t)</code>；常见实现只保证基础对齐（往往到 <code>max_align_t</code>），不保证 64 字节。标准对过度对齐类型是否被 new-expression 支持留有余地，不能把某家编译器的行为当成语言保证。需要可靠地址时，可以在已有 buffer 上用 <code>std::align</code> 调整，或者使用平台接口，例如 POSIX 的 <code>posix_memalign</code>，再配合 placement new；C11 的 <code>aligned_alloc</code> 在支持它的平台上也可用，但 C++11 标准库并不保证它。</p>
+<p><code>std::align(alignment, size, ptr, space)</code> 的常见实现是整数取整：把当前地址向上推到 <code>alignment</code> 的倍数，检查剩余空间是否至少还有 <code>size</code> 字节；成功就修改指针并减少 <code>space</code>，失败返回空指针。它只减去“为了对齐而跳过的字节”，不会替你保留 <code>size</code> 字节，也不会调用构造函数。伪代码可以写成：</p>
+<pre><code class="language-cpp">// 常见实现的思路，alignment 为 2 的幂
+std::uintptr_t a = reinterpret_cast&lt;std::uintptr_t&gt;(ptr);
+std::uintptr_t b = (a + alignment - 1) &amp; ~(alignment - 1);
+std::size_t shift = b - a;
+if (shift &gt; space || size &gt; space - shift) {
+    return nullptr;
+}
+ptr = reinterpret_cast&lt;void*&gt;(b);
+space -= shift;
+return ptr;</code></pre>
+<details>
+<summary>先想 10 秒：<code>std::align</code> 返回了地址，为什么还不能直接使用？</summary>
+<p>那里只是原始字节，对象的生命周期尚未开始。对非平凡类型还要 placement new 构造，使用完再显式析构；buffer 本身也要活得足够久。</p>
+</details>
+<h2>自己动手：实现一个简化版</h2>
+<p>下面的程序把核心机制串起来：定义 <code>alignas(64)</code> 的缓存行结构体；准备一段 64 字节对齐的 buffer，故意从偏移 13 开始，让 <code>std::align</code> 必须把指针推到下一个 64 的倍数；再用 placement new 构造对象。它只实现一个小型 arena，不追求通用分配器。</p>
+<pre><code class="language-cpp">#include &lt;cstddef&gt;
+#include &lt;cstdint&gt;
+#include &lt;iostream&gt;
+#include &lt;memory&gt;
+#include &lt;new&gt;
+
+struct alignas(64) CacheLine {
+    int id;
+    double value;
+    char tag[16];
+};
+
+template &lt;class T&gt;
+class TinyArena {
+public:
+    TinyArena(unsigned char* base, std::size_t bytes)
+        : base_(base), used_(0), bytes_(bytes) {}
+
+    T* create() {
+        void* candidate = base_ + used_;
+        std::size_t space = bytes_ - used_;
+        void* aligned = std::align(alignof(T), sizeof(T), candidate, space);
+        if (aligned == 0) {
+            return 0;
+        }
+        used_ = static_cast&lt;unsigned char*&gt;(aligned) - base_ + sizeof(T);
+        return new (aligned) T();
+    }
+
+    std::size_t used() const { return used_; }
+
+private:
+    unsigned char* base_;
+    std::size_t used_;
+    std::size_t bytes_;
+};
+
+static std::size_t mod64(const void* p) {
+    return static_cast&lt;std::size_t&gt;(
+        reinterpret_cast&lt;std::uintptr_t&gt;(p) % 64u);
+}
+
+int main() {
+    std::cout &lt;&lt; "alignof(CacheLine) = " &lt;&lt; alignof(CacheLine) &lt;&lt; '\n';
+    std::cout &lt;&lt; "sizeof(CacheLine)  = " &lt;&lt; sizeof(CacheLine) &lt;&lt; '\n';
+    std::cout &lt;&lt; "offsetof(id)       = " &lt;&lt; offsetof(CacheLine, id) &lt;&lt; '\n';
+    std::cout &lt;&lt; "offsetof(value)    = " &lt;&lt; offsetof(CacheLine, value) &lt;&lt; '\n';
+    std::cout &lt;&lt; "offsetof(tag)      = " &lt;&lt; offsetof(CacheLine, tag) &lt;&lt; '\n';
+
+    alignas(64) unsigned char storage[320];
+    unsigned char* start = storage + 13;
+    std::size_t bytes = sizeof(storage) - 13;
+
+    TinyArena&lt;CacheLine&gt; arena(start, bytes);
+    CacheLine* line = arena.create();
+    if (line == 0) {
+        std::cerr &lt;&lt; "not enough space\n";
+        return 1;
+    }
+
+    line-&gt;id = 7;
+    line-&gt;value = 2.5;
+    line-&gt;tag[0] = 'o';
+    line-&gt;tag[1] = 'k';
+    line-&gt;tag[2] = '\0';
+
+    std::cout &lt;&lt; "start % 64         = " &lt;&lt; mod64(start) &lt;&lt; '\n';
+    std::cout &lt;&lt; "line % 64          = " &lt;&lt; mod64(line) &lt;&lt; '\n';
+    std::cout &lt;&lt; "used bytes         = " &lt;&lt; arena.used() &lt;&lt; '\n';
+    std::cout &lt;&lt; "id=" &lt;&lt; line-&gt;id &lt;&lt; " value=" &lt;&lt; line-&gt;value
+              &lt;&lt; " tag=" &lt;&lt; line-&gt;tag &lt;&lt; '\n';
+
+    line-&gt;~CacheLine();
+}</code></pre>
+<p>预期输出（地址模 64 的结果由对齐机制保证，其他数值是常见实现下的结果）：</p>
+<pre><code class="language-text">alignof(CacheLine) = 64
+sizeof(CacheLine)  = 64
+offsetof(id)       = 0
+offsetof(value)    = 8
+offsetof(tag)      = 16
+start % 64         = 13
+line % 64          = 0
+used bytes         = 115
+id=7 value=2.5 tag=ok</code></pre>
+<p>注意 <code>used bytes</code> 是 51 字节对齐跳空加 64 字节对象，共 115。若把 <code>start</code> 换成另一个地址，跳空量会变，但 <code>line % 64 == 0</code> 应保持；<code>alignof</code> 和 <code>sizeof</code> 则取决于目标 ABI 和编译器的扩展对齐支持。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>对象</th>
+<th>规则与常见实现</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>回答什么</td>
+<td><code>alignof(T)</code></td>
+<td>类型 T 的对齐要求，结果是 <code>std::size_t</code>；完整类型通常在编译期可知。</td>
+</tr>
+<tr>
+<td>改变什么</td>
+<td><code>alignas(N)</code></td>
+<td>给变量、成员或类型施加更严格的约束；N 为 2 的幂，不能弱于自然对齐，不改变成员类型。</td>
+</tr>
+<tr>
+<td>测量什么</td>
+<td><code>offsetof(S,m)</code></td>
+<td>标准布局对象中成员 m 的字节偏移；不是对齐值，也不等于 padding 大小。</td>
+</tr>
+<tr>
+<td>对布局的影响</td>
+<td>padding / sizeof</td>
+<td>成员偏移按各自对齐上取整；结构体大小再按整体对齐上取整，常见实现会增加尾部 padding。</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：alignof 问要求，alignas 定边界，offsetof 量位置。</p>
+<h2>对比：alignof、alignas 与 offsetof</h2>
+<p>三者经常一起出现，但一个是在问要求，一个是在施加约束，一个是在量成员位置。表里的“实现”列只描述常见做法，具体数值和宏展开方式由实现决定。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>对象</th>
+<th>规则与常见实现</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>回答什么</td>
+<td><code>alignof(T)</code></td>
+<td>类型 T 的对齐要求，结果是 <code>std::size_t</code>；完整类型通常在编译期可知。</td>
+</tr>
+<tr>
+<td>改变什么</td>
+<td><code>alignas(N)</code></td>
+<td>给变量、成员或类型施加更严格的约束；N 为 2 的幂，不能弱于自然对齐，不改变成员类型。</td>
+</tr>
+<tr>
+<td>测量什么</td>
+<td><code>offsetof(S,m)</code></td>
+<td>标准布局对象中成员 m 的字节偏移；不是对齐值，也不等于 padding 大小。</td>
+</tr>
+<tr>
+<td>对布局的影响</td>
+<td>padding / sizeof</td>
+<td>成员偏移按各自对齐上取整；结构体大小再按整体对齐上取整，常见实现会增加尾部 padding。</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：alignof 问要求，alignas 定边界，offsetof 量位置。</p>
+<h2>易错点：先错后对</h2>
+<p><strong>错：</strong>用 <code>alignas(2) int x;</code> 想把 <code>int</code> 压到 2 字节对齐。<strong>对：</strong>在常见平台 <code>alignof(int)</code> 是 4，<code>alignas</code> 不能削弱自然对齐，这种声明通常直接编译失败。想节省空间要用实现提供的 packing 机制，但那是另一套规则，且可能牺牲访问效率。</p>
+<p><strong>错：</strong>写了 <code>struct alignas(64) T</code> 就认为 <code>new T</code> 一定返回 64 的倍数。<strong>对：</strong>C++11 普通 <code>new</code> 不保证过度对齐；常见 <code>operator new(size_t)</code> 只按基础对齐返回内存。可靠做法是手动 buffer + <code>std::align</code> + placement new，或使用平台的对齐分配接口；C++17 才有标准的 aligned new 形式。</p>
+<p><strong>错：</strong>给数组加 <code>alignas(64)</code> 就以为每个元素都 64 字节对齐。<strong>对：</strong>修饰数组变量时，通常只抬高数组对象起始地址；元素仍按元素类型的对齐和大小排列。要让每个元素都过度对齐，应让元素类型本身带 <code>alignas</code>，并注意其 <code>sizeof</code> 也会随之变大。</p>
+<p><strong>错：</strong>把 <code>alignas</code> 当 packing 使用。<strong>对：</strong><code>alignas</code> 只会加严约束，不会删除 padding；packing 是编译器扩展，方向相反。结构体成员之间该补的 padding 仍会补，<code>sizeof</code> 往往更大而不是更小。</p>
+<h2>边界与现代 C++</h2>
+<p>C++11 提供了 <code>alignof</code>、<code>alignas</code> 和 <code>std::align</code>，但没有统一的“按任意扩展对齐分配堆内存”的标准入口；这正是 C++11 里过度对齐容器、<code>new</code> 容易踩坑的原因。例如 <code>std::vector&lt;CacheLine&gt;</code> 的底层分配是否满足 64 字节，要看实现；C++17 增加了带 <code>std::align_val_t</code> 的 aligned new，标准分配器也能走这条路径，C 的 <code>aligned_alloc</code> 也才进入标准库的对应头文件。若在 C++11 的 POSIX 环境，<code>posix_memalign</code> 是常见替代，但它不是跨平台标准接口。</p>
+<p>还要记住：64 字节是常见 x86-64 缓存行大小，不是语言标准规定的常数；C++17 的 <code>std::hardware_destructive_interference_size</code> 也只是实现提供的提示。过度对齐能减少伪共享、满足 SIMD 或原子操作需求，但会增加内存占用和分配成本。对齐解决的是“地址约束”，不是“线程安全”或“性能一定更好”。</p>
+<p>最后区分标准与扩展：<code>alignas</code>、<code>alignof</code>、<code>offsetof</code> 是标准工具；<code>#pragma pack</code>、<code>__attribute__((packed))</code>、<code>__declspec(align)</code> 是编译器扩展。写可移植代码时，不要把扩展行为包装成标准规则。</p>
+<h2>一句话记住</h2>
+<p><strong>alignof 是问，alignas 是定，padding 是代价；C++11 的 new 不保证过度对齐，std::align 只挪指针、不造对象。</strong></p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://stroustrup.com/C++11FAQ.html">Stroustrup：C++11 FAQ</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/alignof">cppreference：alignof</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/alignas">cppreference：alignas</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/memory/align">cppreference：std::align</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/offsetof">cppreference：offsetof</a></li>
+</ul>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/%e5%86%85%e5%ad%98-%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90-alignas/），并保留原文链接。</p>
+</div>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/%e5%86%85%e5%ad%98-%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90-alignas/" title="alignas" target="_blank" rel="external">https://www.pingquan.vip/%e5%86%85%e5%ad%98-%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90-alignas/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/5055/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/5055/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/5120/" title="ananas 异步网络库：资料与阅读路线"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/5032/" title="madvise"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

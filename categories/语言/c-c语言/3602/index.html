@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>变量绑定 | 麒麟科技</title>
+  <meta name="description" content="写给刚接触 Rust 的读者：这篇从“名字怎样和值建立关系”…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="变量绑定">
+  <meta property="og:url" content="https://www.pingquan.vip/8lk61o2d/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="写给刚接触 Rust 的读者：这篇从“名字怎样和值建立关系”…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/8lk61o2d/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/8lk61o2d-diagram.png">
+  <meta property="article:published_time" content="2015-07-28T09:00:00">
+  <meta property="article:modified_time" content="2026-11-15T12:31:04">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="Rust">
+  <meta property="article:tag" content="入门">
+  <meta property="article:tag" content="编程">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/8lk61o2d-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-3602" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/8lk61o2d/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">变量绑定</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/8lk61o2d/" target="_blank">
+            <time datetime="2015-07-28T09:00:00" itemprop="datePublished">2015-07-28</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/rust/" rel="tag" target="_blank">Rust</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%85%a5%e9%97%a8/" rel="tag" target="_blank">入门</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%96%e7%a8%8b/" rel="tag" target="_blank">编程</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/8lk61o2d/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/8lk61o2d/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/8lk61o2d/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>写给刚接触 Rust 的读者：这篇从“名字怎样和值建立关系”讲起，用可直接编译的小例子，弄清变量绑定、类型推断、默认不可变和初始化检查。示例需在本机 Rust 工具链中编译。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能用 <code>let</code> 创建变量，并区分首次绑定与再次赋值。</li>
+<li>能解释 <code>let x = 5;</code> 为什么没写类型也能通过编译，并在需要时标出 <code>i32</code>、<code>u8</code> 等类型。</li>
+<li>能预判忘记 <code>mut</code>、使用未初始化变量时编译器会报什么错。</li>
+<li>能读懂 <code>println!("{}", x)</code> 这类格式化输出，不再把 <code>{}</code> 当成字符串拼接。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/8lk61o2d-diagram.png" alt="先建立直觉：名字是标签，绑定是贴标签（示意图）" width="2000" height="1280" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：名字是标签，绑定是贴标签</figcaption></figure>
+</p>
+<h2>先建立直觉：名字是标签，绑定是贴标签</h2>
+<p>Rust 几乎每个非“Hello World”程序都会使用变量绑定，最常见的就是 <code>let x = 5;</code>。可以把值想成盒子里的物品，变量名则是盒子外的标签；<code>let</code> 做的事，是让一个名字与一个值建立关系。默认情况下，同一个绑定不能改指另一个值。</p>
+<p>更准确地说，<code>let</code> 左边不一定只能是一个名字，还可以是一个<strong>模式</strong>：描述怎样把右边的数据结构拆开并命名。像拆快递一样，<code>let (x, y) = (1, 2);</code> 会把元组的两个位置分别绑定为 1 和 2。</p>
+<pre data-no-enhance="1"><code class="language-rust">fn main() {
+    let (left, right) = (1, 2);
+    println!("left={left}, right={right}");
+}</code></pre>
+<blockquote>
+<p><strong>预期输出：</strong><code>left=1, right=2</code></p>
+</blockquote>
+<p>模式还能处理更复杂的结构。可以先了解<a href="https://doc.rust-lang.org/stable/book/patterns.html" target="_blank" rel="nofollow noopener">官方模式章节</a>；本节先掌握最常见的名字绑定。</p>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>教程常省略 <code>fn main()</code> 外层，只展示函数体；自己练习时，要把片段放回 <code>src/main.rs</code> 的 <code>main</code> 函数中。函数名拼成 <code>mian</code>，或者丢掉程序入口，都无法通过编译。</p>
+<pre data-no-enhance="1"><code class="language-rust">fn main() {
+    let x = 5;
+    println!("x = {x}");
+}</code></pre>
+<blockquote>
+<p><strong>预期输出：</strong><code>x = 5</code></p>
+</blockquote>
+<p>这里没有写类型。Rust 是静态类型语言：每个表达式的类型都在编译期确定并检查。但类型不必都写在源码里，编译器可以根据字面值和后续用法<strong>推断</strong>出 <code>x</code> 是 <code>i32</code>。没有额外线索时，整数字面量默认使用 <code>i32</code>。</p>
+<p>需要明确类型时，把类型写在变量名后的冒号之后：</p>
+<pre data-no-enhance="1"><code class="language-rust">fn main() {
+    let x: i32 = 5;
+    let small: u8 = 255;
+    println!("x={x}, small={small}");
+}</code></pre>
+<blockquote>
+<p><strong>预期输出：</strong><code>x=5, small=255</code></p>
+</blockquote>
+<p>可以读作“<code>x</code> 被绑定为 <code>i32</code>，值为 5”。<code>i</code> 表示有符号整数，<code>u</code> 表示无符号整数，后缀数字是位宽。常见的 8、16、32、64 位类型都有；现代 Rust 还提供 128 位整数，以及随平台字长变化的 <code>isize</code>/<code>usize</code>。</p>
+<p>有时会看到 <code>let x = 5; // x: i32</code>。这条注释只是在提示读者，不是正式的声明语法。</p>
+</p>
+<h2>再往下看：编译器在守护什么</h2>
+<h3>类型推断不是运行时猜测</h3>
+<p>编译器会从“这个值暂时没有类型限制”等线索中求解出唯一类型；推不出来时会要求你标注，而不会等程序执行后再决定。</p>
+<details>
+<summary>先想 10 秒：没写类型，为什么仍算静态类型语言？</summary>
+<p>静态类型说的是“类型在编译期已知并检查”，不是说“源码里必须处处写类型”。推断只是把标注工作交给编译器，类型仍然在编译期固定下来。</p>
+</details>
+<h3>绑定默认不可变</h3>
+<p>下面这段代码会编译失败：</p>
+<pre data-no-enhance="1"><code class="language-rust">fn main() {
+    let x = 5;
+    x = 10;
+}</code></pre>
+<blockquote>
+<p>编译器会报 <code>E0384</code>，提示不能给不可变绑定再次赋值，并建议考虑声明为 <code>let mut x</code>。</p>
+</blockquote>
+<p>想让同一个变量可以再次赋值，需要显式使用 <code>mut</code>：</p>
+<pre data-no-enhance="1"><code class="language-rust">fn main() {
+    let mut x = 5;
+    x = 10;
+    println!("x = {x}");
+}</code></pre>
+<blockquote>
+<p><strong>预期输出：</strong><code>x = 10</code></p>
+</blockquote>
+<p>默认不可变的价值在于：只有你主动写了 <code>mut</code>，编译器才允许后续写入，意外修改会更容易暴露。通常也应尽量减少可变状态，因为它会让数据流和多线程共享更难推理；但确实需要修改时，<code>mut</code> 并不被禁止。</p>
+<h3>使用前必须先初始化</h3>
+<p>声明一个没有初值的绑定是合法的：</p>
+<pre data-no-enhance="1"><code class="language-rust">fn main() {
+    let x: i32;
+    println!("Hello world!");
+}</code></pre>
+<blockquote>
+<p>编译时会警告 <code>x</code> 从未被使用，但程序仍能构建；执行后输出 <code>Hello world!</code>。</p>
+</blockquote>
+<p>一旦真的读取这个尚未初始化的变量，就会失败：</p>
+<pre data-no-enhance="1"><code class="language-rust">fn main() {
+    let x: i32;
+    println!("The value of x is: {x}");
+}</code></pre>
+<blockquote>
+<p>编译器会报 <code>E0381</code>，提示绑定 <code>x</code> 尚未初始化。</p>
+</blockquote>
+<p>原因是未初始化的内存没有可靠的值；Rust 不会替你填 0，也不允许读取垃圾数据。第一次赋值可以完成初始化，例如先写 <code>x = 5;</code> 再打印；但之后若还想改，仍然需要 <code>mut</code>。</p>
+</p>
+<h2>对比：几种 let 形态</h2>
+<table>
+<thead>
+<tr>
+<th>写法</th>
+<th>绑定形态</th>
+<th>类型来源</th>
+<th>赋值规则</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>let x = 5;</code></td>
+<td>单个名字</td>
+<td>推断，默认 <code>i32</code></td>
+<td>之后不能再次赋值</td>
+</tr>
+<tr>
+<td><code>let mut x = 5;</code></td>
+<td>可变名字</td>
+<td>同样可以推断</td>
+<td>可以多次赋值</td>
+</tr>
+<tr>
+<td><code>let x: i32;</code></td>
+<td>延迟初始化</td>
+<td>显式标注</td>
+<td>首次赋值完成初始化，之后仍不能再次赋值</td>
+</tr>
+<tr>
+<td><code>let (x, y) = (1, 2);</code></td>
+<td>元组模式</td>
+<td>两个整数都推断为 <code>i32</code></td>
+<td>两个绑定都不可变</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong><code>let</code> 建关系，<code>mut</code> 才能改；先有值再读取，类型在编译期定下来。</strong></p>
+</p>
+<h2>实战：把值插进输出</h2>
+<pre data-no-enhance="1"><code class="language-rust">fn main() {
+    let language = "Rust";
+    let year: u16 = 2026;
+    let mut visits = 0;
+
+    visits += 1;
+    println!("{} / {} / {}", language, year, visits);
+}</code></pre>
+<blockquote>
+<p><strong>预期输出：</strong><code>Rust / 2026 / 1</code></p>
+</blockquote>
+<p><code>{}</code> 是格式化占位符，<code>println!</code> 会把后面的参数按默认展示格式填进去。多个参数用逗号分隔，位置与占位符一一对应；整数默认就是容易阅读的十进制文本。需要宽度、对齐或调试格式时，可查看<a href="https://doc.rust-lang.org/stable/std/fmt/" target="_blank" rel="nofollow noopener">标准库格式化说明</a>。</p>
+</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>错：</strong>认为 <code>let x = 5;</code> 创建的一定是可变变量。<strong>对：</strong>默认不可变；确实要重复赋值时写 <code>let mut x = 5;</code>。</li>
+<li><strong>错：</strong>以为 <code>let x: i32;</code> 会自动得到 0。<strong>对：</strong>Rust 不会自动初始化；读取前必须先赋值。</li>
+<li><strong>错：</strong>以为字面量 5 永远只能是 <code>i32</code>。<strong>对：</strong><code>i32</code> 只是没有其他约束时的默认值；写在 <code>u8</code> 变量里或用于要求 <code>i64</code> 的上下文时，类型会相应确定。</li>
+<li><strong>错：</strong>把教程片段直接粘到空文件，或把 <code>fn main</code> 拼错。<strong>对：</strong>保证代码位于 <code>src/main.rs</code> 的正确入口函数内。</li>
+</ul>
+</p>
+<h2>再深入一点：mut 与重新 let</h2>
+<p><code>let mut x = 5; x = 6;</code> 是同一个绑定改变值；而下面两次 <code>let</code> 是创建两个绑定，后一个名字遮住了前一个，这叫<strong>遮蔽</strong>（shadowing）：</p>
+<pre data-no-enhance="1"><code class="language-rust">fn main() {
+    let value = 5;
+    let value = "five";
+    println!("{value}");
+}</code></pre>
+<blockquote>
+<p><strong>预期输出：</strong><code>five</code></p>
+</blockquote>
+<p>第二条 <code>let</code> 可以换类型，是因为它建立了新绑定；原来的整数绑定并没有变得可变。</p>
+<details>
+<summary>先想 10 秒：第二条 let 换了类型，是否说明变量类型可以随便改？</summary>
+<p>不是。第一个 <code>value</code> 仍是整数，第二个 <code>value</code> 是新的字符串绑定；只是同名的新绑定遮住了旧名字。</p>
+</details>
+</p>
+<h2>一句话记住</h2>
+<p><strong><code>let</code> 把名字或模式绑定到值；类型在编译期推断并检查；绑定默认不可变、使用前必须初始化，想改同一变量才加 <code>mut</code>。</strong></p>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://doc.rust-lang.org/book/ch03-01-variables-and-mutability.html" target="_blank" rel="noopener">The Rust Programming Language：变量与可变性</a></li>
+<li><a href="https://doc.rust-lang.org/reference/variables.html" target="_blank" rel="noopener">The Rust Reference：变量</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/8lk61o2d/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/8lk61o2d/" title="变量绑定" target="_blank" rel="external">https://www.pingquan.vip/8lk61o2d/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3602/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3602/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2778/" title="Python3 math.isqrt() 方法 -求平方根的整数值"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3547/" title="Java 多线程"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

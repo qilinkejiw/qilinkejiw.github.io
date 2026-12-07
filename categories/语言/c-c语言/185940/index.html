@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>C++ 没有反射，如何按名字创建对象？ClassRegistry 与 REGIST_REDUCER | 麒麟科技</title>
+  <meta name="description" content="Java 用反射按类名创建对象；C++ 没有标准反射，却能在启动时把“名字 → 创建函数”登记进注册表。本文从 class_registry.h 与 REGIST_REDUCER 宏出发，讲清这套机制的实现、与 Java 反射的对应关系，以及链接裁剪、静态初始化顺序等坑。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="C++ 没有反射，如何按名字创建对象？ClassRegistry 与 REGIST_REDUCER">
+  <meta property="og:url" content="https://www.pingquan.vip/cpp-class-registry-reflection/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="Java 用反射按类名创建对象；C++ 没有标准反射，却能在启动时把“名字 → 创建函数”登记进注册表。本文从 class_registry.h 与 REGIST_REDUCER 宏出发，讲清这套机制的实现、与 Java 反射的对应关系，以及链接裁剪、静态初始化顺序等坑。">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/cpp-class-registry-reflection/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/11/cpp-registry-vs-java-reflect.png">
+  <meta property="article:published_time" content="2016-08-10T09:00:00">
+  <meta property="article:modified_time" content="2026-11-20T11:35:01">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="反射">
+  <meta property="article:tag" content="工厂模式">
+  <meta property="article:tag" content="插件">
+  <meta property="article:tag" content="注册表">
+  <meta property="article:tag" content="编译">
+  <meta property="article:tag" content="静态初始化">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/11/cpp-registry-vs-java-reflect.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-185940" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/cpp-class-registry-reflection/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">C++ 没有反射，如何按名字创建对象？ClassRegistry 与 REGIST_REDUCER</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/cpp-class-registry-reflection/" target="_blank">
+            <time datetime="2016-08-10T09:00:00" itemprop="datePublished">2016-08-10</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%8f%8d%e5%b0%84/" rel="tag" target="_blank">反射</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%b7%a5%e5%8e%82%e6%a8%a1%e5%bc%8f/" rel="tag" target="_blank">工厂模式</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%8f%92%e4%bb%b6/" rel="tag" target="_blank">插件</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%b3%a8%e5%86%8c%e8%a1%a8/" rel="tag" target="_blank">注册表</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%96%e8%af%91/" rel="tag" target="_blank">编译</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e9%9d%99%e6%80%81%e5%88%9d%e5%a7%8b%e5%8c%96/" rel="tag" target="_blank">静态初始化</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/cpp-class-registry-reflection/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/cpp-class-registry-reflection/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/cpp-class-registry-reflection/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇写给两类读者：学过 Java 反射、想知道 C++ 里对应物是什么的人；以及第一次在代码里看到 <code>REGIST_REDUCER(MyReducer)</code> 这种宏、不明白它为什么能在 <code>main</code> 之前完成注册的人。建议按顺序读：先看类比，再看最小例子，最后看原理和坑。</em></p>
+<figure><img decoding="async" src="https://www.pingquan.vip/wp-content/uploads/2026/11/cpp-registry-vs-java-reflect.png" alt="Java 反射与 C++ 注册表对比：都是名字到对象，时机不同" style="max-width:100%;height:auto"><figcaption>Java 在运行时按类名查元数据；C++ 在启动时把“名字 → 创建函数”登记到注册表，运行时只查表。</figcaption></figure>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能说清 Java 反射和 C++ 注册表的共同点：都在解决“给一个名字，拿到一个对象”。</li>
+<li>能读懂 <code>class_registry.h</code> 里的 <code>ClassRegistry</code>、<code>ClassRegisterer</code> 和几个 <code>CLASS_REGISTRY_*</code> 宏。</li>
+<li>能解释 <code>REGIST_REDUCER(ReducerClass)</code> 在 <code>main</code> 之前做了什么，以及它和“按名字创建对象”的区别。</li>
+<li>能识别链接裁剪、重复注册、静态初始化顺序、对象生命周期这几个常见坑。</li>
+<li>面试被问“C++ 有反射吗”时，能给出不飘的答案。</li>
+</ul>
+<h2>先建立直觉：Java 查户口，C++ 提前登记</h2>
+<p>Java 反射像去派出所查户口：你手里只有一个字符串 <code>"com.example.Plugin"</code>，类加载器按这个名字把 <code>.class</code> 找出来，得到 <code>Class</code> 对象，再查构造器、创建实例。名字是运行时才交进去的，类可以是编译时完全不知道的。</p>
+</p>
+<p>C++ 没有这套“户口系统”。编译器在编译期就把类型、函数名、成员布局处理掉了，标准库也没有一个“按字符串查类、查方法、查字段”的 API。但 C++ 可以换一种做法：<b>在程序启动时，提前把“名字 → 创建函数”的名单登记到一张表里；运行时按名字查表，调用对应的创建函数。</b></p>
+<p>打个比方：Java 是到现场查户口；C++ 是提前把名单贴在墙上。名单不是自动生成的，需要每个实现类在链接进来时“自己去登记”。换来的好处是：查表就是一次 <code>map</code> 查找加一次函数调用，开销很小，行为也完全可控。</p>
+<blockquote>
+<p>注意：这叫“注册表 / 工厂”，不是完整的反射。它能按名字创建对象，但不能像 Java 那样任意查方法、字段、注解。C++ 的 RTTI（<code>typeid</code>、<code>dynamic_cast</code>）也只是有限的运行时类型信息，不能按字符串创建对象。</p>
+</blockquote>
+<h2>从 Java 反射的最小例子说起</h2>
+<p>Java 里按类名创建对象，核心就三步：</p>
+</p>
+<pre><code class="language-java">Class&lt;?&gt; clazz = Class.forName(&quot;com.example.Plugin&quot;);
+Constructor&lt;?&gt; ctor = clazz.getDeclaredConstructor();
+Plugin plugin = (Plugin) ctor.newInstance();</code></pre>
+<p>第一步用字符串找类，第二步找无参构造器，第三步创建实例。类不存在会抛 <code>ClassNotFoundException</code>，构造器不匹配会抛 <code>NoSuchMethodException</code>，访问权限不够会抛 <code>IllegalAccessException</code>。这些错误都发生在运行时。</p>
+<p>C++ 想在运行时做同样的事，缺的是“类元数据”。所以常见方案不是让语言提供反射，而是让每个实现类在启动时主动把创建函数登记进注册表。下面这份 <code>class_registry.h</code> 就是这种方案的一个工业级实现。</p>
+<h2>C++ 的对应物：ClassRegistry</h2>
+<p>先看最核心的两个类型。<code>ClassRegistryBase</code> 负责存表，<code>ClassRegistry&lt;Base&gt;</code> 负责类型转换：</p>
+<pre><code class="language-cpp">class ClassRegistryBase {
+protected:
+    typedef void* (*GetFunction)();
+    void DoAddClass(const std::string&amp; entry_name, GetFunction getter);
+    void* DoGetObject(const std::string&amp; entry_name) const;
+
+private:
+    typedef std::map&lt;std::string, GetFunction&gt; ClassMap;
+    ClassMap m_class_map;
+    std::vector&lt;std::string&gt; m_class_names;
+};
+
+template &lt;typename BaseClassName&gt;
+class ClassRegistry : public ClassRegistryBase {
+public:
+    typedef BaseClassName* (*ObjectGetter)();
+
+    void AddClass(const std::string&amp; entry_name, ObjectGetter getter) {
+        DoAddClass(entry_name, reinterpret_cast&lt;GetFunction&gt;(getter));
+    }
+
+    BaseClassName* CreateObject(const std::string&amp; entry_name) const {
+        return static_cast&lt;BaseClassName*&gt;(DoGetObject(entry_name));
+    }
+};</code></pre>
+<p>关键点：</p>
+<ul>
+<li><b>表是 <code>map&lt;string, GetFunction&gt;</code></b>：名字是字符串，值是一个“能返回对象”的函数指针。</li>
+<li><b>存的是创建函数，不是对象</b>：每次 <code>CreateObject</code> 都可以创建一个新实例；如果存对象，就变成单例了。</li>
+<li><b>类型擦除再转回来</b>：<code>AddClass</code> 把 <code>Base* (*)()</code> 转成 <code>void* (*)()</code> 存进去；取出时再 <code>static_cast</code> 回 <code>Base*</code>。这里的前提是“同一个继承体系、同一个 ABI”。</li>
+<li><b>找不到返回 NULL</b>：<code>DoGetObject</code> 查不到时返回 <code>NULL</code>，不会抛异常；调用方要自己判空。</li>
+<li><b>重名直接 abort</b>：<code>DoAddClass</code> 发现同名 entry 会打印错误并 <code>abort()</code>，避免“后注册的悄悄覆盖前一个”。</li>
+</ul>
+<p>注册表的实例通过一个“标签类型”来区分。这样同一个基类可以有多张互不干扰的表：</p>
+<pre><code class="language-cpp">template &lt;typename BaseClassName&gt;
+struct ClassRegistryTagBase {
+    typedef BaseClassName BaseClass;
+    typedef ClassRegistry&lt;BaseClassName&gt; RegistryType;
+};
+
+template &lt;typename RegistryTag&gt;
+typename RegistryTag::RegistryType&amp; ClassRegistryInstance(RegistryTag *) {
+    static typename RegistryTag::RegistryType registry;
+    return registry;
+}</code></pre>
+<p><code>ClassRegistryInstance</code> 里是一个函数局部静态变量：第一次调用时构造，之后一直复用。它既避免了全局静态初始化顺序问题，也保证每个标签类型只有一张表。C++11 起，函数局部静态的初始化还是线程安全的。</p>
+<h2>宏怎么把“类”变成“登记动作”</h2>
+<p>光有注册表还不够，还需要让每个实现类“自动登记”。这套头文件用宏把三件事串起来：</p>
+<pre><code class="language-cpp">// 1) 定义一个注册表标签（每个 registry_name 一个唯一类型）
+#define CLASS_REGISTRY_DEFINE(registry_name, base_class_name) \
+    class registry_name##RegistryTag : \
+        public ::util::ClassRegistryTagBase&lt;base_class_name&gt; {};
+
+// 2) 注册一个实现类：创建一个静态 ClassRegisterer 对象
+#define CLASS_REGISTRY_REGISTER_CLASS(registry_name, \
+                                      base_class_name, \
+                                      entry_name_as_string, \
+                                      class_name) \
+    static ::util::ClassRegisterer&lt;registry_name##RegistryTag&gt; \
+        MACRO_JOIN(g_object_creator_registry_##class_name, __LINE__)( \
+            entry_name_as_string, \
+            &amp;util::ClassRegistry_NewObject&lt;base_class_name, class_name&gt;)
+
+// 3) 按名字创建对象
+#define CLASS_REGISTRY_CREATE_OBJECT(registry_name, entry_name_as_string) \
+    ::util::ClassRegistryInstance((registry_name##RegistryTag *)NULL) \
+        .CreateObject(entry_name_as_string)</code></pre>
+<p>把宏展开后，核心其实就是一个静态对象的构造函数：</p>
+<pre><code class="language-cpp">template &lt;typename RegistryTag&gt;
+class ClassRegisterer {
+    typedef typename RegistryTag::BaseClass BaseClassName;
+public:
+    ClassRegisterer(
+        const std::string&amp; entry_name,
+        typename ClassRegistry&lt;BaseClassName&gt;::ObjectGetter getter) {
+        RegistryTag *tag = NULL;
+        ClassRegistryInstance(tag).AddClass(entry_name, getter);
+    }
+};
+
+template &lt;typename BaseClassName, typename SubClassName&gt;
+BaseClassName* ClassRegistry_NewObject() {
+    return new SubClassName();
+}</code></pre>
+<p>所以一次注册的完整链路是：</p>
+<ol>
+<li>宏在某个翻译单元里生成一个静态 <code>ClassRegisterer</code> 对象；</li>
+<li>程序启动、静态对象构造时，<code>ClassRegisterer</code> 的构造函数执行；</li>
+</p>
+<li>构造函数调用 <code>ClassRegistryInstance(tag).AddClass(...)</code>；</li>
+<li><code>AddClass</code> 把 <code>entry_name</code> 和 <code>&amp;ClassRegistry_NewObject&lt;Base, Sub&gt;</code> 写进 <code>map</code>；</li>
+<li>运行时 <code>CLASS_REGISTRY_CREATE_OBJECT(registry, "name")</code> 查表并调用创建函数。</li>
+</ol>
+<p>最小用法如下（宏要在基类所在命名空间里使用；跨命名空间时给 <code>registry_name</code> 和 <code>base_class_name</code> 加命名空间前缀）：</p>
+<pre><code class="language-cpp">class Plugin {
+public:
+    virtual ~Plugin() {}
+    virtual void Run() = 0;
+};
+
+CLASS_REGISTRY_DEFINE(plugin_registry, Plugin);
+
+class HelloPlugin : public Plugin {
+public:
+    void Run() override { /* ... */ }
+};
+
+// 名字是字符串，必须和创建时完全一致
+CLASS_REGISTRY_REGISTER_CLASS(
+    plugin_registry, Plugin, &quot;hello&quot;, HelloPlugin);
+
+Plugin* p = CLASS_REGISTRY_CREATE_OBJECT(plugin_registry, &quot;hello&quot;);</code></pre>
+<h2>再看一个真实用法：REGIST_REDUCER</h2>
+<p>在 MapReduce Streaming 的代码里，更常见的是这种写法：</p>
+<pre><code class="language-cpp">#define REGIST_REDUCER(ReducerClass) \
+  __attribute__((constructor)) \
+  void RegisterReducer() { \
+    mapreduce::streaming::GetFactory()-&gt;RegisterReducer(new ReducerClass()); \
+  }</code></pre>
+<p>使用起来只有一行：</p>
+<pre><code class="language-cpp">class MyReducer : public BasicReducer {
+public:
+    void Reduce(...) override { /* ... */ }
+};
+
+REGIST_REDUCER(MyReducer)</code></pre>
+<p>它和 <code>ClassRegistry</code> 的目标相同，但实现更“窄”：</p>
+<ul>
+<li><code>__attribute__((constructor))</code> 让 <code>RegisterReducer()</code> 在 <code>main</code> 之前自动执行；</li>
+<li><code>GetFactory()</code> 返回一个函数局部静态的 <code>Factory</code> 单例；</li>
+<li><code>Factory::RegisterReducer</code> 把 <code>new ReducerClass()</code> 放进一个固定槽位 <code>reducer_</code>；</li>
+<li>框架后面通过 <code>GetFactory()->GetReducer()</code> 拿这个 reducer。</li>
+</ul>
+<p>它没有“名字 → 对象”的 map，而是“一个进程一个 reducer”的固定槽位。槽位里已经有对象时，<code>Factory::RegisterReducer</code> 里的 <code>CHECK(!reducer_.get())</code> 会直接失败，避免重复注册。你可以把它理解成“只支持一个实现的极简工厂”。</p>
+<blockquote>
+<p>还有一个细节：这个宏把函数名写死成 <code>RegisterReducer</code>。同一个可执行文件里重复展开会符号冲突。所以它适合“一个二进制一个 reducer”的模型；如果要多个命名实现，应该用 <code>ClassRegistry&lt;BasicReducer&gt;</code> 的命名注册。</p>
+</p></blockquote>
+<h2>原理拆解：为什么 main 之前就注册好了</h2>
+<ol>
+<li><b><code>__attribute__((constructor))</code></b> 会把函数指针放进 ELF 的 <code>.init_array</code>（不同平台细节不同），动态加载器/启动代码会在 <code>main</code> 之前调用它。</li>
+<li><b>静态对象构造</b> 也会在 <code>main</code> 之前执行。即使不用 constructor 属性，像 <code>static ClassRegisterer ...</code> 这样的全局对象也会在启动阶段调用构造函数。</li>
+<li><b>函数局部静态</b>（注册表、Factory）是“第一次用到时才构造”。所以注册代码先调用 <code>ClassRegistryInstance()</code> 时，表会被安全地建出来，不依赖全局对象的初始化顺序。</li>
+<li><b>注册动作只做一次</b>：每个实现类对应一个静态 registerer；链接进最终产物后，启动时各注册一次。</li>
+<li><b>运行时只剩查表</b>：<code>map::find</code> + 函数指针调用 + <code>static_cast</code>，没有反射扫描，也没有字符串到类元数据的解析。</li>
+</ol>
+<p>这也解释了它和 Java 反射最大的不同：<b>Java 是“运行时发现”，C++ 是“启动时登记”</b>。前者能处理编译时完全未知的类，后者必须先把实现类链接进来（或者用 <code>dlopen</code> 加载进来并执行它的注册代码）。</p>
+<h2>和 Java 反射对照</h2>
+<table>
+<thead>
+<tr>
+<th>能力</th>
+<th>Java 反射</th>
+<th>C++ 注册表</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>按字符串找类</td>
+<td><code>Class.forName</code> / <code>ClassLoader.loadClass</code></td>
+<td><code>map&lt;string, creator&gt;::find</code></td>
+</tr>
+<tr>
+<td>创建实例</td>
+<td><code>getDeclaredConstructor().newInstance()</code></td>
+<td>调用登记的函数指针 <code>new SubClass()</code></td>
+</tr>
+<tr>
+<td>查方法 / 字段</td>
+<td><code>getMethod</code>、<code>getField</code>、注解</td>
+<td>不支持；需要手写 wrapper、IDL 或第三方库</td>
+</tr>
+<tr>
+<td>发现实现类</td>
+<td>classpath 扫描、SPI、框架扫描注解</td>
+<td>编译/链接时显式注册，或 <code>dlopen</code> 后注册</td>
+</tr>
+<tr>
+<td>动态加载新代码</td>
+<td>类加载器加载新的 <code>.class</code></td>
+<td><code>dlopen</code> 加载共享库，再执行其注册代码</td>
+</tr>
+<tr>
+<td>失败时机</td>
+<td>运行时异常</td>
+<td>编译/链接错误；或运行时查表返回空</td>
+</tr>
+<tr>
+<td>运行开销</td>
+<td>元数据查找、反射调用、安全检查</td>
+<td>一次 map 查找 + 间接调用，通常更小</td>
+</tr>
+<tr>
+<td>典型场景</td>
+<td>框架、依赖注入、JSON 序列化</td>
+<td>插件、工厂、Reducer/Mapper、文件系统实现</td>
+</tr>
+</tbody>
+</table>
+<p>如果你熟悉 Java 的 SPI（<code>META-INF/services</code> + <code>ServiceLoader</code>），可以把 C++ 注册表理解成“编译期/链接期版的 SPI”：实现类不是靠配置文件列出来，而是靠链接进来的静态注册对象自己登记。</p>
+<h2>实战：手写一个最小注册表</h2>
+<p>把 <code>class_registry.h</code> 的模板和宏先放一边，核心逻辑其实不到 30 行：</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;map&gt;
+#include &lt;memory&gt;
+#include &lt;string&gt;
+
+struct Plugin {
+    virtual ~Plugin() = default;
+    virtual void Run() = 0;
+};
+
+using Creator = Plugin* (*)();
+
+std::map&lt;std::string, Creator&gt;&amp; Registry() {
+    static std::map&lt;std::string, Creator&gt; table;
+    return table;
+}
+
+struct Register {
+    Register(const std::string&amp; name, Creator creator) {
+        Registry()[name] = creator;
+    }
+};
+
+#define REGISTER_PLUGIN(name, ClassName)                  \
+    static Plugin* Create_##ClassName() {                 \
+        return new ClassName();                           \
+    }                                                     \
+    static Register g_register_##ClassName(name, &amp;Create_##ClassName)
+
+struct HelloPlugin : Plugin {
+    void Run() override { std::cout &lt;&lt; &quot;hello\n&quot;; }
+};
+
+REGISTER_PLUGIN(&quot;hello&quot;, HelloPlugin);
+
+int main() {
+    auto it = Registry().find(&quot;hello&quot;);
+    if (it == Registry().end()) {
+        return 1;
+    }
+    std::unique_ptr&lt;Plugin&gt; p(it-&gt;second());
+    p-&gt;Run();
+}</code></pre>
+<p>这段代码已经具备注册表的核心：名字、创建函数、查表、创建对象。<code>class_registry.h</code> 在此基础上补了：</p>
+<ul>
+<li>模板化的基类类型安全（不用每处手写 <code>static_cast</code>）；</li>
+<li>多张互不干扰的注册表（靠 <code>RegistryTag</code> 区分）；</li>
+<li>单例版本（<code>ClassRegistrySingleton</code> + <code>ClassRegistry_GetSingleton</code>）；</li>
+<li>重名检测（<code>DoAddClass</code> 直接 abort）；</li>
+<li>遍历能力（<code>ClassCount</code> / <code>ClassName</code>）。</li>
+</ul>
+<h2>易错点（先错后对）</h2>
+<details>
+<summary>错误 1：代码里写了注册宏，但运行时查不到</summary>
+<p>最常见的原因是实现类所在的 <code>.o</code> 没有被链接进最终产物。静态库只会拉取“被引用到的符号”，如果这个 <code>.o</code> 里没有别的函数被调用，链接器可能整个对象都不拉，静态 registerer 自然也不会构造。解决方向是 <code>--whole-archive</code>、显式引用一个符号，或者把实现放进共享库/<code>dlopen</code> 加载。源码里“写了”不等于“链接进来了”。</p>
+<p></details>
+<details>
+<summary>错误 2：两个实现用了同一个名字</summary>
+<p><code>DoAddClass</code> 对重名是直接 <code>fprintf</code> + <code>abort()</code>，不是覆盖。这通常说明同一个类被链接进了可执行文件和共享库，或者两个实现类用了相同的 entry name。先查链接关系，再查名字。</p>
+</details>
+<details>
+<summary>错误 3：依赖静态对象的初始化顺序</summary>
+<p>不同翻译单元之间的全局对象构造顺序没有标准保证。注册表本身用函数局部静态避开了“表还没建好”的问题，但你的注册代码不要依赖另一个全局对象已经构造完成。注册动作最好只做“把函数指针放进表”这一件事。</p>
+<p></details>
+<details>
+<summary>错误 4：名字多了空格 / 用了 <code>typeid().name()</code></summary>
+<p>注册表用的是精确字符串匹配，测试里 <code>"HelloMapper "</code> 这种带尾随空格的写法就是查不到。<code>typeid(T).name()</code> 的结果由编译器决定，可能被 mangle，也不保证跨编译器/跨版本稳定；它不适合作为插件契约里的名字。用显式的、稳定的字符串常量。</p>
+</details>
+<details>
+<summary>错误 5：运行时动态注册没有加锁</summary>
+<p>如果注册只发生在 <code>main</code> 之前，通常是单线程的，读表也无需加锁。但如果允许插件在运行时注册/注销，就必须用互斥量保护 <code>map</code>，或者采用“启动完成后冻结注册表”的策略。不要假设 <code>std::map</code> 的并发读写是安全的。</p>
+</details>
+<details>
+<summary>错误 6：对象所有权和析构顺序</summary>
+<p><code>CreateObject</code> 返回的是裸指针，调用方要负责释放；工厂里的 <code>scoped_ptr</code> 则在进程退出时析构。不要在另一个静态对象的析构函数里访问已经销毁的注册表或单例。对于“进程级、只增不减”的注册表，很多项目会选择故意不回收，换来退出阶段的简单和安全。</p>
+</details>
+<h2>再深入一点：注册表、SPI 与插件化</h2>
+<p>把注册表放到更大的架构里看，它解决的是“<b>调用方只知道接口，不知道实现</b>”的问题：</p>
+<ul>
+<li><b>Java SPI</b>：实现方在 <code>META-INF/services</code> 里声明类名，<code>ServiceLoader</code> 负责发现和实例化。</li>
+</p>
+<li><b>C++ 注册表</b>：实现方在链接时把自己的创建函数登记到表里；调用方只依赖接口和名字。</li>
+<li><b>C++ 插件</b>：主程序 <code>dlopen</code> 共享库，共享库的静态初始化代码执行注册；之后主程序按名字创建插件对象。</li>
+</ul>
+<p>在 MapReduce Streaming 里，<code>REGIST_REDUCER</code> 是“固定槽位”的简化版：一个进程只需要一个 reducer，所以不需要名字表；Mapper、Combiner、Partitioner 也各有自己的 <code>REGIST_*</code> 宏。需要多个命名实现时，才升级到 <code>ClassRegistry&lt;Base&gt;</code>。</p>
+</p>
+<p>跨共享库使用注册表时还要注意 ABI：基类布局、虚函数表、编译器版本、<code>std::string</code> 的 ABI 都要一致；名字字符串一旦对外发布，就应当像 API 一样保持稳定。</p>
+<h2>面试怎么答</h2>
+<p><b>问：C++ 有反射吗？</b><br />标准 C++ 没有 Java 那种运行期反射。RTTI 只提供有限的类型信息（<code>typeid</code>、<code>dynamic_cast</code>），不能按字符串查类、查方法、创建对象。工程上常用“注册表 + 工厂 + 静态初始化”来模拟“名字 → 对象”，或者用 Qt Meta-Object、RTTR、IDL/代码生成等方案。</p>
+<p><b>问：<code>REGIST_REDUCER</code> 的原理？</b><br />宏展开成一个带 <code>__attribute__((constructor))</code> 的函数，启动时在 <code>main</code> 之前执行；它调用 <code>GetFactory()->RegisterReducer(new ReducerClass())</code>，把对象放进工厂的固定槽位；框架运行时从槽位取 reducer。重复注册会被 <code>CHECK</code> 拦住。</p>
+<p><b>问：它和 Java 反射有什么区别？</b><br />Java 是运行时按名字查类元数据并实例化；C++ 是编译/链接时把创建函数登记进表，运行时只查表。前者灵活但需要类加载器和元数据，后者可控、开销小，但实现类必须被链接或动态加载进来并显式注册。</p>
+<h2>一句话记住</h2>
+<blockquote>
+<p><b>Java 反射是运行时查类；C++ 注册表是启动时登记、运行时查表。<code>REGIST_REDUCER</code> 是“一个进程一个实现”的固定槽位简化版。</b></p>
+</blockquote>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://www.pingquan.vip/dlopen-plugin/" target="_blank" rel="noopener">dlopen/dlsym：C++ 的运行时加载插件机制</a></li>
+<li><a href="https://www.pingquan.vip/static-init-order/" target="_blank" rel="noopener">静态初始化顺序与全局构造</a></li>
+<li><a href="https://www.pingquan.vip/cpp-abi/" target="_blank" rel="noopener">C++ ABI：名字修饰、异常、RTTI 与 std 库边界</a></li>
+<li><a href="https://www.pingquan.vip/cpp-vs-java-jit/" target="_blank" rel="noopener">对比 Java：字节码、类加载与 JIT，C++ 为什么没有</a></li>
+<li><a href="https://www.pingquan.vip/java-reflex/" target="_blank" rel="noopener">Java 反射机制深入理解剖析</a></li>
+</ul>
+<h2>站内相关阅读</h2>
+<ul>
+<li><a href="https://www.pingquan.vip/dlopen-plugin/" target="_blank" rel="noopener">C++ 插件化：dlopen 与符号解析</a></li>
+<li><a href="https://www.pingquan.vip/static-init-order/" target="_blank" rel="noopener">全局构造与静态初始化顺序</a></li>
+</p>
+<li><a href="https://www.pingquan.vip/cpp-abi/" target="_blank" rel="noopener">ABI 兼容边界与符号可见性</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/cpp-class-registry-reflection/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/cpp-class-registry-reflection/" title="C++ 没有反射，如何按名字创建对象？ClassRegistry 与 REGIST_REDUCER" target="_blank" rel="external">https://www.pingquan.vip/cpp-class-registry-reflection/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/185940/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/185940/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3002/" title="C语言 标准库 – &lt;errno.h&gt;"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2371/" title="C++ 有用的资源"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

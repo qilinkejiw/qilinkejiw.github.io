@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>Drop 与析构 | 麒麟科技</title>
+  <meta name="description" content="这篇讲 Rust 的 Drop：适合已经会定义结构体、想弄清…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Drop 与析构">
+  <meta property="og:url" content="https://www.pingquan.vip/tw7x1o2z/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇讲 Rust 的 Drop：适合已经会定义结构体、想弄清…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/tw7x1o2z/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/tw7x1o2z-diagram.png">
+  <meta property="article:published_time" content="2022-07-16T09:00:00">
+  <meta property="article:modified_time" content="2026-11-15T12:31:06">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="Rust">
+  <meta property="article:tag" content="入门">
+  <meta property="article:tag" content="编程">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/tw7x1o2z-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-3642" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/tw7x1o2z/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">Drop 与析构</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/tw7x1o2z/" target="_blank">
+            <time datetime="2022-07-16T09:00:00" itemprop="datePublished">2022-07-16</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/rust/" rel="tag" target="_blank">Rust</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%85%a5%e9%97%a8/" rel="tag" target="_blank">入门</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%96%e7%a8%8b/" rel="tag" target="_blank">编程</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/tw7x1o2z/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/tw7x1o2z/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/tw7x1o2z/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇讲 Rust 的 Drop：适合已经会定义结构体、想弄清“值离开作用域时到底发生了什么”的读者。建议按“直觉 → 例子 → 顺序规则 → 边界”的顺序阅读。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>说清 <code>Drop::drop</code> 何时被自动调用，以及它为什么接收 <code>&amp;mut self</code>。</li>
+<li>预测同一作用域中多个值的清理顺序，并解释“后进先出”的原因。</li>
+<li>区分局部变量、结构体字段和 move 后的值分别在哪里析构。</li>
+<li>用 Drop 管理文件、锁和引用计数，判断 <code>Arc&lt;T&gt;</code> 何时真正释放内部数据。</li>
+</ul>
+</p>
+<h2>先建立直觉：退房时自动结算</h2>
+<p>把变量想成住酒店：离开时酒店自动结账、收回房卡，不需要你再跑一趟前台。Rust 的 <code>Drop</code> 就是这套“自动退房”机制——值离开作用域时，编译器会安排清理代码，哪怕你是提前返回或中途退出循环。</p>
+<p>它不靠垃圾回收器扫描内存，而是在编译期就知道每个值何时失效，因此清理时机是确定的；也不需要你手写释放语句，因为编译器会自动插入。</p>
+</p>
+<h2>从最简单的用法开始</h2>
+<p><code>Drop</code> 是标准库里的一个特征（trait，可理解为“某类类型共同承诺的能力”），只有一个方法 <code>drop</code>。为类型实现它，就等于告诉编译器：“这个值销毁前，先执行我的清理逻辑。”</p>
+<pre data-no-enhance="1"><code class="language-rust">struct Notice;
+
+impl Drop for Notice {
+    fn drop(&amp;mut self) {
+        println!("正在清理 Notice");
+    }
+}
+
+fn main() {
+    let notice = Notice;
+    println!("main 还在执行");
+}
+</code></pre>
+<p>在本地执行 <code>rustc main.rs &amp;&amp; ./main</code>，输出为：</p>
+<pre data-no-enhance="1"><code>main 还在执行
+正在清理 Notice
+</code></pre>
+<p><code>drop</code> 接收 <code>&amp;mut self</code>：它借用原值并允许修改字段，此时值仍然完整，清理代码可以安全访问它；方法执行完后，字段才由编译器继续销毁。</p>
+<p>同一作用域中若有多个值，顺序是<strong>后声明先清理</strong>。下面两个烟花会先炸当量大的 TNT：</p>
+<pre data-no-enhance="1"><code class="language-rust">struct Firework {
+    strength: i32,
+}
+
+impl Drop for Firework {
+    fn drop(&amp;mut self) {
+        println!("BOOM times {}!!!", self.strength);
+    }
+}
+
+fn main() {
+    let firecracker = Firework { strength: 1 };
+    let tnt = Firework { strength: 100 };
+}
+</code></pre>
+<p>输出：</p>
+<pre data-no-enhance="1"><code>BOOM times 100!!!
+BOOM times 1!!!
+</code></pre>
+<p>原因很直观：后声明的变量可能引用先声明的变量，先销毁“后来者”才不会留下悬空引用；这也与栈的后进先出（LIFO）一致。</p>
+</p>
+<h2>再往下看：编译器做了什么</h2>
+<p>实现 <code>Drop</code> 后，编译器会为类型生成“析构胶水”（drop glue）：在作用域出口、提前 <code>return</code> 等所有离开路径上，按规则调用 <code>Drop::drop</code>。值被 <code>move</code> 走时，清理责任也随所有权转移，原位置不会重复清理。</p>
+<p>还有一个容易忽略的层级：<code>Drop::drop</code> 的函数体先运行，随后编译器才按<strong>字段声明顺序</strong>销毁字段。字段自己若实现了 <code>Drop</code>，会继续递归触发。</p>
+<details>
+<summary>先想 10 秒：把值 move 进函数后，原变量还会再析构一次吗？</summary>
+<p>不会。所有权是“搬家”而不是“复制”：原变量已经失效，不能再使用；析构只发生在新所有者离开作用域时。这也解释了为什么“移动后使用原变量”会直接编译失败。</p>
+</details>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/tw7x1o2z-diagram.png" alt="对比：到底谁先被清理（示意图）" width="2000" height="1280" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：对比：到底谁先被清理</figcaption></figure>
+</p>
+<h2>对比：到底谁先被清理</h2>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>清理顺序</th>
+<th>原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>同一作用域的多个局部变量</td>
+<td>后声明先析构</td>
+<td>后声明者可能依赖先声明者，符合栈式 LIFO</td>
+</tr>
+<tr>
+<td>结构体字段</td>
+<td>按声明顺序，先声明先析构</td>
+<td>自定义 <code>drop</code> 执行完后，由编译器依次处理字段</td>
+</tr>
+<tr>
+<td>元组、数组元素</td>
+<td>按位置从前到后</td>
+<td>元素顺序固定，不做逆序处理</td>
+</tr>
+<tr>
+<td>被 move 的值</td>
+<td>在新所有者的作用域结束时</td>
+<td>所有权转移，清理责任随之转移</td>
+</tr>
+<tr>
+<td><code>Arc&lt;T&gt;</code> 的内部值</td>
+<td>最后一个强引用消失时</td>
+<td>引用计数减到 0，最后离开者负责释放</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>局部逆序、字段正序；谁最后拥有，谁负责清理。</strong></p>
+</p>
+<h2>实战：用 Drop 管理共享资源</h2>
+<p>实际项目里，Drop 常被用来“把释放动作绑定到所有权上”：文件关闭、锁释放、临时目录删除，都可以交给守卫对象。标准库的 <code>Arc&lt;T&gt;</code> 是典型例子：克隆时引用计数加一，析构时减一；减到零，才销毁内部值。</p>
+<pre data-no-enhance="1"><code class="language-rust">use std::sync::Arc;
+
+fn main() {
+    let shared = Arc::new(String::from("共享数据"));
+    let copy = Arc::clone(&amp;shared);
+    println!("强引用数：{}", Arc::strong_count(&amp;shared)); // 2
+
+    drop(copy);
+    println!("强引用数：{}", Arc::strong_count(&amp;shared)); // 1
+}
+</code></pre>
+<p>预期输出：</p>
+<pre data-no-enhance="1"><code>强引用数：2
+强引用数：1
+</code></pre>
+<p><code>drop(copy)</code> 让一个所有者提前退场，计数立刻从 2 变成 1；等 <code>shared</code> 在 <code>main</code> 结束时也离开作用域，计数归零，内部的 <code>String</code> 才真正释放。这正是“析构负责减计数，零计数负责清资源”的分工。</p>
+<details>
+<summary>先想 10 秒：在 <code>Drop::drop</code> 里还能读取 <code>self</code> 的字段吗？</summary>
+<p>能。此时字段仍然有效，函数体执行完才开始销毁字段。但不要在这里把字段 move 出去后继续使用整个值，也不要让它 panic——若清理期间再次 panic，程序通常会直接中止。</p>
+</details>
+</p>
+<h2>易错点：先看错误写法</h2>
+<ul>
+<li><strong>错误：</strong><code>x.drop()</code> 手动调用析构。<strong>正确：</strong>用 <code>drop(x)</code> 提前释放，或让它自然离开作用域。编译器禁止显式调用析构方法，是为了避免作用域结束时再自动清理一次，造成二次释放。</li>
+<li><strong>错误：</strong>以为结构体字段也按逆序销毁。<strong>正确：</strong>局部变量逆序，字段按声明顺序，两者不能混为一谈。</li>
+<li><strong>错误：</strong>给实现了 <code>Copy</code> 的类型再实现 <code>Drop</code>。<strong>正确：</strong>二者互斥，否则多份可复制值可能共享同一资源，析构时重复释放。</li>
+<li><strong>错误：</strong>以为 <code>Drop</code> 一定会在程序结束时执行。<strong>正确：</strong>它保证正常作用域退出和栈展开时执行；进程被强制杀死或使用 <code>panic = "abort"</code> 时，清理不一定发生。</li>
+</ul>
+</p>
+<h2>再深入一点：部分移动与跳过析构</h2>
+<p>Rust 允许把结构体的某个字段单独 move 出去，此后值处于“部分移动”状态：未移动的字段仍会在作用域结束时析构，但整个值不能再当作完整对象使用。编译器会记录哪些字段还需要清理，避免重复释放。</p>
+<p>若确实要接管清理责任，可用 <code>ManuallyDrop&lt;T&gt;</code> 阻止自动析构；<code>std::mem::forget</code> 也能跳过析构，但它只是安全地泄漏，并不会替你释放资源。日常代码应优先让 Drop 自动完成工作。</p>
+</p>
+<h2>一句话记住</h2>
+<p><strong>Drop 把“释放资源”变成所有权的附属动作：值在哪里结束，清理就在哪里发生；局部逆序、字段正序，最后一个所有者负责收尾。</strong></p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://doc.rust-lang.org/std/ops/trait.Drop.html">std::ops::Drop 官方文档</a></li>
+<li><a href="https://doc.rust-lang.org/reference/destructors.html">Rust Reference：Destructors</a></li>
+<li><a href="https://doc.rust-lang.org/std/sync/struct.Arc.html">std::sync::Arc 官方文档</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/tw7x1o2z/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/tw7x1o2z/" title="Drop 与析构" target="_blank" rel="external">https://www.pingquan.vip/tw7x1o2z/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3642/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3642/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4494/" title="GCC 常用参数：-c、-o、-E、-S 与 -I/-L/-l"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3183/" title="PHP MySQL 插入数据"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

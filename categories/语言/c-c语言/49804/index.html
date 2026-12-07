@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>容器迭代器失效总表：插入、删除、扩容后还能用什么 | 麒麟科技</title>
+  <meta name="description" content="这篇写给已经会用 std::vector、std::map …">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="容器迭代器失效总表：插入、删除、扩容后还能用什么">
+  <meta property="og:url" content="https://www.pingquan.vip/stl-15-invalidation/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇写给已经会用 std::vector、std::map …">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/stl-15-invalidation/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/stl-15-invalidation-diagram.png">
+  <meta property="article:published_time" content="2024-07-26T09:00:00">
+  <meta property="article:modified_time" content="2026-11-15T12:32:39">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="STL">
+  <meta property="article:tag" content="容器">
+  <meta property="article:tag" content="性能优化">
+  <meta property="article:tag" content="迭代器">
+  <meta property="article:tag" content="迭代器失效">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/stl-15-invalidation-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-49804" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/stl-15-invalidation/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">容器迭代器失效总表：插入、删除、扩容后还能用什么</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/stl-15-invalidation/" target="_blank">
+            <time datetime="2024-07-26T09:00:00" itemprop="datePublished">2024-07-26</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/stl/" rel="tag" target="_blank">STL</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%ae%b9%e5%99%a8/" rel="tag" target="_blank">容器</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">性能优化</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e8%bf%ad%e4%bb%a3%e5%99%a8/" rel="tag" target="_blank">迭代器</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e8%bf%ad%e4%bb%a3%e5%99%a8%e5%a4%b1%e6%95%88/" rel="tag" target="_blank">迭代器失效</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/stl-15-invalidation/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/stl-15-invalidation/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/stl-15-invalidation/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇写给已经会用 <code>std::vector</code>、<code>std::map</code> 等容器，却在插入、删除或扩容后仍可能继续使用旧迭代器的 C++ 学习者；建议按“直觉→小例子→原理→边界”的顺序读，看到代码先猜结果，再对照预期输出。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能判断一次插入、删除、扩容或哈希表重建会让哪些迭代器、引用、指针失效。</li>
+<li>能区分连续内存、分段连续、节点式和视图四类容器的不同规则，不再把“没报错”当成安全。</li>
+<li>能写出不会跳元素、不会越界的删除循环，并知道 C++20 <code>std::erase_if</code> 何时更省心。</li>
+</p>
+<li>能解释“无序容器 rehash 后迭代器失效、引用仍有效”的原因，并在源数据变化后正确重建 <code>span</code> 或 <code>string_view</code>。</li>
+</ul>
+<h2>先建立直觉：迭代器像“贴着元素的临时标签”</h2>
+</p>
+<p>迭代器是容器提供的一个句柄，用来定位、读取或修改元素。它通常保存地址，还带着“怎么走到下一个元素”的规则，所以不能简单当成一个普通整数下标。引用则是元素的别名；指针直接存地址。三者都可能失效，只是触发条件不完全相同。</p>
+<p>把容器想成一栋楼：<code>vector</code> 是一排连在一起的房间，楼要扩建时整排搬到新地块，旧门牌全部作废；<code>list</code> 和 <code>map</code> 是分散的独立房间，新开或拆掉一间，不会让其他房间搬家；<code>unordered_*</code> 额外有一块“楼层索引板”，重建索引（rehash）时重画索引板，但房间里的东西还在原处；<code>span</code> 和 <code>string_view</code> 像一张写着“从某个地址开始看 N 个元素”的便条，源数据一搬走，便条就可能指向空地。</p>
+<p>“失效”不是“地址看起来没变就没事”，而是标准不再允许你通过旧句柄访问元素。继续使用通常属于未定义行为，也就是标准不规定程序会怎样：可能读到旧值、崩溃，也可能暂时看似正常。</p>
+<details>
+<summary>先想 10 秒：vector 的 push_back 之后，旧 begin() 一定不能用吗？</summary>
+<p>不一定。若容量还够，通常只有 end() 失效，指向已有元素的迭代器仍可用；一旦触发扩容，所有迭代器、引用、指针都要重新获取。标准只保证条件成立时的行为，不要把“这次没扩容”当成永久规则。</p>
+</details>
+<h2>从最简单的用法开始</h2>
+<p>先看一个安全的小程序。容量足够时，<code>push_back</code> 不会重新分配，指向已有元素的迭代器仍然可用。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;vector&gt;
+
+int main() {
+    std::vector&lt;int&gt; v{10, 20, 30};
+    v.reserve(10);
+    auto it = v.begin();
+    v.push_back(40);
+    std::cout &lt;&lt; *it &lt;&lt; ' ' &lt;&lt; v.size() &lt;&lt; '\n';
+}
+</code></pre>
+<p>预期输出：<code>10 4</code>。这里 <code>reserve(10)</code> 预留了至少 10 个元素的空间，所以追加 40 没有搬家。</p>
+<p>若去掉 <code>reserve</code>，而这次追加恰好超过容量，容器就会重新分配；此后解引用旧迭代器属于未定义行为。不要用“我这台机器没崩”证明代码正确。</p>
+</p>
+<p>容量（capacity）是当前已分配空间能容纳的元素数，长度（size）是真正存了多少个元素。容量够不等于不会插入，只意味着这次追加暂时不用搬家。</p>
+</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/stl-15-invalidation-diagram.png" alt="再往下看：旧迭代器为什么会失效（示意图）" width="2000" height="1240" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：再往下看：旧迭代器为什么会失效</figcaption></figure>
+<h2>再往下看：旧迭代器为什么会失效</h2>
+<p>根因只有两类：元素被搬到新内存，或者容器用来组织元素的索引结构被重写。前者让地址不再有效，后者让“沿结构走”的迭代器找不到原来的路。具体到四类容器：</p>
+<h3>连续内存：vector、string、array</h3>
+<p>元素紧挨着存放，迭代器基本就是指针。扩容会申请新块并搬走元素，所有迭代器、引用、指针一起失效；不扩容时，插入或删除会让操作点及其后的句柄失效，前面的通常还能用。<code>array</code> 长度在编译期固定，没有插入、删除、扩容接口，主要关注对象生命周期和整体交换等操作。</p>
+</p>
+<p><code>string</code> 也按连续内存理解，但不同标准版本和实现对其非 const 修改的失效范围有细节差异；工程上拿不准时，按“可能失效、重新获取”处理更稳。</p>
+<h3>分段连续：deque</h3>
+<p>deque 由多段连续空间拼成。中间插入或删除通常会重排分块，迭代器和引用一般全部失效；两端插入会让迭代器失效，但已有元素的引用通常仍有效，标准保证引用不失效，却不保证旧迭代器还能用。两端删除只影响被删元素。</p>
+<h3>节点式：list、forward_list、map、set、unordered_*</h3>
+<p>每个元素单独放在节点里，插入只挂上新节点，不搬旧节点，所以其他迭代器不受影响；删除也只影响被删节点。map 和 set 的树旋转改的是链接关系，不搬节点。无序容器特殊在 rehash：桶数组和桶内链接会重建，迭代器随之失效，但节点里的值没有搬家，引用和指针仍指向原元素。</p>
+<h3>视图：span、string_view</h3>
+<p>它们不拥有数据，只记录“从哪开始、看多长”。视图对象本身不会因为源容器扩容而自动改绑：源内存搬走，视图可能悬空，也就是指向已失效的内存；源内容变短，视图可能越界；源内容原地修改，视图可能看到新值，但它的长度不会自动跟着变。</p>
+<h2>对比：四类容器的失效差异</h2>
+</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>连续内存：vector / string / array</th>
+<th>分段连续：deque</th>
+<th>节点式：list / forward_list / map / set</th>
+<th>unordered_*</th>
+<th>视图：span / string_view</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>扩容或结构重建</td>
+<td>重新分配后迭代器、引用、指针全失效；array 无扩容接口</td>
+<td>没有扩容接口；中间插入或删除会重排分块</td>
+<td>插入和树旋转只改链接，不搬旧节点</td>
+<td>rehash 后迭代器全失效，引用和指针仍有效</td>
+<td>不自动改绑；源内存搬走就悬空</td>
+</tr>
+<tr>
+<td>插入</td>
+<td>不扩容：插入点及之后失效；扩容：全部失效</td>
+<td>两端：迭代器失效，已有引用仍有效；中间：一般全部失效</td>
+<td>不影响其他元素</td>
+<td>可能触发 rehash；未 rehash 时不影响其他元素</td>
+<td>源扩容后可能悬空；未扩容也可能读到改动后的内容</td>
+</tr>
+<tr>
+<td>删除</td>
+<td>删除点及之后失效</td>
+<td>两端：只失效被删项；中间：一般全部失效</td>
+<td>只失效被删项</td>
+<td>只失效被删项</td>
+<td>源变短后可能越界读取</td>
+</tr>
+<tr>
+<td>旧元素地址</td>
+<td>扩容后改变；不扩容时通常不变</td>
+<td>两端插入时通常不变</td>
+<td>不变</td>
+<td>不变</td>
+<td>无自有存储，取决于源</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：连续怕扩容，节点怕删除，哈希怕 rehash，视图怕源消失。</p>
+<p>再补一句：<code>array</code> 没有插入、删除和扩容，表中“连续内存”的插入删除规则主要针对 <code>vector</code> 和 <code>string</code>。</p>
+</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>手写 <code>it = erase(it)</code></th>
+<th>C++20 <code>std::erase_if</code></th>
+<th><code>remove_if</code> + <code>erase</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>适用场景</td>
+<td>边遍历边判断，逻辑复杂时最灵活</td>
+<td>按统一条件批量删除，代码最短</td>
+<td>C++20 之前对连续容器批量删除</td>
+</tr>
+<tr>
+<td>关键动作</td>
+<td>删除时接住返回值，不删除时才自增</td>
+<td>传入容器和谓词，自动完成删除</td>
+<td>先移除逻辑尾，再把剩余尾巴 erase 掉</td>
+</tr>
+<tr>
+<td>常见坑</td>
+<td>忘了赋值又执行 ++it，使用失效迭代器</td>
+<td>谓词参数类型或捕获写错</td>
+<td>只调用 remove_if 不 erase，尾部残留旧值</td>
+</tr>
+<tr>
+<td>返回信息</td>
+<td>erase 返回下一个有效位置</td>
+<td>返回删除元素个数</td>
+<td>remove_if 返回新逻辑尾，erase 返回新 end</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：能交给 erase_if 就别手写循环；要手写，就让 erase 负责“下一步”。</p>
+<h2>实战：安全删除偶数</h2>
+</p>
+<p>错误写法常见于在遍历中直接删除当前元素：删除后当前迭代器已经失效，循环再自增就可能跳过元素或触发未定义行为。正确做法是接住 <code>erase</code> 返回的下一个有效迭代器。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;vector&gt;
+
+void show(const std::vector&lt;int&gt;&amp; v) {
+    for (int x : v) std::cout &lt;&lt; x &lt;&lt; ' ';
+    std::cout &lt;&lt; '\n';
+}
+
+int main() {
+    std::vector&lt;int&gt; v{1, 2, 3, 4, 5, 6};
+    for (auto it = v.begin(); it != v.end();) {
+        if (*it % 2 == 0) {
+            it = v.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    show(v);
+}
+</code></pre>
+<p>预期输出：<code>1 3 5</code>，末尾还有一个空格，不影响观察。注意循环头没有写 <code>++it</code>：删除时由 <code>erase</code> 交回下一个位置；只有不删除时才手动前进。</p>
+</p>
+<p>C++20 起可以把这段模式交给 <code>std::erase_if</code>，谓词返回 true 的元素会被删除。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;vector&gt;
+
+int main() {
+    std::vector&lt;int&gt; v{1, 2, 3, 4, 5, 6};
+    std::erase_if(v, [](int x) { return x % 2 == 0; });
+    for (int x : v) std::cout &lt;&lt; x &lt;&lt; ' ';
+}
+</code></pre>
+<p>预期输出同样是：<code>1 3 5</code>。这段代码需要 C++20 或更高标准。</p>
+<h2>易错点：先错后对</h2>
+<p><strong>错：</strong>保存 <code>vector</code> 的迭代器，连续 <code>push_back</code> 多次后再使用。<strong>对：</strong>每次可能扩容后重新获取；或者先 <code>reserve</code> 足够容量。但 reserve 只消除“扩容”这一种风险，插入点及其后的迭代器仍会失效，不能用它保住所有旧句柄。</p>
+<p><strong>错：</strong>在范围 for 中删除当前元素，然后指望循环自动跳过。<strong>对：</strong>改用 <code>it = v.erase(it)</code> 的循环，或使用 <code>std::erase_if</code>。范围 for 隐藏了迭代器，你无法安全地接住 erase 的返回值。</p>
+<p><strong>错：</strong>把 <code>string_view</code> 存起来后继续修改原 <code>string</code>。<strong>对：</strong>源字符串可能扩容搬家；修改后重新构造视图，或让视图的所有者保证源在视图使用期间不改变。</p>
+<table>
+<thead>
+<tr>
+<th>操作</th>
+<th>迭代器</th>
+<th>引用和指针</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>v.reserve(n)</code>，n &gt; capacity()</td>
+<td>全部失效</td>
+<td>全部失效</td>
+<td>重新分配并搬家</td>
+</tr>
+<tr>
+<td><code>v.reserve(n)</code>，n &lt;= capacity()</td>
+<td>保持有效</td>
+<td>保持有效</td>
+<td>不重新分配；之后的插入仍可能让插入点及之后失效</td>
+</tr>
+<tr>
+<td><code>v.shrink_to_fit()</code></td>
+<td>可能全部失效</td>
+<td>可能全部失效</td>
+<td>非强制请求，可能什么都不做</td>
+</tr>
+<tr>
+<td><code>u.rehash(n)</code> 或 <code>u.reserve(n)</code></td>
+<td>可能全部失效</td>
+<td>通常保持有效</td>
+<td>重建桶结构，节点不搬家</td>
+</tr>
+<tr>
+<td>源 string 或 vector 改变后继续用旧视图</td>
+<td>视图对象本身不变</td>
+<td>可能悬空或越界</td>
+<td>源变化后重新构造视图</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：reserve 挡扩容，不挡插入点；rehash 换索引，不换节点。</p>
+<h2>再深入一点：rehash、reserve 与视图边界</h2>
+<p>无序容器的 rehash 可以理解为重建“桶目录”：桶数组变大或重排，桶内链接重新串好，但每个键值对节点仍在原来的堆地址。迭代器要按桶结构前进，所以旧迭代器作废；引用和指针直接指向节点里的值，所以仍然有效。插入可能触发 rehash，调用 <code>reserve</code> 也可能提前触发 rehash，二者都要重新获取迭代器。</p>
+<details>
+<summary>先想 10 秒：为什么 unordered_map rehash 后“迭代器失效但引用仍有效”？</summary>
+<p>因为 rehash 重建的是桶数组和链关系，键值对节点本身留在原处。迭代器依赖桶结构找下一个元素，所以失效；引用和指针直接指向节点里的值，所以仍有效。</p>
+</details>
+<p><code>vector::reserve(n)</code> 只在 n 大于当前容量时重新分配；若本来就够，不会让元素搬家。<code>shrink_to_fit</code> 是请求收缩，可能重新分配，也可能什么都不做，因此不能假设迭代器一定安全。对 deque 做中间插入、对连续容器做扩容、对无序容器做 rehash，都是“结构变了”的信号。</p>
+<p>视图的边界还要看生命周期：<code>string_view</code> 不延长原字符串寿命，<code>span</code> 也不拥有数组或容器。函数返回局部数组的 span、返回局部 string 的 string_view，哪怕没有发生任何插入删除，也会悬空。视图只适合“源一定活得比我久，且我接受它看到源的最新内容”的场景。</p>
+<h2>一句话记住</h2>
+<p>先问这次操作有没有让元素搬家或让索引结构重写；有，就重新获取迭代器、引用和视图，别拿旧句柄赌运气。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/container">cppreference 中文：容器库</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/iterator">cppreference 中文：迭代器库</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/stl-15-invalidation/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/stl-15-invalidation/" title="容器迭代器失效总表：插入、删除、扩容后还能用什么" target="_blank" rel="external">https://www.pingquan.vip/stl-15-invalidation/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49804/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49804/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/50247/" title="迭代器分类与 traits：从输入迭代器到随机访问"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49803/" title="容器分配器与 pmr：从 allocator 到内存池"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

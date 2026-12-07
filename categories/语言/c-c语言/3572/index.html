@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>哲学家就餐问题 | 麒麟科技</title>
+  <meta name="description" content="这篇写给已经会写 Rust 函数和结构体、但还没真正用过线程…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="哲学家就餐问题">
+  <meta property="og:url" content="https://www.pingquan.vip/nt2d1o26/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇写给已经会写 Rust 函数和结构体、但还没真正用过线程…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/nt2d1o26/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/nt2d1o26-diagram.png">
+  <meta property="article:published_time" content="2018-01-17T09:00:00">
+  <meta property="article:modified_time" content="2026-11-20T09:23:16">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="Rust">
+  <meta property="article:tag" content="入门">
+  <meta property="article:tag" content="编程">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/nt2d1o26-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-3572" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/nt2d1o26/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">哲学家就餐问题</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/nt2d1o26/" target="_blank">
+            <time datetime="2018-01-17T09:00:00" itemprop="datePublished">2018-01-17</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/rust/" rel="tag" target="_blank">Rust</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%85%a5%e9%97%a8/" rel="tag" target="_blank">入门</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%96%e7%a8%8b/" rel="tag" target="_blank">编程</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/nt2d1o26/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/nt2d1o26/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/nt2d1o26/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇写给已经会写 Rust 函数和结构体、但还没真正用过线程的读者。建议先跟着圆桌故事建立画面，再逐段读代码；读到锁时，先问自己“谁在等谁”。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能用结构体、关联函数和方法给哲学家建模，并说清 <code>&amp;self</code> 与没有 <code>self</code> 的函数有什么区别。</li>
+<li>能解释 <code>Vec&lt;T&gt;</code>、<code>for</code> 引用迭代、<code>map</code> 与 <code>collect</code> 各自做了什么。</li>
+<li>能写出 <code>thread::spawn</code> 加 <code>move</code> 闭包再加 <code>join</code> 的并发版本，并说明为什么必须移动所有权。</li>
+<li>能指出“先拿左叉、再拿右叉”为什么会死锁，并给出至少一种避免策略。</li>
+<li>能识别老教程里的 <code>sleep_ms</code> 已过时，改用 <code>thread::sleep(Duration::from_millis(...))</code>。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/nt2d1o26-diagram.png" alt="先建立直觉：五把叉形成的环（示意图）" width="2000" height="1300" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：五把叉形成的环</figcaption></figure>
+</p>
+<h2>先建立直觉：五把叉形成的环</h2>
+<p>想象一张圆桌，五把叉分别放在五个人左手边，桌子中间是一大碗永远吃不完的意大利面。每个人要先思考，饿了才坐下；吃面需要两把叉，所以他会先拿左边的，再拿右边的。吃完后两把叉都放回原处。</p>
+<p>这个故事来自迪杰斯特拉 1965 年提出的“哲学家就餐问题”，而这里采用的圆桌版本常见于托尼·霍尔 1985 年关于 CSP 的专著。它看似只是吃饭，实际上把并发程序最麻烦的几件事压缩在了一张桌子上：共享资源、互斥访问、等待，以及死锁。</p>
+<p>最直觉的算法是：拿左叉、拿右叉、吃、放下。单个人这么做没问题，五个人同时这么做就可能出问题：每个人都成功拿到了左叉，然后都在等右边那把——而右边那把正被邻座握在手里。没有人愿意先放下，也没有人能拿到第二把，于是全体卡住。</p>
+</p>
+<h2>从最简单的用法开始：给哲学家建模</h2>
+<p>先把人变成数据。一个哲学家目前只需要一个名字：</p>
+<pre data-no-enhance="1"><code class="language-rust">use std::thread;
+use std::time::Duration;
+
+struct Philosopher {
+    name: String,
+}
+
+impl Philosopher {
+    fn new(name: &amp;str) -&gt; Philosopher {
+        Philosopher {
+            name: name.to_string(),
+        }
+    }
+
+    fn eat(&amp;self) {
+        println!("{} is eating.", self.name);
+        thread::sleep(Duration::from_millis(1000));
+        println!("{} is done eating.", self.name);
+    }
+}
+
+fn main() {
+    let philosophers = vec![
+        Philosopher::new("Baruch Spinoza"),
+        Philosopher::new("Gilles Deleuze"),
+        Philosopher::new("Karl Marx"),
+        Philosopher::new("Friedrich Nietzsche"),
+        Philosopher::new("Michel Foucault"),
+    ];
+
+    for p in &amp;philosophers {
+        p.eat();
+    }
+}</code></pre>
+<p>这段程序会依次输出五个人的“开始吃”和“吃完”，因为这里只有一个主线程，前一个人吃完，后一个人才能开始。</p>
+<p>几个细节值得停下来看。第一，<code>name</code> 用的是拥有所有权的 <code>String</code>，不是借用的 <code>&amp;str</code>。结构体如果直接保存 <code>&amp;str</code>，就需要处理生命周期，告诉编译器“这个引用至少和结构体活得一样久”；对入门示例来说，直接拥有一份字符串更省心。<code>new</code> 接收 <code>&amp;str</code>，再用 <code>to_string()</code> 复制成 <code>String</code>，调用者因此可以传字符串字面量，也可以传已有的字符串引用。代价是总会发生一次复制；名字很短时，这个代价可以忽略。</p>
+<p>第二，<code>new</code> 不是 Rust 的关键字，只是一个约定俗成的名字，用来表示“创建并返回一个新实例”。它没有 <code>self</code> 参数，所以是关联函数；<code>eat</code> 有 <code>&amp;self</code>，所以是方法，必须通过某个哲学家实例来调用。</p>
+<p>第三，Rust 是表达式语言。函数体最后一个表达式会自动成为返回值，因此 <code>new</code> 里不需要写 <code>return</code>；最后那个 <code>Philosopher { ... }</code> 就是返回的结构体。</p>
+<p>第四，<code>Vec&lt;T&gt;</code> 是可变长的数组。<code>for p in &amp;philosophers</code> 每次拿到的是 <code>&amp;Philosopher</code>，而不是把哲学家移动出来；所以循环结束后，<code>philosophers</code> 仍然可用。</p>
+<details>
+<summary>先想 10 秒：为什么 <code>eat</code> 用 <code>&amp;self</code>，而 <code>new</code> 不用？</summary>
+<p><code>new</code> 的任务是造出一个新对象，此时对象还不存在，当然没有 <code>self</code> 可借。<code>eat</code> 的任务是操作一个已经存在的哲学家，它只需要读名字、打印信息，不打算消耗对象，所以借一个不可变引用就够了。</p>
+</details>
+</p>
+<h2>再往下看：并发版改了什么</h2>
+<p>顺序执行没有体现“同时就餐”。要让五个人各自跑起来，可以把每个人交给一个线程：</p>
+<pre data-no-enhance="1"><code class="language-rust">fn main() {
+    let philosophers = vec![
+        Philosopher::new("Baruch Spinoza"),
+        Philosopher::new("Gilles Deleuze"),
+        Philosopher::new("Karl Marx"),
+        Philosopher::new("Friedrich Nietzsche"),
+        Philosopher::new("Michel Foucault"),
+    ];
+
+    let handles: Vec&lt;_&gt; = philosophers
+        .into_iter()
+        .map(|p| {
+            thread::spawn(move || {
+                p.eat();
+            })
+        })
+        .collect();
+
+    for h in handles {
+        h.join().unwrap();
+    }
+}</code></pre>
+<p>这五行核心代码信息量很大，拆开看：</p>
+<ul>
+<li><code>into_iter()</code> 会把 <code>Vec</code> 里的每个 <code>Philosopher</code> 按值取出来。这里不能用 <code>&amp;philosophers</code>，因为新线程可能比当前栈帧活得更久，借用出来的引用无法保证一直有效。</li>
+<li><code>map</code> 对每个取出的哲学家应用闭包，把“一个哲学家”转换成“一个线程句柄”。</li>
+<li><code>thread::spawn</code> 启动一个新线程，返回 <code>JoinHandle&lt;()&gt;</code>。句柄可以用来等待线程结束，也可以忽略。</li>
+<li><code>move</code> 让闭包取得 <code>p</code> 的所有权，把哲学家搬进新线程。没有 <code>move</code>，闭包只会借用 <code>p</code>，而 <code>p</code> 是循环里的局部变量，编译器不会允许它被一个可能更长寿的线程借用。</li>
+<li><code>collect</code> 把所有 <code>JoinHandle</code> 收进一个向量。<code>Vec&lt;_&gt;</code> 里的下划线是类型占位符，意思是“我知道它是一个向量，具体元素类型交给编译器推断”。</li>
+<li><code>join()</code> 会阻塞当前线程，直到对应的工作线程结束；<code>unwrap()</code> 则在子线程发生 panic 时让主线程也 panic。</li>
+</ul>
+<p>运行后，输出顺序通常不再固定，两个哲学家的“开始吃”和“吃完”甚至可能交错。这不是 bug，而是并发调度的正常结果。但要注意：这个版本只是让五个人同时“吃”，还没有真正建模叉子，所以它演示的是线程，不是完整的哲学家就餐解。</p>
+</p>
+<h2>对比：三种写法</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>单线程 <code>for</code></th>
+<th><code>spawn</code> + <code>move</code></th>
+<th><code>Arc&lt;Mutex&lt;()&gt;&gt;</code> 共享叉子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>数据所有权</td>
+<td>借用 <code>&amp;Philosopher</code></td>
+<td>把哲学家移动进线程</td>
+<td>叉子由多个线程共享，用 <code>Arc</code> 共同持有</td>
+</tr>
+<tr>
+<td>执行关系</td>
+<td>严格轮流</td>
+<td>并发执行</td>
+<td>并发执行，但拿叉子时互斥</td>
+</tr>
+<tr>
+<td>等待点</td>
+<td>前一个人结束</td>
+<td><code>join</code> 等待线程结束</td>
+<td><code>lock</code> 等待叉子空闲</td>
+</tr>
+<tr>
+<td>主要风险</td>
+<td>没有并发效果</td>
+<td>输出交错、线程 panic</td>
+<td>锁顺序不当会死锁</td>
+</tr>
+<tr>
+<td>适合场景</td>
+<td>理解数据建模</td>
+<td>理解线程与所有权</td>
+<td>理解共享状态与同步</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>要并发就把所有权 move 进去，要共享就用 Arc 包住 Mutex，要收尾就 join。</strong></p>
+</p>
+<h2>实战：把叉子交给 Mutex</h2>
+<p>现在把叉子建进模型。每把叉子用一个 <code>Mutex&lt;()&gt;</code> 表示：括号里的 <code>()</code> 表示“锁保护的数据本身不重要，重要的是同一时刻只能有一个人拿到它”。整张桌子用 <code>Arc</code> 包起来，才能被多个线程共同拥有。</p>
+<p>关键在加锁顺序：每个哲学家先比较左右两把叉的编号，永远先拿编号小的，再拿编号大的。这样所有人对资源的需求方向一致，就不会出现“0 等 1、1 等 2、……、4 等 0”的闭环。</p>
+<pre data-no-enhance="1"><code class="language-rust">use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+struct Table {
+    forks: Vec&lt;Mutex&lt;()&gt;&gt;,
+}
+
+struct Philosopher {
+    name: String,
+    left: usize,
+    right: usize,
+}
+
+impl Philosopher {
+    fn eat(&amp;self, table: &amp;Table) {
+        let (first, second) = if self.left &lt; self.right {
+            (self.left, self.right)
+        } else {
+            (self.right, self.left)
+        };
+
+        let _first_guard = table.forks[first].lock().unwrap();
+        let _second_guard = table.forks[second].lock().unwrap();
+
+        println!("{} is eating.", self.name);
+        thread::sleep(Duration::from_millis(300));
+        println!("{} is done eating.", self.name);
+    }
+}
+
+fn main() {
+    let table = Arc::new(Table {
+        forks: (0..5).map(|_| Mutex::new(())).collect(),
+    });
+
+    let names = [
+        "Baruch Spinoza",
+        "Gilles Deleuze",
+        "Karl Marx",
+        "Friedrich Nietzsche",
+        "Michel Foucault",
+    ];
+
+    let handles: Vec&lt;_&gt; = names
+        .into_iter()
+        .enumerate()
+        .map(|(i, name)| {
+            let table = Arc::clone(&amp;table);
+            thread::spawn(move || {
+                let p = Philosopher {
+                    name: name.to_string(),
+                    left: i,
+                    right: (i + 1) % 5,
+                };
+                p.eat(&amp;table);
+            })
+        })
+        .collect();
+
+    for h in handles {
+        h.join().unwrap();
+    }
+}</code></pre>
+<p>这里有两个“守卫”变量 <code>_first_guard</code> 和 <code>_second_guard</code>。它们的作用域一直持续到 <code>eat</code> 结束，所以两把叉会在吃饭期间保持锁定；函数返回时，守卫按相反顺序自动释放，不需要手动解锁。这正是 Rust 的 RAII 带来的便利：只要锁的守卫还活着，锁就不会丢。</p>
+<p><code>Arc::clone(&amp;table)</code> 复制的是共享所有权的计数，不是整张桌子。每个线程拿到一个 <code>Arc</code>，它们指向同一组 <code>Mutex</code>，因此能竞争同一批叉子。</p>
+</p>
+<h2>易错点：先错后对</h2>
+<h3>错：继续用 <code>thread::sleep_ms(1000)</code></h3>
+<p>老教程里的 <code>sleep_ms</code> 在现代 Rust 中已经不可用。对：写成 <code>thread::sleep(Duration::from_millis(1000))</code>，并记得 <code>use std::time::Duration;</code>。</p>
+<h3>错：用 <code>for p in &amp;philosophers</code> 再 <code>spawn(move || p.eat())</code></h3>
+<p>这样 <code>p</code> 仍然是借来的引用，线程却要求捕获的数据能活足够久，通常会在编译期报生命周期错误。对：用 <code>into_iter()</code> 把哲学家按值移进线程，或者使用专门的作用域线程工具。</p>
+<h3>错：用 <code>Rc&lt;RefCell&lt;T&gt;&gt;</code> 跨线程共享</h3>
+<p><code>Rc</code> 不是线程安全的引用计数，不能跨线程传递。对：多线程共享用 <code>Arc&lt;Mutex&lt;T&gt;&gt;</code>，其中 <code>Arc</code> 负责共享所有权，<code>Mutex</code> 负责互斥访问。</p>
+<h3>错：所有人都按“先左后右”拿叉</h3>
+<p>这会让五个人各持一把、再等邻座，形成循环等待。对：统一按叉子编号从小到大加锁，或者限制同时入席的人数，破坏死锁条件。</p>
+<h3>错：把打印顺序当作并发正确性的证据</h3>
+<p>线程调度没有固定顺序，输出交错完全正常。对：检查共享状态是否被正确保护、程序是否能最终结束，而不是期待某一种固定打印顺序。</p>
+<details>
+<summary>先想 10 秒：为什么两个锁要绑定到有名字的变量？</summary>
+<p>因为锁守卫一旦被丢弃，锁就释放了。如果写成 <code>table.forks[first].lock().unwrap();</code> 而不绑定，临时值会在语句结束时立刻销毁，第二个 <code>lock</code> 可能还没拿到第一把叉的保护。绑定到变量后，守卫活到 <code>eat</code> 结束，才能保证吃饭期间两把叉都锁着。</p>
+</details>
+</p>
+<h2>再深入一点：死锁为什么发生</h2>
+<p>死锁通常要同时满足四个条件：互斥、持有并等待、不可抢占、循环等待。放到圆桌上就是：叉子一次只能一个人用；每个人拿着一把等另一把；别人不能强行抢走；五个人首尾相接形成一个等待环。只要破坏其中一个条件，死锁就不会发生。</p>
+<p>“按编号加锁”破坏的是循环等待：所有人都从较小的编号走向较大的编号，等待关系只能朝一个方向延伸，无法闭合成环。另一种常见做法是限制最多四个人同时入席，保证至少有一把叉空闲，也就总有人能凑齐两把叉。前者改动小，后者更接近“限制并发度”的思路。</p>
+<p>还要注意，避免死锁不等于获得高吞吐。上面的代码在吃饭的 300 毫秒里一直持有两把叉，邻座只能等待；真实系统里应尽量缩短临界区，只保护真正共享的数据，而不是把整个耗时操作都塞进锁里。</p>
+</p>
+<h2>一句话记住</h2>
+<p><strong>并发程序里，所有权决定谁能碰数据，锁顺序决定谁会卡死。</strong></p>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://doc.rust-lang.org/std/thread/fn.spawn.html" target="_blank" rel="noopener">Rust 标准库：thread::spawn</a>：线程创建与 <code>'static</code> 约束。</li>
+<li><a href="https://doc.rust-lang.org/std/sync/struct.Mutex.html" target="_blank" rel="noopener">Rust 标准库：Mutex</a>：锁守卫与中毒语义。</li>
+<li><a href="https://doc.rust-lang.org/std/sync/struct.Arc.html" target="_blank" rel="noopener">Rust 标准库：Arc</a>：多线程共享所有权。</li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/nt2d1o26/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/nt2d1o26/" title="哲学家就餐问题" target="_blank" rel="external">https://www.pingquan.vip/nt2d1o26/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3572/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3572/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49735/" title="一页纸：编译、链接、打包命令速查"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2542/" title="python type（）函数专题——动态创建类"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

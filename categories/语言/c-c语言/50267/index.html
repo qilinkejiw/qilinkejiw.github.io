@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>文件读写的 4GB 限制：off_t、fseeko 与大文件支持 | 麒麟科技</title>
+  <meta name="description" content="“文件超过 4GB 就读写失败”通常不是 C++ 语言的规定，而是三个东西叠在一起：32 位偏移类型、32 位 size_t，以及文件系统本身的单文件上限。排查时要先分清是哪一层在拦你。 2GB 多来自 32 位有符号偏移，4GB 多来自 32 位无符号 size_t 或 FAT32 单文件上限，">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="文件读写的 4GB 限制：off_t、fseeko 与大文件支持">
+  <meta property="og:url" content="https://www.pingquan.vip/large-file-4g-limit/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="“文件超过 4GB 就读写失败”通常不是 C++ 语言的规定，而是三个东西叠在一起：32 位偏移类型、32 位 size_t，以及文件系统本身的单文件上限。排查时要先分清是哪一层在拦你。 2GB 多来自 32 位有符号偏移，4GB 多来自 32 位无符号 size_t 或 FAT32 单文件上限，">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/large-file-4g-limit/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/large-file-4g-limit-diagram.png">
+  <meta property="article:published_time" content="2018-06-11T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T03:59:13">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="64位">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="C++进阶">
+  <meta property="article:tag" content="off_t">
+  <meta property="article:tag" content="大文件">
+  <meta property="article:tag" content="文件IO">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/large-file-4g-limit-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-50267" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/large-file-4g-limit/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">文件读写的 4GB 限制：off_t、fseeko 与大文件支持</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/large-file-4g-limit/" target="_blank">
+            <time datetime="2018-06-11T09:00:00" itemprop="datePublished">2018-06-11</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/64%e4%bd%8d/" rel="tag" target="_blank">64位</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c%e8%bf%9b%e9%98%b6/" rel="tag" target="_blank">C++进阶</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/off_t/" rel="tag" target="_blank">off_t</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%a4%a7%e6%96%87%e4%bb%b6/" rel="tag" target="_blank">大文件</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%96%87%e4%bb%b6io/" rel="tag" target="_blank">文件IO</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/large-file-4g-limit/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/large-file-4g-limit/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/large-file-4g-limit/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇讲给需要处理大文件、又总在 2GB 或 4GB 附近碰壁的 C++ 同学：不急着换库，先分清是偏移类型、长度类型，还是文件系统在拦你。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>打印并判断当前平台的 <code>long</code>、<code>off_t</code>、<code>size_t</code> 与指针宽度。</li>
+<li>说清 2GB 边界和 4GB 边界分别来自哪里，不再把它们混为一谈。</li>
+<li>写出跨 Windows/Linux 的 64 位 <code>seek</code>/<code>tell</code> 封装。</li>
+<li>用分块 <code>read</code>/<code>write</code> 和窗口 <code>mmap</code> 处理大文件。</li>
+<li>按清单排查 API 层与文件系统层的“写不过 4GB”。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/large-file-4g-limit-diagram.png" alt="先建立直觉：文件位置也是“计数器”（示意图）" width="2000" height="1360" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：文件位置也是“计数器”</figcaption></figure>
+<h2>先建立直觉：文件位置也是“计数器”</h2>
+<p>把文件想象成一条很长的磁带。想跳到某个位置，程序必须交给系统一个编号，也就是“偏移量”。这个编号用多大空间存、能不能为负数，直接决定最高能表示到哪里。</p>
+<p>文件系统则像仓库规则：单个包裹不能超过某个尺寸。所以碰到大文件失败，先问三个问题：记录位置的类型有多宽？记录长度的类型有多宽？文件系统允许单个文件多大？</p>
+<table>
+<thead>
+<tr>
+<th>类型</th>
+<th>32 位 Linux/Windows</th>
+<th>64 位 Linux</th>
+<th>64 位 Windows</th>
+<th>易混点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>long</code></td>
+<td>4 字节</td>
+<td>8 字节</td>
+<td>4 字节</td>
+<td>不能跨平台假设宽度</td>
+</tr>
+<tr>
+<td><code>size_t</code></td>
+<td>4 字节</td>
+<td>8 字节</td>
+<td>8 字节</td>
+<td>管长度/计数，别当偏移量</td>
+</tr>
+<tr>
+<td>默认 <code>off_t</code></td>
+<td>4 字节</td>
+<td>8 字节</td>
+<td>MSVC 常为 4 字节</td>
+<td>大文件需显式走 64 位接口</td>
+</tr>
+<tr>
+<td><code>void*</code></td>
+<td>4 字节</td>
+<td>8 字节</td>
+<td>8 字节</td>
+<td>影响 <code>mmap</code> 可用地址空间</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：偏移、长度、指针三个宽度分开看；Windows 上尤其不要看到 64 位进程就假设 <code>long</code> 也是 8 字节。</p>
+<h2>从最简单的用法开始</h2>
+<p>不要先猜，先把几个关键类型占多少字节打印出来：</p>
+<pre><code class="language-cpp">#include &lt;cstdio&gt;
+#include &lt;cstddef&gt;
+#include &lt;sys/types.h&gt;
+
+int main() {
+    std::printf("long   = %zu 字节n", sizeof(long));
+    std::printf("size_t = %zu 字节n", sizeof(std::size_t));
+    std::printf("off_t  = %zu 字节n", sizeof(off_t));
+    std::printf("void*  = %zu 字节n", sizeof(void*));
+}</code></pre>
+<p>常见结果可以归纳为：</p>
+<ul>
+<li>32 位 Linux/Windows：<code>long</code>、<code>size_t</code>、默认 <code>off_t</code> 通常都是 4 字节。</li>
+<li>64 位 Linux：<code>long</code>、<code>size_t</code>、<code>off_t</code> 通常都是 8 字节。</li>
+<li>64 位 Windows：<code>long</code> 仍是 4 字节，<code>size_t</code> 和指针是 8 字节，MSVC 的 <code>off_t</code> 也常是 4 字节。</li>
+</ul>
+<h2>再往下看：三条边界怎么来的</h2>
+<p><code>fseek</code> 和 <code>ftell</code> 使用 <code>long</code> 表示偏移。32 位有符号数的最大值是 <code>2^31-1</code>，约 2GB；再往上会绕成负数或得到不可靠结果，这就是常见的 2GB 边界。</p>
+<p><code>size_t</code> 通常是无符号长度类型。32 位无符号数的最大值是 <code>2^32-1</code>，约 4GB；<code>read</code>/<code>write</code> 的数量、<code>mmap</code> 的长度都会受它影响。FAT32 的单文件上限又是 4GB 减 1 字节，于是“4GB”也会从不同层冒出来。</p>
+<details>
+<summary>先想 10 秒：为什么换成 64 位 API 后，有时还是写不过 4GB？</summary>
+<p>因为 API 这一层通了，文件系统这一层可能还没通。比如 FAT32 本身就不允许单文件超过 4GB 减 1 字节；还可能是磁盘配额、挂载限制或存储网关自己的上限。</p>
+</details>
+<h2>对比：三个“拦路点”别混为一谈</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>具体对象</th>
+<th>典型边界</th>
+<th>为什么会卡</th>
+<th>处理方向</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>偏移量</td>
+<td><code>long</code> / 默认 <code>off_t</code></td>
+<td>约 2GB</td>
+<td>32 位有符号最高 <code>2^31-1</code></td>
+<td>用 <code>fseeko</code>/<code>ftello</code> 或 <code>_fseeki64</code>/<code>_ftelli64</code></td>
+</tr>
+<tr>
+<td>长度</td>
+<td><code>size_t</code></td>
+<td>约 4GB</td>
+<td>32 位无符号最高 <code>2^32-1</code></td>
+<td>分块循环 <code>read</code>/<code>write</code></td>
+</tr>
+<tr>
+<td>文件系统</td>
+<td>FAT32 等</td>
+<td>4GB 减 1 字节</td>
+<td>规范规定的单文件上限</td>
+<td>换 exFAT/NTFS/ext4，并查配额与磁盘空间</td>
+</tr>
+</tbody>
+</table>
+<p><strong>口诀：</strong>先看偏移类型，再看长度类型，最后看文件系统。</p>
+<table>
+<thead>
+<tr>
+<th>需求</th>
+<th>Linux/POSIX</th>
+<th>Windows</th>
+<th>关键点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>64 位定位</td>
+<td><code>fseeko</code></td>
+<td><code>_fseeki64</code></td>
+<td>传入 64 位偏移量</td>
+</tr>
+<tr>
+<td>64 位取位</td>
+<td><code>ftello</code></td>
+<td><code>_ftelli64</code></td>
+<td>返回值不要截断进 <code>int</code>/<code>uint32_t</code></td>
+</tr>
+<tr>
+<td>统一偏移类型</td>
+<td><code>off_t</code></td>
+<td><code>std::int64_t</code></td>
+<td>建议封装成同一个 <code>file_offset_t</code></td>
+</tr>
+<tr>
+<td>编译开关</td>
+<td><code>-D_FILE_OFFSET_BITS=64</code></td>
+<td>无需</td>
+<td>只切 glibc 相关 64 位接口，不改 <code>long</code></td>
+</tr>
+</tbody>
+</table>
+<p>要点：Linux 侧“宏 + <code>fseeko</code>/<code>ftello</code>”，Windows 侧“<code>_fseeki64</code>/<code>_ftelli64</code>”，统一封装后业务代码只面对一套接口。</p>
+<h2>实战：跨平台 64 位 seek/tell</h2>
+<p>Linux/POSIX 的 <code>fseeko</code>/<code>ftello</code> 接受 <code>off_t</code>；Windows 的 <code>_fseeki64</code>/<code>_ftelli64</code> 接受 64 位整数。可以封装成同一套接口：</p>
+<pre><code class="language-cpp">#include &lt;cstdio&gt;
+#include &lt;cstdint&gt;
+
+#if defined(_WIN32)
+using file_offset_t = std::int64_t;
+int seek_file(std::FILE* fp, file_offset_t offset, int whence) {
+    return _fseeki64(fp, offset, whence);
+}
+file_offset_t tell_file(std::FILE* fp) {
+    return _ftelli64(fp);
+}
+#else
+#include &lt;sys/types.h&gt;
+using file_offset_t = off_t;
+int seek_file(std::FILE* fp, file_offset_t offset, int whence) {
+    return fseeko(fp, offset, whence);
+}
+file_offset_t tell_file(std::FILE* fp) {
+    return ftello(fp);
+}
+#endif
+
+int main() {
+    std::FILE* fp = std::fopen("big.bin", "r+b");
+    if (!fp) return 1;
+    file_offset_t target = file_offset_t{5} &lt;&lt; 30;
+    if (seek_file(fp, target, SEEK_SET) != 0) return 2;
+    std::printf("ok: %lldn", static_cast&lt;long long&gt;(tell_file(fp)));
+    std::fclose(fp);
+}</code></pre>
+<p>Linux 上先造一个稀疏文件：<code>truncate -s 5G big.bin</code>，再编译：<code>g++ -D_FILE_OFFSET_BITS=64 -O2 seek_demo.cpp -o seek_demo</code>。预期输出是 <code>ok: 5368709120</code>。</p>
+<p><code>_FILE_OFFSET_BITS=64</code> 会让 glibc 把 <code>off_t</code>、<code>fseeko</code>、<code>stat</code> 等切到 64 位版本；它不会把 <code>long</code> 变成 64 位，所以仍应优先使用 <code>fseeko</code>/<code>ftello</code>。平台扩展 <code>off64_t</code>、<code>fopen64</code>、<code>fseeko64</code> 能用，但跨平台代码里不如上面的封装清晰。</p>
+<h2>易错点：先错后对</h2>
+<ul>
+<li>错：把 <code>ftell</code> 的返回值塞进 <code>int</code> 或 <code>uint32_t</code>。对：使用 <code>std::int64_t</code> 或封装后的 <code>file_offset_t</code>。</li>
+<li>错：32 位平台继续用 <code>fseek</code>/<code>ftell</code> 处理大文件。对：统一走 <code>fseeko</code>/<code>ftello</code> 或 Windows 的 64 位版本。</li>
+<li>错：看到 <code>ENOSPC</code> 就断言“文件太大”。对：先用 <code>df -h</code> 看剩余空间，再查磁盘配额和挂载限制。</li>
+</ul>
+<h2>再深入一点：read/write 与 mmap</h2>
+<p><code>read</code>/<code>write</code> 的第三个参数是 <code>size_t</code>，返回值是 <code>ssize_t</code>。32 位平台上单次安全传输量通常不超过 <code>SSIZE_MAX</code>，约 2GB；而且一次大请求还可能短读。因此大文件要循环分块：</p>
+<details>
+<summary>先想 10 秒：为什么“一次 read 5GB”即便编译过了也不可靠？</summary>
+<p>因为 <code>read</code> 不一定一次给全，还可能返回负数并设置 <code>EINTR</code>。循环分块才能正确处理中断、短读和提前 EOF。</p>
+</details>
+<pre><code class="language-cpp">#include &lt;unistd.h&gt;
+#include &lt;cerrno&gt;
+#include &lt;cstddef&gt;
+
+bool read_all(int fd, void* buffer, std::size_t total) {
+    auto* p = static_cast&lt;unsigned char*&gt;(buffer);
+    std::size_t done = 0;
+    while (done &lt; total) {
+        std::size_t want = total - done;
+        if (want &gt; (std::size_t{1} &lt;&lt; 20)) want = (std::size_t{1} &lt;&lt; 20);
+        ssize_t n = ::read(fd, p + done, want);
+        if (n &lt; 0) {
+            if (errno == EINTR) continue;
+            return false;
+        }
+        if (n == 0) return false;
+        done += static_cast&lt;std::size_t&gt;(n);
+    }
+    return true;
+}</code></pre>
+<p><code>mmap</code> 的长度是 <code>size_t</code>，偏移是 <code>off_t</code>。64 位进程映射几 GB 通常可行；32 位进程即便偏移类型够宽，用户地址空间也可能不够，映射会以 <code>ENOMEM</code> 失败。大文件应按固定窗口映射，处理完 <code>munmap</code> 再映射下一段，并且偏移量必须是页大小的整数倍。</p>
+<pre><code class="language-cpp">#include &lt;sys/mman.h&gt;
+#include &lt;sys/stat.h&gt;
+#include &lt;fcntl.h&gt;
+#include &lt;unistd.h&gt;
+
+int fd = ::open("big.bin", O_RDONLY);
+struct stat st{};
+::fstat(fd, &amp;st);
+
+void* p = ::mmap(nullptr, static_cast&lt;std::size_t&gt;(st.st_size),
+                 PROT_READ, MAP_PRIVATE, fd, 0);
+if (p == MAP_FAILED) {
+    // 32 位进程地址空间可能不够，应改用固定窗口多次映射
+}</code></pre>
+<p><code>std::fstream</code> 的 <code>seekg</code>/<code>seekp</code> 使用 <code>std::streamoff</code>。多数 64 位实现里它是 64 位，但标准没有保证所有平台都如此，可用 <code>static_assert(sizeof(std::streamoff) &gt;= 8)</code> 把假设写死。<code>std::filesystem::file_size</code> 返回 <code>std::uintmax_t</code>，通常能表示大文件，但真正读写时仍受缓冲区和偏移类型限制。</p>
+<p>如果 API 都已经是 64 位，仍然写不过 4GB，就查文件系统：FAT32 单文件最大 4GB 减 1 字节；部分网络文件系统、对象存储网关有自己的上限；稀疏文件要区分 <code>st_size</code> 是逻辑大小，<code>st_blocks</code> 才是实际占用块数。</p>
+<h3>排查顺序</h3>
+<ol>
+<li>打印 <code>long</code>、<code>off_t</code>、<code>size_t</code>、<code>std::streamoff</code> 的宽度。</li>
+<li>确认 Linux 编译带 <code>-D_FILE_OFFSET_BITS=64</code>，代码使用 <code>fseeko</code>/<code>ftello</code>。</li>
+<li>确认没有把 <code>ftell</code> 的结果截断进 <code>int</code> 或 <code>uint32_t</code>。</li>
+<li>用 <code>truncate -s 5G /tmp/big.bin</code> 造稀疏文件，测试 seek 到 4.5GB 后写标记。</li>
+<li>用 <code>strace -e trace=openat,lseek,read,write</code> 看真实系统调用和偏移量。</li>
+<li>如果目标是 32 位进程，评估是否应改为 64 位；地址空间限制不能只靠改类型解决。</li>
+</ol>
+<h2>一句话记住</h2>
+<p>先看偏移类型，再看 <code>size_t</code>，最后看文件系统；大文件读写用 64 位偏移加分块循环，别把整个文件塞进一个 <code>int</code> 或一次 <code>read</code>。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/io/c/fseek">fseek</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/io/c/fread">fread</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/filesystem/file_size">std::filesystem::file_size</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：50267），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/large-file-4g-limit/" title="文件读写的 4GB 限制：off_t、fseeko 与大文件支持" target="_blank" rel="external">https://www.pingquan.vip/large-file-4g-limit/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/50267/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/50267/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4742/" title="远程调试总览"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2806/" title="Python3 math.perm() 方法 -计算排列数"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

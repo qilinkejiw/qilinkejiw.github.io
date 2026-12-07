@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>C++ 补充资料（三）：虚函数、临时对象与返回值优化 | 麒麟科技</title>
+  <meta name="description" content="这是一篇面向学过 C++ 基础语法、开始关心“程序为什么慢”…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="C++ 补充资料（三）：虚函数、临时对象与返回值优化">
+  <meta property="og:url" content="https://www.pingquan.vip/%e8%af%ad%e8%a8%80-c%e8%af%ad%e8%a8%80-%e4%b8%b4%e6%97%b6%e8%b5%84%e6%96%993/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这是一篇面向学过 C++ 基础语法、开始关心“程序为什么慢”…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/%e8%af%ad%e8%a8%80-c%e8%af%ad%e8%a8%80-%e4%b8%b4%e6%97%b6%e8%b5%84%e6%96%993/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/e8afade8a880-ce8afade8a880-e4b8b4e697b6e8b584e696993-diagram.png">
+  <meta property="article:published_time" content="2023-12-28T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T04:04:33">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="C++进阶">
+  <meta property="article:tag" content="C语言">
+  <meta property="article:tag" content="dokuwiki">
+  <meta property="article:tag" content="wiki">
+  <meta property="article:tag" content="学习资料">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/e8afade8a880-ce8afade8a880-e4b8b4e697b6e8b584e696993-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-41142" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/%e8%af%ad%e8%a8%80-c%e8%af%ad%e8%a8%80-%e4%b8%b4%e6%97%b6%e8%b5%84%e6%96%993/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">C++ 补充资料（三）：虚函数、临时对象与返回值优化</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/%e8%af%ad%e8%a8%80-c%e8%af%ad%e8%a8%80-%e4%b8%b4%e6%97%b6%e8%b5%84%e6%96%993/" target="_blank">
+            <time datetime="2023-12-28T09:00:00" itemprop="datePublished">2023-12-28</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c%e8%bf%9b%e9%98%b6/" rel="tag" target="_blank">C++进阶</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c%e8%af%ad%e8%a8%80/" rel="tag" target="_blank">C语言</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/dokuwiki/" rel="tag" target="_blank">dokuwiki</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/wiki/" rel="tag" target="_blank">wiki</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%ad%a6%e4%b9%a0%e8%b5%84%e6%96%99/" rel="tag" target="_blank">学习资料</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/%e8%af%ad%e8%a8%80-c%e8%af%ad%e8%a8%80-%e4%b8%b4%e6%97%b6%e8%b5%84%e6%96%993/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/%e8%af%ad%e8%a8%80-c%e8%af%ad%e8%a8%80-%e4%b8%b4%e6%97%b6%e8%b5%84%e6%96%993/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/%e8%af%ad%e8%a8%80-c%e8%af%ad%e8%a8%80-%e4%b8%b4%e6%97%b6%e8%b5%84%e6%96%993/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这是一篇面向学过 C++ 基础语法、开始关心“程序为什么慢”的自学讲解：先用一个动物园的例子看懂运行时多态，再把临时对象、返回值优化和构造开销一层层拆开。建议按顺序读，代码都可复制到本地编译运行。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能说清虚函数实现动态绑定的代价，以及它和模板在“何时决定调用谁”上的差别。</li>
+<li>能把手写 <code>switch</code> 的分发代码改写成 <code>p-&gt;draw()</code> 并解释原因。</li>
+<li>能识别 <code>A a = A(1);</code>、<code>A a = 1;</code>、按值传参、按值返回这些临时对象来源。</li>
+<li>能写出利于返回值优化（RVO）的按值返回，并说明“计算性构造函数”为什么更好。</li>
+<li>能判断对象是否需要现在创建，并知道内存池、引用计数等优化的适用场景。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/e8afade8a880-ce8afade8a880-e4b8b4e697b6e8b584e696993-diagram.png" alt="先建立直觉：对象可以“自带一张动作表”（示意图）" width="2000" height="1240" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：对象可以“自带一张动作表”</figcaption></figure>
+</p>
+<h2>先建立直觉：对象可以“自带一张动作表”</h2>
+<p>先想象动物园点餐：如果每来一只动物，服务员都要先问一句“你是什么品种”，再用长长的 <code>switch</code> 判断，品种越多表格越长。更好的办法是每只动物脖子上挂一张小卡片，写着“我是谁、我会做什么”，服务员直接照卡片做，这就是动态绑定。</p>
+<p>旧代码把“查类型再办事”和“每种动物怎么做”搅在一起：<code>switch (p-&gt;resolveType())</code> 里写 <code>case BEAR</code>、<code>case MONKEY</code>，每种再各写一份动作。新版让对象自己回答：<code>p-&gt;draw()</code>，程序运行到这一句再决定调 Bear 还是 Monkey 的 <code>draw</code>。</p>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>下面是一个可编译运行的例子：基类指针依次走过链表里的每只动物，实际执行的却是各派生类自己的 <code>draw</code>。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+struct ZooAnimal {
+    ZooAnimal* next = nullptr;
+    virtual void draw() const { std::cout &lt;&lt; "动物n"; }
+    virtual ~ZooAnimal() = default;
+};
+
+struct Bear : ZooAnimal {
+    void draw() const override { std::cout &lt;&lt; "熊n"; }
+};
+
+struct Monkey : ZooAnimal {
+    void draw() const override { std::cout &lt;&lt; "猴子n"; }
+};
+
+int main() {
+    Bear b;
+    Monkey m;
+    b.next = &amp;m;
+    for (ZooAnimal* p = &amp;b; p; p = p-&gt;next)
+        p-&gt;draw();
+}
+</code></pre>
+<p>预期输出：先打印 <code>熊</code>，再打印 <code>猴子</code>。</p>
+<p>这里 <code>p</code> 只是 <code>ZooAnimal*</code>，却正确打印了“熊”“猴子”。因为真正调哪个 <code>draw</code> 不在编译期写死，而在运行期通过对象里的隐藏指针查表得到。</p>
+<details>
+<summary>先想 10 秒：如果把基类的 virtual 和派生类的 override 都去掉，会打印什么？</summary>
+<p>会打印两行“动物”。没有 <code>virtual</code> 时，<code>p-&gt;draw()</code> 按指针的静态类型 <code>ZooAnimal*</code> 直接绑定到基类函数，运行期不再查表。</p>
+</details>
+</p>
+<h2>再往下看：虚函数的成本来自“运行期查表”</h2>
+<p>只要类里有虚函数，编译器通常会给每个对象加一个隐藏的 <code>vptr</code>（虚函数表指针）。对象构造时，<strong>构造函数必须先把 <code>vptr</code> 指到本类的虚函数表</strong>；之后每个虚函数调用都是“先取 <code>vptr</code>，再从表里取函数地址，最后间接跳转”，这一步要在运行期完成。</p>
+<p>所以虚函数有两点典型代价。<strong>一是间接寻址</strong>：虚函数是通过指针、按表进行的调用。<strong>二是通常无法内联</strong>：内联是在编译期把函数体搬进调用点，而虚函数往往到运行时才知道调哪个，编译器没法提前展开。只有类型能确定的场景（比如 <code>final</code> 类、直接以对象调用），编译器才可能把它“去虚化”再内联。</p>
+<p>模板的思路正好相反：它把“该调哪个函数、该用哪个类型”的解析<strong>从运行期提前到编译期</strong>，运行期只剩展开后的普通代码。因此模板常比继承提供更好的性能，代价是编译时间适当变长；这个“运行时几乎零成本”正是它受欢迎的原因。</p>
+</p>
+<h2>对比：三种“分派”方案</h2>
+<table>
+<thead>
+<tr>
+<th>对比维度</th>
+<th>手写 switch 分派</th>
+<th>虚函数分派</th>
+<th>模板分派</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>什么时候绑定</td>
+<td>运行期</td>
+<td>运行期</td>
+<td>编译期</td>
+</tr>
+<tr>
+<td>能否内联</td>
+<td>很难</td>
+<td>通常不能</td>
+<td>可以</td>
+</tr>
+<tr>
+<td>加新动物 / 新类型</td>
+<td>要改分发函数</td>
+<td>加一个派生类即可</td>
+<td>编译期生成一组新代码</td>
+</tr>
+<tr>
+<td>可读性</td>
+<td>越写越长</td>
+<td>每个类各管各的事</td>
+<td>泛型但出错信息较绕</td>
+</tr>
+<tr>
+<td>性能</td>
+<td>集中判断</td>
+<td>间接跳转加难内联</td>
+<td>运行时几乎无额外成本</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>能编译期解决就交给模板；必须运行期多态，就用虚函数，别手写 switch 造“第二套类型系统”。</strong></p>
+<table>
+<thead>
+<tr>
+<th>写法</th>
+<th>行为</th>
+<th>临时对象</th>
+<th>建议</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>A a(1);</code></td>
+<td>直接初始化，调用一次 <code>A(int)</code></td>
+<td>不产生额外临时对象</td>
+<td>优先使用</td>
+</tr>
+<tr>
+<td><code>A a = A(1);</code></td>
+<td>拷贝初始化语法；旧规则下先构造 <code>A(1)</code> 再初始化 <code>a</code></td>
+<td>C++17 起该情形保证复制消除，旧规则下可能多一次复制</td>
+<td>能写成直接初始化就更清晰</td>
+</tr>
+<tr>
+<td><code>A a = 1;</code></td>
+<td>先由 <code>int</code> 隐式构造 <code>A</code>，再用于初始化 <code>a</code></td>
+<td>C++17 起隐式转换结果直接初始化 <code>a</code>，旧规则下可能产生临时对象</td>
+<td>显式写 <code>A a(1);</code></td>
+</tr>
+<tr>
+<td><code>void f(A a);</code> 按值传参</td>
+<td>调用时构造形参副本</td>
+<td>实参到形参触发复制或移动</td>
+<td>只读优先 <code>const A&amp;</code>，转移所有权用移动</td>
+</tr>
+<tr>
+<td><code>A make() { return A(42); }</code> 按值返回</td>
+<td>返回值直接构造到调用方接收位置</td>
+<td>RVO / 复制消除下无额外临时</td>
+<td>推荐直接返回 <code>prvalue</code></td>
+</tr>
+</tbody>
+</table>
+<p>口诀：能直接初始化就别绕道拷贝初始化；能按值返回 <code>prvalue</code>，就把临时对象交给 RVO 消除。</p>
+</p>
+<h2>实战：少造临时对象，多用返回值优化</h2>
+<p>很多“看不见的”对象才最耗时。先看对象定义：<code>A a(1);</code> 直接初始化，只构造一次；<code>A a = A(1);</code> 在 C++17 起保证复制消除，旧规则下可能先构造匿名 <code>A(1)</code> 再把它复制给 <code>a</code>，多出一个临时对象；<code>A a = 1;</code> 若存在接受 <code>int</code> 的构造函数，C++17 起隐式转换结果直接初始化 <code>a</code>，旧规则下可能产生临时对象。</p>
+<p>按值传参、按值返回都是临时对象大户。返回可用 RVO（返回值优化）把结果<strong>直接构造到调用方接收位置</strong>，省去创建和销毁副本两步；把计算写进构造函数（计算性构造函数），能让 RVO 更自然地只构造一次。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+struct A {
+    static int alive;
+    int x;
+    A(int v) : x(v) { ++alive; }
+    A(const A&amp; o) : x(o.x) { ++alive; }
+    ~A() { --alive; }
+};
+int A::alive = 0;
+
+A make() { return A(42); }
+
+int main() {
+    {
+        A a = make();   // 发生返回值优化时：A(42) 直接构造到 a，不触发复制
+        std::cout &lt;&lt; "x=" &lt;&lt; a.x &lt;&lt; " alive=" &lt;&lt; A::alive &lt;&lt; "n";
+    }
+    std::cout &lt;&lt; "alive=" &lt;&lt; A::alive &lt;&lt; "n";
+}
+</code></pre>
+<p>预期输出：先打印 <code>x=42 alive=1</code>，离开作用域后打印 <code>alive=0</code>。</p>
+<p>字符串或矩阵拼接同理：<code>s3 = s1 + s2;</code> 会为 <code>+</code> 的结果造临时对象再赋值；拆成 <code>s3 = s1; s3 += s2;</code> 直接在 <code>s3</code> 上累加，不产生临时对象。</p>
+<details>
+<summary>先想 10 秒：为什么按值返回没有想象中那么贵？</summary>
+<p>因为现代 C++ 会做返回值优化：局部返回值不再先放入临时对象再复制给调用方，而是直接把这段构造“写进”调用方预留的位置，省掉一次构造和一次析构；C++17 起部分场景直接保证这一消除。</p>
+</details>
+</p>
+<h2>易错点</h2>
+<ul>
+<li>错：<code>A a = A(1);</code> 和 <code>A a(1);</code> 完全一样。对：旧规则下前者可能经临时对象多一次构造；C++17 起该情形保证复制消除，仍可优先写 <code>A a(1);</code>。</li>
+<li>错：<code>s3 = s1 + s2;</code> 最省事也最快。对：它先为求和造临时对象再赋值，长字符串用 <code>s3 = s1; s3 += s2;</code> 更划算。</li>
+<li>错：虚函数慢，所以到处手写 <code>switch</code> 一定更快。对：两者都要付出运行期分派代价，牺牲可维护性却未必换来速度。</li>
+<li>错：构造和析构跟普通 C 代码一样便宜，多建几个对象无妨。对：<strong>对象的创建不是无偿的</strong>，除非必要才创建。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>优化手段</th>
+<th>核心做法</th>
+<th>适用场景</th>
+<th>收益 / 注意</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>延后构造</td>
+<td>真正要用前再创建对象</td>
+<td>对象较大，且并非所有执行路径都会用到</td>
+<td>省掉未使用路径上的构造与析构</td>
+</tr>
+<tr>
+<td>移除冗余构造</td>
+<td>删掉建了却没用到或被立即覆盖的对象</td>
+<td>频繁调用函数、反复复制对象的热点</td>
+<td>直接减少构造 / 析构次数</td>
+</tr>
+<tr>
+<td>计算性构造函数</td>
+<td>把关键计算并入构造函数一次完成</td>
+<td>配合按值返回，让 RVO 只构造一次</td>
+<td>少一次“默认构造再赋值”</td>
+</tr>
+<tr>
+<td>专用内存池</td>
+<td>同尺寸对象批量分配，绕开通用 <code>new</code>/<code>delete</code></td>
+<td>单线程、对象大小相近</td>
+<td>常快一个数量级以上，但灵活性下降</td>
+</tr>
+<tr>
+<td>引用计数</td>
+<td>多个持有者共享同一对象或数据，避免整体复制</td>
+<td>只读共享、写时复制</td>
+<td>省复制，但要注意所有权与线程安全</td>
+</tr>
+</tbody>
+</table>
+<p>优化顺序：先做设计层面的“晚建 / 少建”，再用内存池削分配，引用计数留给真正的共享需求。</p>
+</p>
+<h2>再深入一点：构造开销、内存池与速查卡</h2>
+<p>构造一个对象会连带触发父类和成员对象的递归构造，析构则反向递归，所以<strong>继承和复合都会增加额外开销</strong>，而且递归叠加。常用对策是<strong>延后构造</strong>（真正要用前再构造）和移除<strong>冗余构造</strong>。构造、析构本身可以写得像手写 C 一样高效，但实践中往往因为“顺手”做了太多计算而变慢；<strong>建了对象就要保证它被用到</strong>。</p>
+<p>内存分配是另一块大头。<code>new</code> / <code>delete</code> 是给任何类型服务的通用管理器，功能强但代价高；单线程里用<strong>专用内存池</strong>，放弃一部分灵活性，速度往往能快一个数量级以上。大的方向按顺序看：<strong>设计优化、编码优化、引用计数</strong>；定位热点先抓三类：IO 开销大、函数被频繁调用、对象被反复复制。</p>
+<p>文中还夹着一些 C 语言性能相关的零散卡片，压缩成速查表，需要时再按链接深入。</p>
+<table>
+<thead>
+<tr>
+<th>主题</th>
+<th>要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>静态库 / 动态库</td>
+<td>静态库在链接期并入程序；Windows 动态库是 dll，编译时生成的 lib 只是引导文件；Linux 直接链接运行 so。</td>
+</tr>
+<tr>
+<td>std::mt19937</td>
+<td>可复现的伪随机数发生器，随机质量比 <code>rand</code> 好。</td>
+</tr>
+<tr>
+<td>noinline</td>
+<td>阻止内联，便于单独测量某个函数或保持调试栈清晰。</td>
+</tr>
+<tr>
+<td>mmap / shm</td>
+<td><code>shm_open</code> 要与 <code>mmap</code> 联用，<code>shmget</code> 是另一套共享内存接口。</td>
+</tr>
+<tr>
+<td>partial_sort</td>
+<td>只把最小的若干个排好，不必全量排序。</td>
+</tr>
+<tr>
+<td>hash（dense_hash_map）</td>
+<td>用更多内存换更快查找的哈希容器。</td>
+</tr>
+<tr>
+<td>整数 / 浮点运算</td>
+<td>整数通常比同规模浮点便宜，但要看指令集与是否被向量化。</td>
+</tr>
+<tr>
+<td>pprof</td>
+<td>采样定位 CPU 热点，先测量再动手优化。</td>
+</tr>
+<tr>
+<td>SGX</td>
+<td>Intel 提出的处理器安全区技术。</td>
+</tr>
+<tr>
+<td>TLV</td>
+<td>Type-Length-Value 三段式编码，常见于协议和二进制格式。</td>
+</tr>
+<tr>
+<td><code>#pragma pack(1)</code></td>
+<td>按 1 字节对齐压缩结构体，可能降低访问性能。</td>
+</tr>
+<tr>
+<td>eventfd / HipHop</td>
+<td><code>syscall(SYS_eventfd, 0)</code> 创建 Linux 事件通知描述符；HipHop 是 Facebook 早期把 PHP 转成 C++ 再编译的方案。</td>
+</tr>
+</tbody>
+</table>
+</p>
+<h2>一句话记住</h2>
+<p><strong>能放在编译期决定的事，不要拖到运行期；必须运行期决定的事，收敛成一次间接调用；对象能晚建就晚建，能不建就不建。</strong></p>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li>虚函数：<a href="https://zh.cppreference.com/w/cpp/language/virtual">https://zh.cppreference.com/w/cpp/language/virtual</a></li>
+<li>复制消除（RVO）：<a href="https://zh.cppreference.com/w/cpp/language/copy_elision">https://zh.cppreference.com/w/cpp/language/copy_elision</a></li>
+<li>对象生命周期：<a href="https://zh.cppreference.com/w/cpp/language/lifetime">https://zh.cppreference.com/w/cpp/language/lifetime</a></li>
+<li>相关链接：<a href="https://github.com/tboox/tbox/blob/master/README_zh.md">tbox</a>、<a href="https://www.cnblogs.com/hero4china/archive/2011/12/30/dense_hash_map.html">dense_hash_map</a>、<a href="https://blog.csdn.net/Enjoy_endless/article/details/78259529">TLV 编码</a>、<a href="https://blog.csdn.net/u010383937/article/details/78492083">noinline</a>、<a href="https://zhuanlan.zhihu.com/p/37808566">共享内存</a>。</li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：41142），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/%e8%af%ad%e8%a8%80-c%e8%af%ad%e8%a8%80-%e4%b8%b4%e6%97%b6%e8%b5%84%e6%96%993/" title="C++ 补充资料（三）：虚函数、临时对象与返回值优化" target="_blank" rel="external">https://www.pingquan.vip/%e8%af%ad%e8%a8%80-c%e8%af%ad%e8%a8%80-%e4%b8%b4%e6%97%b6%e8%b5%84%e6%96%993/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/41142/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/41142/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2502/" title="Python3.11更新"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3173/" title="PHP JSON"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

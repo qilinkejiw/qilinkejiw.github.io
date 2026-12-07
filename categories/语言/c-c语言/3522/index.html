@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>java反射机制深入理解剖析 | 麒麟科技</title>
+  <meta name="description" content="这篇讲 Java 反射：写给已经会写类、会 new 对象，却…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="java反射机制深入理解剖析">
+  <meta property="og:url" content="https://www.pingquan.vip/java-reflex/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇讲 Java 反射：写给已经会写类、会 new 对象，却…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/java-reflex/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/java-reflex-diagram-1.png?v=b93b0cad">
+  <meta property="article:published_time" content="2021-09-08T09:00:00">
+  <meta property="article:modified_time" content="2026-11-15T12:30:59">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="Java">
+  <meta property="article:tag" content="入门">
+  <meta property="article:tag" content="编程">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/java-reflex-diagram-1.png?v=b93b0cad">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-3522" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/java-reflex/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">java反射机制深入理解剖析</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/java-reflex/" target="_blank">
+            <time datetime="2021-09-08T09:00:00" itemprop="datePublished">2021-09-08</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/java/" rel="tag" target="_blank">Java</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%85%a5%e9%97%a8/" rel="tag" target="_blank">入门</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%96%e7%a8%8b/" rel="tag" target="_blank">编程</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/java-reflex/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/java-reflex/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/java-reflex/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇讲 Java 反射：写给已经会写类、会 <code>new</code> 对象，却看不懂框架里那些“看不见的调用”的人。建议按顺序读，每段代码都在本机跑一遍，看到输出再往下走。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能用三种方式拿到同一个 <code>Class</code> 对象，并说出它们在“是否触发静态初始化”上的关键区别。</li>
+<li>只靠一个类名字符串，就能在运行时创建对象、调用方法、读写私有字段。</li>
+<li>看懂框架里的 <code>Class.forName(...)</code>、<code>Method.invoke(...)</code> 究竟做了哪几步。</li>
+<li>列出反射的五大能力，并判断一段代码到底该不该用反射。</li>
+<li>用 <code>Proxy</code> + <code>InvocationHandler</code> 写出一个最小动态代理，说清它多出来的是哪一层。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/java-reflex-diagram-1.png?v=b93b0cad" alt="先建立直觉：反射是把“类本身”当成数据来读（示意图）" width="2000" height="1240" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：反射是把“类本身”当成数据来读</figcaption></figure>
+</p>
+<h2>先建立直觉：反射是把“类本身”当成数据来读</h2>
+<p>平时写代码的顺序是死的：先写类，再 <code>new</code> 出对象，再用点号调方法，“调谁、传什么”在编译期就定死了。</p>
+<p>反射走的是反方向。JVM 每加载一个类，都会顺手建一份“说明书”——<code>Class</code> 对象，里面记着包名、类名、父类、实现的接口、构造方法、成员变量、方法。反射就是先翻到这本说明书，再按里面的条目决定“现在执行哪一条”，于是决定被推迟到了运行时。</p>
+<p>打个比方：普通调用像你照着说明书去按机器上的按钮；反射像你把说明书本身当成目录来查——翻到“第 3 个按钮”那一条再伸手按下去，哪怕它在面板上本来是隐藏的（<code>private</code>）。</p>
+<p>术语说明：<strong>编译期</strong>指 <code>javac</code> 把源码编成字节码的那一刻，一切名字必须真实存在；<strong>运行时</strong>指程序已在 JVM 里跑起来，此时类已被加载。这个“程序能访问、检测并修改自身状态或行为，还能根据当前状态反过来调整行为”的思想，早在 1982 年就由 Smith 提出，Java 把它落成了具体机制。</p>
+<details>
+<summary>先想 10 秒：框架手里只有一串类名字符串，为什么也能把对象建出来？</summary>
+<p>因为框架在编译期根本没有引用你的类，它只能先把字符串变成 <code>Class</code> 对象（加载类、解剖出构造器/方法/字段），再按名字找到目标去执行。这就是反射，也是常说的“对类结构的自审能力”。</p>
+</details>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>第一步只有一件事：先拿到那个 <code>Class</code> 对象。<code>getName()</code> 会给出完整的包名加类名。</p>
+<pre data-no-enhance="1"><code class="language-java">class Demo implements java.io.Serializable {
+    private int age = 7;
+    public void hello(String name) { System.out.println("hi " + name); }
+}
+
+public class Main {
+    public static void main(String[] args) throws Exception {
+        Demo d = new Demo();
+        System.out.println(d.getClass().getName());       // 对象 -&gt; 完整包名和类名
+        Class&lt;?&gt; c1 = Class.forName("Demo");              // 用字符串换
+        Class&lt;?&gt; c2 = new Demo().getClass();              // 用对象换
+        Class&lt;?&gt; c3 = Demo.class;                         // 用类字面量换
+        System.out.println(c1 == c2 &amp;&amp; c2 == c3);           // 三者是同一个 Class 对象
+        System.out.println(c1.getSuperclass().getName()); // 父类
+        for (Class&lt;?&gt; itf : c1.getInterfaces()) System.out.println("接口 " + itf.getName());
+    }
+}
+</code></pre>
+<p>预期输出（<code>Demo</code> 在默认包，所以没有包名前缀）：</p>
+<pre data-no-enhance="1"><code>Demo
+true
+java.lang.Object
+接口 java.io.Serializable
+</code></pre>
+<p>接着拿同一本“说明书”去建对象、调方法、改私有字段。下面两段分别存成 <code>User.java</code> 和 <code>Main.java</code>（同目录、都不写包名）再运行。</p>
+<pre data-no-enhance="1"><code class="language-java">public class User {
+    private int age;
+    private String name;
+    public User() {}
+    public User(String name) { this.name = name; }
+    public User(int age, String name) { this.age = age; this.name = name; }
+    public String toString() { return "User [age=" + age + ", name=" + name + "]"; }
+}
+</code></pre>
+<pre data-no-enhance="1"><code class="language-java">import java.lang.reflect.*;
+
+public class Main {
+    public static void main(String[] args) throws Exception {
+        Class&lt;?&gt; clazz = Class.forName("User");
+
+        User u = (User) clazz.getDeclaredConstructor().newInstance(); // 只要默认构造
+        System.out.println(u);                                        // User [age=0, name=null]
+
+        for (Constructor&lt;?&gt; c : clazz.getConstructors()) {             // 枚举 public 构造器
+            StringBuilder sb = new StringBuilder("cons(");
+            for (Class&lt;?&gt; p : c.getParameterTypes()) sb.append(p.getSimpleName()).append(",");
+            System.out.println(sb.append(")"));
+        }
+
+        u = (User) clazz.getConstructor(String.class).newInstance("Rollen");
+        System.out.println(u);                                        // User [age=0, name=Rollen]
+        u = (User) clazz.getConstructor(int.class, String.class).newInstance(20, "Rollen");
+        System.out.println(u);                                        // User [age=20, name=Rollen]
+
+        Method m = clazz.getMethod("toString");                       // 按名字找方法
+        System.out.println(m.invoke(u));                              // 在指定对象上执行
+
+        Field age = clazz.getDeclaredField("age");                    // 私有字段也拿得到
+        age.setAccessible(true);                                      // 关掉访问检查
+        age.set(u, 99);
+        System.out.println(age.get(u));                               // 99
+    }
+}
+</code></pre>
+<p>预期输出（<code>getConstructors()</code> 的返回顺序不保证，你那台机器的三行顺序可能不同）：</p>
+<pre data-no-enhance="1"><code>User [age=0, name=null]
+cons(String,)
+cons(int,String,)
+cons()
+User [age=0, name=Rollen]
+User [age=20, name=Rollen]
+User [age=20, name=Rollen]
+99
+</code></pre>
+</p>
+<h2>再往下看：反射的五件事和它的“零件”</h2>
+<p>把上面的用法归类，反射的核心能力就是五条，且全部发生在运行时：① 判断任意一个对象属于哪个类；② 构造任意一个类的对象；③ 判断任意一个类有哪些成员变量和方法；④ 调用任意一个对象的方法；⑤ 生成动态代理。</p>
+<p>支撑它们的类也很固定：<code>java.lang.Class</code> 是说明书本体；<code>java.lang.reflect.Constructor</code> 代表构造方法；<code>Field</code> 代表成员变量；<code>Method</code> 代表方法；<code>Modifier</code> 负责把整数形式的修饰符翻译成 <code>public</code>、<code>private</code> 这类可读文字。一个类本就是由成员变量、方法、构造方法等部分组成，反射无非是“加载类，并把这些部分解剖出来”。</p>
+<p>为什么框架离不开它？设想甲要用乙写的类，但乙还没写完。甲只要在代码里直接引用那个类，编译就过不去；改成把类名写成字符串、用反射去拿，甲就能先把自己这部分编过、跑起来。</p>
+<pre data-no-enhance="1"><code class="language-java">Class&lt;?&gt; c = Class.forName("User");
+for (Field f : c.getDeclaredFields())   // 本类声明的全部字段（含 private）
+    System.out.println(Modifier.toString(f.getModifiers()) + " "
+            + f.getType().getName() + " " + f.getName());
+for (Method m : c.getMethods()) {       // public 方法，含从父类继承来的
+    System.out.print(m.getReturnType().getName() + " " + m.getName() + "(");
+    for (Class&lt;?&gt; p : m.getParameterTypes()) System.out.print(p.getName() + ",");
+    System.out.print(")");
+    for (Class&lt;?&gt; e : m.getExceptionTypes()) System.out.print(" throws " + e.getName());
+    System.out.println();
+}
+</code></pre>
+<p>输出会很长（<code>getMethods()</code> 会把 <code>Object</code> 继承来的方法一并列出），开头几行形如：</p>
+<pre data-no-enhance="1"><code>private int age
+private java.lang.String name
+public java.lang.String toString()
+public final void java.lang.Object.wait() throws java.lang.InterruptedException
+</code></pre>
+<p>这也解释了 IDE 里的日常现象：你在对象后敲一个点，编辑器立刻把可用的方法和属性列出来，背后靠的正是这种“对已有对象的自审”。</p>
+</p>
+<h2>对比</h2>
+<p>同样是“执行一段逻辑”，三条路线的差别不在写法，而在<strong>什么时候决定</strong>：</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>普通调用 <code>new</code> + 点号</th>
+<th>反射调用</th>
+<th>动态代理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>决定的时刻</td>
+<td>编译期写死</td>
+<td>运行时按字符串决定</td>
+<td>运行时才生成实现类</td>
+</tr>
+<tr>
+<td>编译期检查</td>
+<td>有，名字写错编不过</td>
+<td>没有，错了要跑起来才报</td>
+<td>接口方法有，实现由运行时拼</td>
+</tr>
+<tr>
+<td>访问 <code>private</code></td>
+<td>不行</td>
+<td><code>setAccessible(true)</code> 后可以</td>
+<td>取决于处理器怎么写</td>
+</tr>
+<tr>
+<td>性能</td>
+<td>最快</td>
+<td>较慢（查找 + 访问检查 + 参数包装）</td>
+<td>更慢（多一层转发）</td>
+</tr>
+<tr>
+<td>典型用途</td>
+<td>日常业务代码</td>
+<td>框架装配、注解处理、通用工具</td>
+<td>AOP、事务、日志</td>
+</tr>
+</tbody>
+</table>
+<p>一句话口诀：<strong>编译期能定的就用普通调用，只有运行时才知道的才交给反射，而代理是在反射之上再加一层“转发”。</strong></p>
+</p>
+<h2>实战：手写一个最小动态代理</h2>
+<p>动态代理要三样东西：一个接口、一个真实实现、一个 <code>InvocationHandler</code> 子类（代理上发生的每次调用都交给它的 <code>invoke</code> 处理）。真正的代理对象由 <code>Proxy.newProxyInstance</code> 在运行时生成。</p>
+<pre data-no-enhance="1"><code class="language-java">import java.lang.reflect.*;
+
+interface Subject { String say(String name, int age); }
+
+class RealSubject implements Subject {
+    public String say(String name, int age) { return name + " " + age; }
+}
+
+class LogHandler implements InvocationHandler {
+    private final Object target;
+    LogHandler(Object target) { this.target = target; }
+    public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+        System.out.println("调用前：" + method.getName());
+        Object result = method.invoke(target, args);
+        System.out.println("调用后：" + result);
+        return result;
+    }
+}
+
+public class Main {
+    public static void main(String[] args) {
+        Subject real = new RealSubject();
+        Subject proxy = (Subject) Proxy.newProxyInstance(
+                real.getClass().getClassLoader(),      // 谁来加载这个代理类
+                real.getClass().getInterfaces(),       // 代理要实现哪些接口
+                new LogHandler(real));                 // 调用转发给谁
+        System.out.println(proxy.say("Rollen", 20));
+    }
+}
+</code></pre>
+<p>预期输出：</p>
+<pre data-no-enhance="1"><code>调用前：say
+调用后：Rollen 20
+Rollen 20
+</code></pre>
+<p>这里的“类加载器”负责把字节码读进 JVM，常见有三类：Bootstrap ClassLoader 用 C++ 实现，加载最核心的类，开发中基本见不到；Extension（JDK 9 后叫 Platform）ClassLoader 加载扩展目录下的类；AppClassLoader 加载 classpath 上的类，是最常用的默认加载器，上面的代理类正是由它加载的。</p>
+<details>
+<summary>先想 10 秒：为什么 <code>proxy</code> 的类名不是 RealSubject？</summary>
+<p>因为 <code>Proxy.newProxyInstance</code> 在运行时生成并加载了一个全新的类，它实现了 <code>Subject</code> 接口，方法体里统一把调用转交给 <code>LogHandler.invoke</code>。所以你在 <code>proxy</code> 上调任何接口方法，实际执行的都是同一个 <code>invoke</code>。</p>
+</details>
+</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li>错：以为 <code>clazz.newInstance()</code> 就等于 <code>new</code>。对：它只找无参构造，构造器内部抛出的异常会原样传播给调用者，JDK 9 起已标记过时；正确写法是 <code>clazz.getDeclaredConstructor().newInstance()</code>，还能配合 <code>setAccessible(true)</code> 调私有构造。</li>
+<li>错：以为 <code>getFields()</code> 和 <code>getDeclaredFields()</code> 差不多。对：<code>getFields()</code> 只要 <code>public</code>，但包含继承与接口来的；<code>getDeclaredFields()</code> 要本类声明的全部（含 <code>private</code>），却不含继承来的。方法上的 <code>getMethods()</code> / <code>getDeclaredMethods()</code> 同理。</li>
+<li>错：以为能改 <code>private</code> 就说明封装没意义。对：<code>setAccessible(true)</code> 关掉的是“访问检查”这道门，不是把权限本身改掉；JDK 9 引入模块系统后，访问其他模块未导出包里的私有成员会被直接拒绝（抛 <code>InaccessibleObjectException</code>）。</li>
+<li>错：以为反射里名字写错会像普通调用那样编译报错。对：<code>ClassNotFoundException</code>、<code>NoSuchMethodException</code>、<code>NoSuchFieldException</code> 全是受检异常（编译期必须处理），而且反射调用没有编译期类型检查，参数类型对不上也要跑到那一步才发现。</li>
+</ul>
+</p>
+<h2>再深入一点：两个常被忽略的边界</h2>
+<p>第一，三种拿 <code>Class</code> 的写法不只是写法不同：</p>
+<table>
+<thead>
+<tr>
+<th>写法</th>
+<th>前提</th>
+<th>是否触发类的静态初始化</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Class.forName("全限定类名")</code></td>
+<td>只要知道字符串</td>
+<td>会（默认 <code>initialize=true</code>）</td>
+</tr>
+<tr>
+<td><code>对象.getClass()</code></td>
+<td>手上已经有对象</td>
+<td>类早就初始化过了</td>
+</tr>
+<tr>
+<td><code>类名.class</code></td>
+<td>编译期能引用该类</td>
+<td>不会</td>
+</tr>
+</tbody>
+</table>
+<p>把静态初始化代码块里的日志当成时机探针，你会看到 <code>Class.forName</code> 立刻触发它，而 <code>类名.class</code> 不会。</p>
+<p>第二，同一份字节码被两个不同的类加载器加载，会得到两个不相等的 <code>Class</code> 对象，此时 <code>==</code> 为 <code>false</code>，强转还会抛 <code>ClassCastException</code>——这就是“同一个类名却是两个类”的由来。另外，泛型信息在字节码里被擦除，<code>getReturnType()</code> 只能给你 <code>List</code>，想拿到 <code>List&lt;String&gt;</code> 这种形状得用 <code>getGenericReturnType()</code>。</p>
+</p>
+<h2>一句话记住</h2>
+<p>反射就是在运行时按名字翻读类的那本“说明书”（<code>Class</code>、<code>Constructor</code>、<code>Field</code>、<code>Method</code>）并据此执行；换来的灵活，代价是丢掉编译期检查、性能，以及多出一层出错的可能。</p>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://docs.oracle.com/javase/tutorial/reflect/index.html">Oracle 官方反射教程</a></li>
+<li><a href="https://docs.oracle.com/javase/tutorial/">Oracle Java 官方教程总入口</a></li>
+<li><a href="https://docs.oracle.com/javase/8/docs/api/java/lang/Class.html">java.lang.Class 官方 API 文档</a></li>
+<li><a href="https://docs.oracle.com/javase/8/docs/api/java/lang/reflect/package-summary.html">java.lang.reflect 包总览</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/java-reflex/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/java-reflex/" title="java反射机制深入理解剖析" target="_blank" rel="external">https://www.pingquan.vip/java-reflex/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3522/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3522/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4773/" title="and_eq、or_eq、xor_eq：位运算替代记号"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2524/" title="Python3 日期和时间"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

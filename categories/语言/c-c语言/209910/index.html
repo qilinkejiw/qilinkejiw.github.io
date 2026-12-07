@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>缓冲区与管道：stdio、PIPE_BUF 与 splice 的边界 | 麒麟科技</title>
+  <meta name="description" content="这一篇补齐 IO 优化里很容易被跳过的一层：缓冲区与管道。学…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="缓冲区与管道：stdio、PIPE_BUF 与 splice 的边界">
+  <meta property="og:url" content="https://www.pingquan.vip/buffer-pipe-guide/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这一篇补齐 IO 优化里很容易被跳过的一层：缓冲区与管道。学…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/buffer-pipe-guide/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/11/io-buffer-chain.png">
+  <meta property="article:published_time" content="2012-05-26T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T05:06:25">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="IO优化">
+  <meta property="article:tag" content="splice">
+  <meta property="article:tag" content="管道">
+  <meta property="article:tag" content="缓冲区">
+  <meta property="article:tag" content="零拷贝">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/11/io-buffer-chain.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-209910" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/buffer-pipe-guide/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">缓冲区与管道：stdio、PIPE_BUF 与 splice 的边界</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/buffer-pipe-guide/" target="_blank">
+            <time datetime="2012-05-26T09:00:00" itemprop="datePublished">2012-05-26</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/io%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">IO优化</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/splice/" rel="tag" target="_blank">splice</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%ae%a1%e9%81%93/" rel="tag" target="_blank">管道</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%93%e5%86%b2%e5%8c%ba/" rel="tag" target="_blank">缓冲区</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e9%9b%b6%e6%8b%b7%e8%b4%9d/" rel="tag" target="_blank">零拷贝</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/buffer-pipe-guide/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/buffer-pipe-guide/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/buffer-pipe-guide/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这一篇补齐 IO 优化里很容易被跳过的一层：缓冲区与管道。学完你能说清一次 <code>write</code> 到底经过几层缓冲、管道为什么有 64KB 的“常识”、以及 <code>splice</code> 省掉的是哪一次拷贝。</em></p>
+</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/11/io-buffer-chain.png" alt="一次 write 的缓冲链示意图" width="1600" height="840" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：应用缓冲区 → stdio → page cache → 块层 → 设备</figcaption></figure>
+<h2>先看结论</h2>
+<ul>
+<li><code>write()</code> 成功通常只表示数据进入了内核 page cache，不代表已经写到盘上。</li>
+<li>stdio 的 <code>FILE</code> 缓冲是用户态缓冲；<code>fflush</code> 只把它推进内核，不等于持久化。</li>
+<li>Linux 管道容量默认约 64KB（16 个页），单次原子写上限是 <code>PIPE_BUF</code>（通常 4096 字节）。</li>
+</p>
+<li><code>splice</code>/<code>vmsplice</code> 的价值是减少用户态与内核态之间的数据拷贝，而不是让磁盘变快。</li>
+</ul>
+<h2>四层缓冲，各管一段</h2>
+<p>应用自己可能有一块发送缓冲区；<code>fwrite</code> 又经过 stdio 的 <code>FILE</code> 缓冲；进入内核后是 page cache；再往下是块层合并与设备队列。每一层都解决不同问题：应用缓冲负责批量，stdio 负责格式化与小块合并，page cache 负责缓存与回写，块层负责排序和合并。</p>
+<p>排障时先问“数据卡在哪一层”。如果 <code>write</code> 返回很快但进程退出后文件为空，通常是 stdio 缓冲没刷；如果 <code>write</code> 偶发阻塞，可能是脏页达到上限触发同步回写；如果 <code>fsync</code> 很慢，问题已经落到设备与持久化屏障。</p>
+</p>
+<h2>stdio 缓冲：全缓冲、行缓冲、无缓冲</h2>
+<p>终端上的 stdout 默认行缓冲，重定向到文件后变成全缓冲；<code>setvbuf</code> 可以显式设置。日志程序最常见的错误是“我明明 printf 了，为什么文件里没有”，原因就是进程异常退出时没有 <code>fflush</code>，用户态缓冲直接丢了。</p>
+<pre><code class="language-c">setvbuf(fp, NULL, _IOFBF, 1 &lt;&lt; 20);  // 全缓冲，适合批量写
+setvbuf(fp, NULL, _IONBF, 0);        // 无缓冲，适合必须立刻可见的少量日志
+fflush(fp);                          // 只推进到内核，不是 fsync
+</code></pre>
+<h2>管道：容量、原子性与背压</h2>
+</p>
+<p>匿名管道是内核里的一块环形缓冲区。默认容量通常是 16 个页，也就是 64KB 左右；但这不是语言标准，不同内核、不同配置可能不同。需要更大容量时可用 <code>fcntl(fd, F_SETPIPE_SZ, size)</code>，上限受 <code>/proc/sys/fs/pipe-max-size</code> 约束。</p>
+<p><code>PIPE_BUF</code> 决定“一次写是否原子”：小于等于 4096 字节的单次写不会被其他写者插入；超过后多进程并发写可能交错。做多写者日志汇聚时，按 <code>PIPE_BUF</code> 切块比盲目加大缓冲更可靠。</p>
+<pre><code class="language-c">int sz = fcntl(fd[1], F_SETPIPE_SZ, 1 &lt;&lt; 20); // 请求 1MB，实际值看返回值
+if (sz &lt; 0) perror("F_SETPIPE_SZ");           // 可能受权限或上限限制
+</code></pre>
+<p>管道满后写者会阻塞，读端慢就会把背压传回上游。这是特性不是 bug：它防止生产速度无限超过消费速度。若业务不能阻塞，应改成非阻塞 fd + epoll，并自己管理待写队列。</p>
+<h2>splice / vmsplice 省了什么</h2>
+<p>普通做法是“设备 → 内核页 → 用户缓冲 → 内核 socket 缓冲”，中间有两次用户态拷贝。<code>splice</code> 在支持的文件描述符之间移动页引用，让数据不必经过用户态；<code>vmsplice</code> 则把用户页“借”给内核。它们适合大块转发、代理和日志搬运，不适合需要逐字节解析的场景。</p>
+</p>
+<pre><code class="language-c">// 简化示意：从文件 fd 搬到 socket fd，不经过用户缓冲
+while ((n = splice(in_fd, NULL, out_fd, NULL, 1 &lt;&lt; 20, SPLICE_F_MOVE)) &gt; 0) {}
+</code></pre>
+<p>注意：<code>splice</code> 对文件描述符类型有限制，管道通常是中转站；<code>vmsplice</code> 的页生命周期与用户缓冲绑定，改完数据要及时处理映射关系。性能收益要用 <code>strace</code>、<code>perf</code> 和实际吞吐验证，不能只看“零拷贝”三个字。</p>
+</p>
+<h2>调优检查表</h2>
+</p>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>先看什么</th>
+<th>常见动作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>写完文件为空</td>
+<td>是否 <code>fflush</code>/<code>fclose</code></td>
+<td>关键日志用无缓冲或显式刷</td>
+</tr>
+<tr>
+<td>写入偶发卡顿</td>
+<td><code>/proc/meminfo</code> 的 Dirty/Writeback</td>
+<td>控制写入速率，调整脏页水位</td>
+</tr>
+<tr>
+<td>管道吞吐上不去</td>
+<td>管道容量、读者速度</td>
+<td>增大 <code>F_SETPIPE_SZ</code>，或改批量传输</td>
+</tr>
+<tr>
+<td>大块转发 CPU 高</td>
+<td>是否多次用户态拷贝</td>
+<td>评估 <code>splice</code>/<code>sendfile</code></td>
+</tr>
+</tbody>
+</table>
+<details>
+<summary>想一想：<code>fflush</code> 之后掉电，数据还在吗？</summary>
+<p>不一定。<code>fflush</code> 只把 stdio 缓冲推进 page cache；要等 <code>fsync</code>/<code>fdatasync</code> 返回，才谈得上持久化。两者解决的是不同层的问题。</p>
+</details>
+<h2>一句话记住</h2>
+<p><strong>缓冲优化不是“把缓冲调大”，而是先确认数据卡在哪一层，再用合适的批量、背压和持久化点。</strong></p>
+<p><br />
+<!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">版权声明</div>
+<p>本文为本站原创整理，欢迎分享（请注明出处）。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/buffer-pipe-guide/" title="缓冲区与管道：stdio、PIPE_BUF 与 splice 的边界" target="_blank" rel="external">https://www.pingquan.vip/buffer-pipe-guide/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/209910/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/209910/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/209914/" title="持久化与文件系统：fsync、O_DIRECT 与崩溃一致性"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/185956/" title="共享内存选型与扩容：mmap、/dev/shm、shm_open、SysV、memfd 全对比"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

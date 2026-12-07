@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>字符串与容器：按访问模式选型 | 麒麟科技</title>
+  <meta name="description" content="这篇讲解适合已经会写基本循环、但选容器还停留在“背复杂度”的…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="字符串与容器：按访问模式选型">
+  <meta property="og:url" content="https://www.pingquan.vip/cpp-perf-guide-container/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇讲解适合已经会写基本循环、但选容器还停留在“背复杂度”的…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/cpp-perf-guide-container/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-perf-guide-container-diagram.png">
+  <meta property="article:published_time" content="2024-02-26T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T07:09:09">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++ 性能优化">
+  <meta property="article:tag" content="STL">
+  <meta property="article:tag" content="容器">
+  <meta property="article:tag" content="性能优化">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-perf-guide-container-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-43693" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/cpp-perf-guide-container/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">字符串与容器：按访问模式选型</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/cpp-perf-guide-container/" target="_blank">
+            <time datetime="2024-02-26T09:00:00" itemprop="datePublished">2024-02-26</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c-%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">C++ 性能优化</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/stl/" rel="tag" target="_blank">STL</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%ae%b9%e5%99%a8/" rel="tag" target="_blank">容器</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">性能优化</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/cpp-perf-guide-container/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/cpp-perf-guide-container/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/cpp-perf-guide-container/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇讲解适合已经会写基本循环、但选容器还停留在“背复杂度”的 C++ 学习者；建议按顺序阅读，先做文中的 10 秒思考，再看解释。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能把需求拆成“顺序/随机、尾部/中间、是否要稳定迭代器、是否并发”四个问题，快速缩小候选范围。</li>
+<li>能说清 <code>vector</code> 扩容拷贝与迭代器失效的原因，以及 <code>reserve</code> 的作用边界。</li>
+<li>能区分 <code>unordered_map</code>（平均 O(1) 的无序查找）与 <code>map</code>（有序遍历与范围查询）。</li>
+<li>能写一个排除扩容与构造干扰的小型基准，并报告中位数与离散程度。</li>
+<li>能判断缓存局部性、分配器、并发怎样改变“只看复杂度”的结论。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-perf-guide-container-diagram.png" alt="先建立直觉：选容器像选仓库货架（示意图）" width="2000" height="1360" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：选容器像选仓库货架</figcaption></figure>
+</p>
+<h2>先建立直觉：选容器像选仓库货架</h2>
+<p>把数据想成一批包裹，容器就是仓库。选哪种货架，取决于你每天怎么取、怎么放，而不是单纯比“宣传多快”。先回答四个问题：</p>
+<ul>
+<li>主要访问是<strong>顺序遍历</strong>（从前往后一路扫），还是<strong>随机查找</strong>（按编号直接取）？</li>
+<li>写入集中在<strong>尾部</strong>，还是经常在<strong>中间</strong>插入删除？</li>
+<li>手里的“取件单”（<strong>迭代器</strong>，即指向容器某位置、可读写元素的轻量对象）在插入删除后还要继续有效吗？</li>
+<li>会有多个线程同时读写吗？</li>
+</ul>
+<p>把这四个问题答完，答案通常只剩一两个。</p>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>如果需求是“顺序遍历 + 尾部追加”，默认选 <code>std::vector</code>：它把元素放在一段连续内存里，CPU 能预取相邻数据。下面是一个最小例子。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;vector&gt;
+
+int main() {
+    std::vector&lt;int&gt; scores;
+    scores.reserve(4);                  // 先备好容量，避免追加时反复搬家
+    for (int s : {92, 85, 97, 88}) {
+        scores.push_back(s);            // 只在尾部追加
+    }
+
+    for (std::size_t i = 0; i &lt; scores.size(); ++i) {
+        std::cout &lt;&lt; scores[i] &lt;&lt; " ";  // 顺序遍历 + 随机访问
+    }
+    std::cout &lt;&lt; "n";
+    return 0;
+}
+</code></pre>
+<p>预期输出：</p>
+<pre><code>92 85 97 88
+</code></pre>
+<details>
+<summary>先想 10 秒：去掉 <code>reserve(4)</code>，输出会变吗？</summary>
+<p>输出不会变。差异在内部：没有足够容量时，<code>push_back</code> 会申请更大的连续内存，把旧元素逐个移动或复制过去，并让原有迭代器、指针、引用失效；<code>reserve</code> 一次性备好容量可避免这种重复扩容拷贝，但不能阻止 <code>insert</code>、<code>erase</code> 按规则造成迭代器失效。</p>
+</details>
+</p>
+<h2>再往下看：大 O 管增长趋势，缓存管实际常数</h2>
+<p>复杂度只说明数据量翻倍时时间大约怎么涨，不能直接比谁更快。真正拉开差距的是内存访问方式。</p>
+<ul>
+<li><strong>连续内存与缓存</strong>：<code>vector</code> 的元素紧挨着，CPU 按缓存行一次取一批；<code>list</code>、<code>map</code>、跳表等节点型结构要靠指针跳到分散节点，容易缓存未命中。</li>
+<li><strong>小数据下线性查找可能反超哈希</strong>：哈希查找要先算哈希、定位桶；当 N 很小时，这些固定成本可能比 <code>vector</code> 连续扫描还高。</li>
+<li><strong>分配器</strong>：节点型容器常为每个节点调用 <code>malloc</code>，分配器是隐藏瓶颈；有时换分配策略比换容器更有效。</li>
+</ul>
+<details>
+<summary>先想 10 秒：只有 8 个整数，<code>unordered_map</code> 一定比 <code>vector</code> 线性查找快吗？</summary>
+<p>不一定。8 个元素规模太小，<code>vector</code> 连续扫描可能全部命中缓存；哈希还要算哈希、访问桶、处理冲突，固定开销反而吃亏。规模变大后，哈希平均 O(1) 的优势才逐渐体现。</p>
+</details>
+<table>
+<thead>
+<tr>
+<th>容器</th>
+<th>随机访问 / 按键查找</th>
+<th>头 / 尾操作</th>
+<th>中间插入删除</th>
+<th>遍历顺序与迭代器</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>vector</code></td>
+<td>O(1)，连续内存</td>
+<td>尾插均摊 O(1)；无直接 push_front</td>
+<td>O(n)（搬移元素）</td>
+<td>顺序遍历最快；扩容或中间插删会使相应迭代器失效</td>
+</tr>
+<tr>
+<td><code>deque</code></td>
+<td>O(1)，多一次间接</td>
+<td>头尾均摊 O(1)</td>
+<td>O(n)</td>
+<td>分块顺序遍历；两端插删也可能使迭代器失效</td>
+</tr>
+<tr>
+<td><code>list</code></td>
+<td>不支持，按位置需 O(n)</td>
+<td>头尾 O(1)</td>
+<td>已知位置 O(1)，需先 O(n) 定位</td>
+<td>可双向遍历；插删不失效其他迭代器</td>
+</tr>
+<tr>
+<td><code>unordered_map</code></td>
+<td>按键查找平均 O(1)</td>
+<td>无顺序概念</td>
+<td>平均 O(1)；rehash 有整体开销</td>
+<td>无序遍历；rehash 使迭代器全部失效</td>
+</tr>
+<tr>
+<td><code>map</code></td>
+<td>按键查找 O(log n)</td>
+<td>首尾迭代器 O(1)</td>
+<td>O(log n)</td>
+<td>按键升序遍历；插删不失效其他迭代器</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：连续遍历选 <code>vector</code>，两头进出选 <code>deque</code>，中间稳定插删选 <code>list</code>，无序查找选 <code>unordered_map</code>，有序范围选 <code>map</code>。</p>
+</p>
+<h2>对比：按访问模式选结构</h2>
+<table>
+<thead>
+<tr>
+<th>需求</th>
+<th>优先选择</th>
+<th>原因</th>
+<th>要验证的代价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>顺序遍历、尾部追加</td>
+<td><code>std::vector</code></td>
+<td>连续内存，预取友好</td>
+<td>扩容拷贝、迭代器失效</td>
+</tr>
+<tr>
+<td>两端进出</td>
+<td><code>std::deque</code></td>
+<td>分块存储，头尾 O(1)</td>
+<td>随机访问多一次间接</td>
+</tr>
+<tr>
+<td>频繁中间插入且需稳定迭代器</td>
+<td><code>std::list</code></td>
+<td>节点不移动</td>
+<td>指针跳转、每节点额外开销</td>
+</tr>
+<tr>
+<td>平均 O(1) 查找</td>
+<td><code>unordered_map</code></td>
+<td>哈希定位</td>
+<td>哈希、桶、内存与最坏情况</td>
+</tr>
+<tr>
+<td>有序遍历与范围查询</td>
+<td><code>std::map</code>（通常为红黑树）/ 跳表</td>
+<td>有序结构</td>
+<td>常数大、指针多</td>
+</tr>
+<tr>
+<td>磁盘或页式存储</td>
+<td>B+ 树</td>
+<td>高扇出、减少 I/O</td>
+<td>分裂、写放大</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>顺序追加认 vector，两头进出 deque；中间插且要稳定找 list；无序遍历哈希快，有序范围找 map/跳表；落到磁盘想 B+。复杂度定趋势，缓存定常数。</strong></p>
+</p>
+<h2>实战：写一个不骗自己的基准</h2>
+<p>要确认选型，就按真实访问模式做小规模测量。规则如下：</p>
+<ol>
+<li>用真实或接近真实分布的数据，不用 <code>0</code> 到 <code>N</code> 的顺序键“作弊”。</li>
+<li>同时测四件事：查找、插入、遍历、峰值内存。</li>
+<li>把构造与析构排除在计时区间之外，但单独记录它们的成本。</li>
+<li>固定随机种子，多次运行后报告中位数与离散程度。</li>
+<li>用 <code>reserve</code> 排除扩容干扰后，再比较容器本身。</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>易混点</th>
+<th>直觉说法</th>
+<th>更准确的说法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>链表中间插入</td>
+<td>O(1)，所以一定最快</td>
+<td>已知位置才 O(1)，还要先 O(n) 找到位置；节点分配与指针跳转也是成本</td>
+</tr>
+<tr>
+<td>小数据选哈希</td>
+<td><code>unordered_map</code> 总是更快</td>
+<td>哈希的固定开销可能高于 <code>vector</code> 连续扫描，规模要大到覆盖固定成本</td>
+</tr>
+<tr>
+<td><code>reserve</code> 的作用</td>
+<td>reserve 过，迭代器就永远安全</td>
+<td>只能避免容量不足引发重分配；insert、erase 仍按规则使迭代器失效</td>
+</tr>
+<tr>
+<td>复杂度与实速</td>
+<td>O 越小就一定越快</td>
+<td>大 O 只看增长趋势，缓存、分配器、并发决定实际常数</td>
+</tr>
+<tr>
+<td>基准数据</td>
+<td>顺序键 0..N 最有代表性</td>
+<td>固定随机种子，报告中位数与离散程度，才接近真实访问模式</td>
+</tr>
+</tbody>
+</table>
+<p>要点：先分清“趋势”与“常数”，再做测量、再下结论。</p>
+</p>
+<h2>易错点：先看错法，再看对法</h2>
+<ul>
+<li>错：“链表插入复杂度 O(1)，所以中间插入一定最快。” 对：还要先花 O(n) 找到插入位置，节点分配和指针跳转也可能拖慢实际速度。</li>
+<li>错：“数据少也默认用 <code>unordered_map</code>。” 对：小规模且以遍历为主时，连续内存的 <code>vector</code> 常更快。</li>
+<li>错：“基准用顺序键 <code>0..N</code> 最有代表性。” 对：顺序键会掩盖哈希冲突、缓存和真实访问差异；应固定随机种子并看离散程度。</li>
+<li>错：“只要 <code>reserve</code> 过，迭代器就永远安全。” 对：<code>reserve</code> 只能避免容量不足引发的重分配；插入、删除仍按规则使相关迭代器失效。</li>
+</ul>
+</p>
+<h2>再深入一点：并发与分配器会改变结论</h2>
+<p>单线程测出的最快结构，放进并发环境不一定仍最快：</p>
+<ul>
+<li>多个线程写同一个容器需要加锁，锁竞争可能抵消结构优势；更常用<strong>分片</strong>（拆成多段分别加锁）或<strong>消息传递</strong>（线程间不共享可变容器）。</li>
+<li>有序并发索引可用 CAS 无锁跳表等结构：用原子操作避免整表锁，但实现取舍比普通跳表更多。</li>
+<li>节点型容器若卡在 <code>malloc</code>，换分配器（内存池、arena）常常比换容器更能提升性能。</li>
+</ul>
+</p>
+<h2>一句话记住</h2>
+<p>先描述访问模式，再选容器；复杂度看增长趋势，缓存、分配器和并发决定实际常数。</p>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://www.pingquan.vip/?p=4946" target="_blank" rel="noopener">std::list 的性能真相</a>：先破掉“链表插入一定快”的直觉。</li>
+<li><a href="https://www.pingquan.vip/?p=4948" target="_blank" rel="noopener">unordered_map 性能调优</a>：预留桶、控制负载因子、选好哈希。</li>
+<li><a href="https://www.pingquan.vip/?p=4567" target="_blank" rel="noopener">字符串与数值转换</a>：小字符串、格式化与解析中的隐藏分配。</li>
+<li><a href="https://www.pingquan.vip/?p=4706" target="_blank" rel="noopener">字符串比较与 SIMD</a>：为什么库函数能比手写循环快一个数量级。</li>
+<li><a href="https://www.pingquan.vip/?p=4998" target="_blank" rel="noopener">跳表详解</a>：结构、复杂度与工程实现。</li>
+<li><a href="https://www.pingquan.vip/?p=4967" target="_blank" rel="noopener">CAS 无锁跳表</a>、<a href="https://www.pingquan.vip/?p=4969" target="_blank" rel="noopener">InlineSkipList 源码导读</a>：并发有序索引的实现取舍。</li>
+<li><a href="https://www.pingquan.vip/?p=4971" target="_blank" rel="noopener">B+ 树、B 树与跳表</a>：存储引擎视角的选型。</li>
+<li><a href="https://zh.cppreference.com/w/cpp/">cppreference C++ 参考</a></li>
+<li>系列导航：<a href="https://www.pingquan.vip/?p=43693" target="_blank" rel="noopener">字符串与容器</a> ｜ <a href="https://www.pingquan.vip/?p=4998" target="_blank" rel="noopener">上一篇</a> ｜ <a href="https://www.pingquan.vip/?p=43139" target="_blank" rel="noopener">知识地图</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：43693），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/cpp-perf-guide-container/" title="字符串与容器：按访问模式选型" target="_blank" rel="external">https://www.pingquan.vip/cpp-perf-guide-container/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43693/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43693/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43716/" title="tcmalloc：线程缓存分配器实践"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43692/" title="CPU 与内存：缓存、分支与局部性"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

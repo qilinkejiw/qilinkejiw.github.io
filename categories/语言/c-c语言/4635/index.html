@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>heaptrack：定位内存分配热点与峰值 | 麒麟科技</title>
+  <meta name="description" content="这篇讲解写给正在排查内存增长问题的 C++ 工程师：先学会用…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="heaptrack：定位内存分配热点与峰值">
+  <meta property="og:url" content="https://www.pingquan.vip/heaptrack/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇讲解写给正在排查内存增长问题的 C++ 工程师：先学会用…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/heaptrack/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/heaptrack-diagram.png">
+  <meta property="article:published_time" content="2018-03-06T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T07:09:20">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="heaptrack">
+  <meta property="article:tag" content="perf">
+  <meta property="article:tag" content="内存优化">
+  <meta property="article:tag" content="性能优化">
+  <meta property="article:tag" content="性能分析">
+  <meta property="article:tag" content="火焰图">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/heaptrack-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-4635" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/heaptrack/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">heaptrack：定位内存分配热点与峰值</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/heaptrack/" target="_blank">
+            <time datetime="2018-03-06T09:00:00" itemprop="datePublished">2018-03-06</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/heaptrack/" rel="tag" target="_blank">heaptrack</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/perf/" rel="tag" target="_blank">perf</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%86%85%e5%ad%98%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">内存优化</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">性能优化</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%80%a7%e8%83%bd%e5%88%86%e6%9e%90/" rel="tag" target="_blank">性能分析</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%81%ab%e7%84%b0%e5%9b%be/" rel="tag" target="_blank">火焰图</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/heaptrack/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/heaptrack/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/heaptrack/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇讲解写给正在排查内存增长问题的 C++ 工程师：先学会用 heaptrack 找出“谁在分配”，再理解它为什么能看见这些分配。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>不改代码、不重新编译，直接对现有程序做一次堆分配剖析。</li>
+<li>读懂报告里的峰值、分配次数、泄漏量，并定位到源码行。</li>
+<li>区分“真泄漏”和“生命周期很短但仍伤害性能的临时分配”。</li>
+<li>用 <code>reserve</code>、移动语义和 RAII 降低分配热点，并用量化数据验证改进。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/heaptrack-diagram.png" alt="先建立直觉：给堆分配装一个登记台（示意图）" width="2000" height="1280" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：给堆分配装一个登记台</figcaption></figure>
+</p>
+<h2>先建立直觉：给堆分配装一个登记台</h2>
+<p>程序运行时，长期存在、大小不定的对象通常放在堆上。C++ 里写 <code>new</code>，一般会先调用 <code>operator new</code> 要一块原始内存，底层又落到 <code>malloc</code>；写 <code>delete</code> 则反向走到 <code>free</code>。所以只要截住 <code>malloc/free</code>，就能观察到大多数堆分配。</p>
+<p>可以这样类比：堆是仓库，<code>malloc/free</code> 是仓库管理员。heaptrack 像在管理员门口加了一个登记台：每次进出都记下数量、大小、时间和来路，再把请求转交给真正的管理员。它靠 <code>LD_PRELOAD</code> 这个动态链接器特性，让自己的共享库先加载，用同名函数盖过 glibc 的 <code>malloc/free</code>。</p>
+<details>
+<summary>先想 10 秒：不重新编译程序，为什么换掉 malloc 就能截获 C++ 的 new？</summary>
+<p>因为默认的全局 <code>operator new</code> 内部要调用 <code>malloc</code>。LD_PRELOAD 让 heaptrack 的 <code>malloc</code> 先被找到，程序里的 <code>new</code> 仍然指向标准符号，最终却会进入 heaptrack 的登记流程。</p>
+</details>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>先写一个故意漏掉释放、又带健康扩容的小程序：</p>
+<pre><code class="language-cpp">#include &lt;cstdlib&gt;
+#include &lt;vector&gt;
+#include &lt;iostream&gt;
+
+int main() {
+    char* p = static_cast&lt;char*&gt;(std::malloc(64));
+    for (int i = 0; i &lt; 64; ++i) {
+        p[i] = static_cast&lt;char&gt;(i);
+    }
+
+    std::vector&lt;int&gt; v;
+    for (int i = 0; i &lt; 10000; ++i) {
+        v.push_back(i);
+    }
+
+    std::cout &lt;&lt; v.size() &lt;&lt; 'n';
+    return 0;
+}</code></pre>
+<p>预期输出：<code>10000</code>。编译后套上工具：</p>
+<p><code>g++ -O2 -g demo.cpp -o demo</code>，再执行 <code>heaptrack ./demo</code>，最后用 <code>heaptrack_print</code> 查看生成的压缩记录。报告里会出现一处 64 字节的泄漏，并指到 <code>main</code> 中分配 <code>p</code> 的那一行；<code>vector</code> 虽然也反复扩容，但退出前都释放了，所以只影响峰值，不算泄漏。</p>
+<details>
+<summary>先想 10 秒：这段程序里，64 字节为什么算泄漏，vector 的扩容却不算？</summary>
+<p>泄漏看的是“退出时是否仍被持有”：<code>p</code> 从未 <code>free</code>，所以算泄漏；<code>vector</code> 的对象在 <code>main</code> 结束时会析构并归还内存，所以不进入泄漏统计。</p>
+</details>
+</p>
+<h2>再往下看：它凭什么看见你的 new</h2>
+<p>heaptrack 的核心是“符号拦截”。它记录每次分配请求的大小、调用栈和时间，再把请求转给真正的 <code>malloc/free</code>。抓调用栈是主要开销，通常让程序慢 1.5 到 3 倍；要把地址翻译成函数名和行号，编译时还需要保留调试信息，例如 <code>-O2 -g</code>。</p>
+<p>另一个关键设计是：heaptrack 自己也需要内存，却不能再次触发自己。因此它内部使用预分配缓冲或直接 <code>mmap</code> 管理数据，避免无限递归。报告中的 <code>peak</code> 是运行期瞬时最高占用，<code>leaked</code> 是退出时仍未释放的量，两者必须分开读。</p>
+</p>
+<h2>对比：heaptrack 与 Valgrind Massif</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>heaptrack</th>
+<th>Valgrind Massif</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>工作方式</td>
+<td>LD_PRELOAD 拦截 <code>malloc/free</code></td>
+<td>虚拟 CPU 动态翻译指令，外部观察堆</td>
+</tr>
+<tr>
+<td>记录精度</td>
+<td>记录每次分配事件</td>
+<td>定期快照，细小分配可能被平均掉</td>
+</tr>
+<tr>
+<td>运行开销</td>
+<td>约 1.5～3 倍</td>
+<td>约 20～100 倍</td>
+</tr>
+<tr>
+<td>查看体验</td>
+<td>自带火焰图和时间线</td>
+<td>主要靠文本报告或第三方可视化</td>
+</tr>
+<tr>
+<td>适用场景</td>
+<td>日常开发、压测中快速定位热点</td>
+<td>需要 Valgrind 全套工具或注入困难的场景</td>
+</tr>
+</tbody>
+</table>
+<p>一句话选型：追求“快、够用、能看趋势”优先 heaptrack；追求“覆盖更全、流程统一”再上 Massif。</p>
+<table>
+<thead>
+<tr>
+<th>指标</th>
+<th>含义</th>
+<th>排查动作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>peak</code></td>
+<td>运行期瞬时最高占用</td>
+<td>结合时间线定位峰值时刻，找撑起峰值的大对象</td>
+</tr>
+<tr>
+<td><code>leaked</code></td>
+<td>退出时仍未释放的总量</td>
+<td>按调用栈判断真泄漏，还是单例/全局缓存的常驻内存</td>
+</tr>
+<tr>
+<td><code>allocations</code></td>
+<td>累计分配次数</td>
+<td>按调用点排序，识别循环里的高频临时分配</td>
+</tr>
+<tr>
+<td><code>temporary allocations</code></td>
+<td>生命周期很短的分配</td>
+<td>重点关注字符串拼接、容器扩容等反复进出堆的路径</td>
+</tr>
+<tr>
+<td>调用栈</td>
+<td>分配发生的函数与源码行</td>
+<td>编译时保留 <code>-g</code>，从报告直接跳转定位</td>
+</tr>
+<tr>
+<td>运行开销</td>
+<td>通常让程序慢约 1.5～3 倍</td>
+<td>用同一负载比较优化前后，不把数值当绝对真值</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<code>peak</code> 看高峰，<code>leaked</code> 看退出，<code>allocations</code> 看次数。</p>
+</p>
+<h2>实战：把临时分配挤出来</h2>
+<p>下面这段代码不泄漏，但会产生大量只活一行代码的临时字符串：</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;string&gt;
+
+std::string build(int n) {
+    std::string s;
+    for (int i = 0; i &lt; n; ++i) {
+        std::string tmp = std::to_string(i) + ",";
+        s += tmp;
+    }
+    return s;
+}
+
+int main() {
+    std::cout &lt;&lt; build(10000).size() &lt;&lt; 'n';
+}</code></pre>
+<p>预期输出：<code>48890</code>。<code>std::to_string(i) + ","</code> 先生成一个临时 <code>string</code>，再复制进 <code>tmp</code>；<code>s += tmp</code> 还可能在容量不足时重新分配并拷贝全部旧内容。用 heaptrack 能看到同一调用点累计大量分配。</p>
+<details>
+<summary>先想 10 秒：tmp 每轮都被销毁，为什么报告里临时分配仍值得关注？</summary>
+<p>临时对象不造成泄漏，但会在高并发路径上频繁进出堆，加剧分配器锁竞争；同时扩容带来的旧数据拷贝会让累计分配量远大于最终字符串长度。</p>
+</details>
+<p>优化时先 <code>s.reserve(n * 6)</code> 预留容量，再改成 <code>s += std::to_string(i); s.push_back(',');</code>，避免制造中间 <code>string</code>。重新剖析后，分配次数和峰值会明显下降。</p>
+<table>
+<thead>
+<tr>
+<th>写法</th>
+<th>每次迭代的分配/复制</th>
+<th>对报告的影响</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>s += tmp;</code>（先拼出 <code>tmp</code>）</td>
+<td><code>to_string</code> 临时串 + 拼接结果，容量不足时复制旧串</td>
+<td>同一调用点累计大量临时分配，扩容让总分配远大于最终长度</td>
+</tr>
+<tr>
+<td>先 <code>s.reserve(n * 6)</code></td>
+<td>提前预留一次容量</td>
+<td>消除后续反复重分配，峰值更平稳</td>
+</tr>
+<tr>
+<td><code>s += std::to_string(i); s.push_back(',');</code></td>
+<td>不构造中间拼接串，但仍可能按需扩容</td>
+<td>减少临时分配；与 <code>reserve</code> 配合后分配次数明显下降</td>
+</tr>
+</tbody>
+</table>
+<p>要点：先消临时对象，再消扩容拷贝，最后用 heaptrack 对比验证。</p>
+</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>错误：</strong>Release 且不带 <code>-g</code> 就查泄漏，报告只剩地址。<strong>正确：</strong>用 <code>-O2 -g</code> 或 RelWithDebInfo。</li>
+<li><strong>错误：</strong>把“从未释放”一律当泄漏。<strong>正确：</strong>全局缓存、单例可能本来就要活到进程结束，要结合调用栈判断生命周期。</li>
+<li><strong>错误：</strong>自建内存池或直接 <code>mmap</code> 后，报告少了一大块却以为工具坏了。<strong>正确：</strong>这些路径绕过了 <code>malloc/free</code>，heaptrack 默认看不见，需临时改回标准分配器复现。</li>
+<li><strong>错误：</strong>只看峰值或只看总量，并把数字当绝对真值。<strong>正确：</strong>同时看峰值、泄漏和时间线，重点是比较哪个调用点最贵。</li>
+</ul>
+</p>
+<h2>再深入一点：brk、mmap 与堆的形态</h2>
+<p>glibc 管理堆时会分流：小块分配通常从 <code>brk</code> 扩展出的连续内存里切 chunk；超过一定阈值的大块则直接 <code>mmap</code> 单独申请。因此报告里少数大 <code>vector</code> 常决定峰值，海量小对象则决定分配次数和锁压力。C++11 以后，RAII、智能指针、移动语义和 <code>emplace_back</code> 能减少很多不必要的临时分配，工具应负责发现问题和验证改进，而不是掩盖设计缺陷。</p>
+</p>
+<h2>一句话记住</h2>
+<blockquote><p>heaptrack 是给 <code>malloc/free</code> 装的登记台：先看热点排序，再判断生命周期，最后用 <code>reserve</code> 和 RAII 验证优化。</p></blockquote>
+</p>
+<h2>延伸阅读</h2>
+<p><a href="https://zh.cppreference.com/w/cpp/">cppreference C++ 中文参考</a> ｜ <a href="https://zh.cppreference.com/w/cpp/memory/new/operator_new">operator new 文档</a></p>
+<p><!--cpp-perf-output-link--></p>
+<h2>把输出接成决策</h2>
+<p>读完这个工具的输出，先回答三件事：它证明了哪一类瓶颈？哪个字段最可能改变下一步？这次测量是否受 <code>-O0</code>、缺符号、冷缓存或后台噪声干扰？完整的作用/命令/字段/误读/下一步对照，见 <a href="https://www.pingquan.vip/?p=210424" target="_blank" rel="noopener">《性能工具输出图鉴》</a>。不要为了“多看一个数字”而同时开启多个重型工具；先用轻量采样定位，再用专项工具确认根因。</p>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：4635），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/heaptrack/" title="heaptrack：定位内存分配热点与峰值" target="_blank" rel="external">https://www.pingquan.vip/heaptrack/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4635/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4635/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4637/" title="llvm-mca 与 perf stat：微架构效率分析"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4633/" title="Perfetto：跨进程与系统级时间线分析"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

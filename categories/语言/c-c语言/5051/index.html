@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>内存对齐性能 | 麒麟科技</title>
+  <meta name="description" content="从默认对齐的“保底”作用讲到手动对齐：成员偏移与 padding、#pragma pack、位域布局，以及缓存行/伪共享、SIMD、跨行访存和 alignas 的取舍与验证方法。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="内存对齐性能">
+  <meta property="og:url" content="https://www.pingquan.vip/%e5%86%85%e5%ad%98-%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90-%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90%e6%80%a7%e8%83%bd/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="从默认对齐的“保底”作用讲到手动对齐：成员偏移与 padding、#pragma pack、位域布局，以及缓存行/伪共享、SIMD、跨行访存和 alignas 的取舍与验证方法。">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/%e5%86%85%e5%ad%98-%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90-%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90%e6%80%a7%e8%83%bd/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/e58685e5ad98-e58685e5ad98e5afb9e9bd90-e58685e5ad98e5afb9e9bd90e680a7e883bd-diagram.png">
+  <meta property="article:published_time" content="2024-02-26T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T07:09:12">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="C++11">
+  <meta property="article:tag" content="SIMD">
+  <meta property="article:tag" content="伪共享">
+  <meta property="article:tag" content="内存对齐">
+  <meta property="article:tag" content="性能优化">
+  <meta property="article:tag" content="缓存行">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/e58685e5ad98-e58685e5ad98e5afb9e9bd90-e58685e5ad98e5afb9e9bd90e680a7e883bd-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-5051" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/%e5%86%85%e5%ad%98-%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90-%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90%e6%80%a7%e8%83%bd/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">内存对齐性能</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/%e5%86%85%e5%ad%98-%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90-%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90%e6%80%a7%e8%83%bd/" target="_blank">
+            <time datetime="2024-02-26T09:00:00" itemprop="datePublished">2024-02-26</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c11/" rel="tag" target="_blank">C++11</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/simd/" rel="tag" target="_blank">SIMD</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e4%bc%aa%e5%85%b1%e4%ba%ab/" rel="tag" target="_blank">伪共享</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90/" rel="tag" target="_blank">内存对齐</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">性能优化</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%93%e5%ad%98%e8%a1%8c/" rel="tag" target="_blank">缓存行</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/%e5%86%85%e5%ad%98-%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90-%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90%e6%80%a7%e8%83%bd/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/%e5%86%85%e5%ad%98-%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90-%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90%e6%80%a7%e8%83%bd/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/%e5%86%85%e5%ad%98-%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90-%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90%e6%80%a7%e8%83%bd/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇文章写给想从“会写结构体”走到“能判断内存布局是否拖慢程序”的 C++ 开发者：先看地址规则，再看缓存行与 SIMD，最后用测量收口。</em></p>
+<p><strong>学完你能做什么：</strong></p>
+<ul>
+<li>能按 x86-64 常见 ABI 算出一个标准布局结构体的成员偏移、sizeof 与 padding，并用 static_assert/offsetof 验证。</li>
+<li>能区分“默认对齐解决单次访问正确性”和“手动对齐解决缓存行、伪共享、SIMD”两类问题。</li>
+<li>能判断一个 alignas 该写在哪、会不会影响分配器，以及它带来的空间和 TLB 代价。</li>
+<li>能用计时、perf stat、perf c2c 验证伪共享或跨行访问是否真的改善。</li>
+</ul>
+</p>
+<h2>1. 先建立直觉：对齐是“地址的整除约定”</h2>
+<p>把内存想成一排连续的货架格子。箱子不是随便压在两个格子中间，而是有“必须从某类格子的起点开始放”的约定。一个 int 要求起点是 4 的倍数，一个 32 字节 SIMD 向量要求起点是 32 的倍数，这个倍数就是对齐模数 k。若类型 T 的对齐要求是 k，任何 T 对象的首地址都必须能被 k 整除；<code>alignof(T)</code> 正是查询这个 k 的标准工具。</p>
+<p>结构体则像一组按声明顺序摆进格子的大小不同的箱子。前一个箱子结束后，如果下一个箱子的起点不满足它的整除要求，就在中间塞入填充字节（padding）；整个结构体结束后，还可能为了让总大小满足结构体自身的对齐要求，再补一段尾部 padding。</p>
+<blockquote>
+<p>对齐不是“把数据搬到某个神秘位置”，而是类型与地址之间的一条整除契约；padding 是让下一个成员重新满足契约的代价。</p>
+</blockquote>
+</p>
+<h2>2. 从最小例子开始：为什么是 8 不是 5</h2>
+<p>在常见的 x86-64 System V ABI 与 GCC/Clang 下，<code>int</code> 占 4 字节、对齐 4，<code>char</code> 占 1 字节、对齐 1。下面的结构体成员按声明顺序放置：成员 x 的偏移是 0，占 4 字节；成员 y 的偏移是 4，占 1 字节。此时总长只有 5 字节，但结构体的对齐值取成员最大对齐值 4，所以 sizeof 必须是 4 的整数倍，末尾补 3 字节尾部 padding。</p>
+<table>
+<thead>
+<tr>
+<th>成员或区域</th>
+<th>偏移</th>
+<th>占用字节</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>x（int）</td>
+<td>0</td>
+<td>4</td>
+</tr>
+<tr>
+<td>y（char）</td>
+<td>4</td>
+<td>1</td>
+</tr>
+<tr>
+<td>尾部 padding</td>
+<td>5</td>
+<td>3</td>
+</tr>
+<tr>
+<td>整个 Tiny</td>
+<td>0</td>
+<td>8</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-cpp">#include &lt;cstddef&gt;
+#include &lt;iostream&gt;
+#include &lt;type_traits&gt;
+
+struct Tiny { int x; char y; };
+
+static_assert(std::is_standard_layout_v&lt;Tiny&gt;);
+static_assert(offsetof(Tiny, x) == 0);
+static_assert(offsetof(Tiny, y) == 4);
+static_assert(sizeof(Tiny) == 8); // 常见 x86-64 ABI
+
+int main() {
+    std::cout &lt;&lt; sizeof(Tiny) &lt;&lt; ' ' &lt;&lt; alignof(Tiny) &lt;&lt; ' '
+              &lt;&lt; offsetof(Tiny, x) &lt;&lt; ' ' &lt;&lt; offsetof(Tiny, y) &lt;&lt; 'n';
+}
+</code></pre>
+<p>预期输出：<code>8 4 0 4</code>。请注意，标准并不保证所有平台都恰好是这组数字；这里说的是主流 x86-64 ABI 的结果，后面会用 static_assert 和 offsetof 把假设钉住。</p>
+<p>为什么需要对齐？一是平台原因：部分硬件不能访问任意地址上的任意类型，未对齐访问可能触发异常；二是性能原因：一个未对齐的 int 可能横跨两个自然对齐块，处理器需要拆分访问，再剔除或合并多余字节。x86 通常能容忍许多未对齐访问，但跨缓存行时仍可能付出明显代价；其他架构可能直接故障。不能把“x86 能跑”当成“所有平台都合法”。</p>
+<details>
+<summary>先想 10 秒：为什么 sizeof(Tiny) 不是成员大小简单相加的 5？</summary>
+<p>因为 x 之后 y 只占到偏移 4 的 1 个字节，但结构体自身的对齐值是 4；数组中的下一个 Tiny 必须从 4 的倍数开始，所以编译器在末尾补 3 字节，使 sizeof 成为 4 的倍数。</p>
+</details>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/e58685e5ad98-e58685e5ad98e5afb9e9bd90-e58685e5ad98e5afb9e9bd90e680a7e883bd-diagram.png" alt="默认对齐与手动对齐的分工（示意图）" width="2000" height="1280" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：默认对齐是保底，手动对齐是定向优化</figcaption></figure>
+</p>
+<h2>3. 原理：默认对齐只保证“不慢”，不保证“最快”</h2>
+<p>编译器默认按 ABI 给每个标量自然对齐，再让结构体的对齐值等于成员最大对齐值、sizeof 等于该对齐值的倍数。这套策略首先保证单个数据能被正确、合理地访问，避免一个标量横跨它自己的自然对齐块。它也会用 <code>max_align_t</code> 描述基础类型和默认分配路径通常能达到的最大对齐，x86-64 上常见是 16 字节；但 16 不是缓存行大小，更不是 SIMD 的通用答案。</p>
+<p>默认策略的局限在于它“通用而保守”：编译器不知道两个变量会被两个线程争抢，不知道你准备用 32 字节的 AVX 指令读取一段 float 数组，也不会为了保证热数据独占一行而主动重排你的结构体。一个 float 数组的每个元素只要求 4 字节对齐，连续元素之间没有填充；一个 16 字节对象即使按 8 或 16 字节对齐，也仍可能跨过缓存行边界。默认对齐只保证“基本访问不踩坑”，不会主动追求缓存命中率、向量化加载或跨核同步的极限。</p>
+<p>微软的文档也指出：大多数情况下默认对齐已经是最优的，无需关心；只有在明确知道底层硬件收益时，自定义对齐才可能带来显著提升。默认策略不考虑缓存行、SIMD 和跨核共享，所以它只能保证“不慢”，不能保证“最快”。</p>
+<p>因此，手动对齐不是替代默认规则，而是在你明确知道硬件约束时追加要求：让热数据完整落在缓存行内、让 SIMD 对齐加载成立、让并发变量不共享同一条缓存行。代价通常是 padding、更大的对象和更复杂的动态分配。</p>
+</p>
+<h2>4. 手动对齐的三大典型场景</h2>
+<h3>4.1 匹配缓存行，避免伪共享</h3>
+<p>CPU 以缓存行为单位搬运数据，常见行大小是 64 字节，也有 CPU 使用 128 字节。两个线程分别修改同一缓存行中的不同变量时，虽然变量互不相关，缓存一致性协议仍会反复让整行在核心之间失效、转移，这就是伪共享。变量本身没有共享，缓存行却被共享了。</p>
+<p>修复要同时做两件事：让高频并发变量各自从不同的缓存行开始，并让对象大小或成员间距真正占满一行。只在一个结构体上写 <code>alignas(64)</code>，但两个 atomic 成员仍相邻，它们还是可能落在同一行；只把变量写成 64 字节对齐、却不处理数组元素间距，也可能让相邻元素共享缓存行。对于按线程拆分的计数器，典型做法是使用带填充的 per-thread 对象，或者使用 <code>alignas(64) std::atomic&lt;long long&gt;</code> 的独立变量并确认布局。</p>
+<p>验证不能只看“应该更快”。可以比较加/不加填充的耗时，多次运行并固定 CPU 频率、减少后台噪声；再用 <code>perf stat -e cache-misses,cache-references</code> 观察趋势，必要时用 <code>perf c2c</code> 查找跨核缓存行争用。不同机器、不同线程绑定方式会改变结果，测量比背结论重要。</p>
+<details>
+<summary>先想 10 秒：只给结构体写 alignas(64)，为什么仍可能有伪共享？</summary>
+<p>alignas 只约束对象“从哪里开始”，不改变成员之间的相对位置。若两个高频写入的成员仍相邻，它们会落在同一条缓存行；要让它们分开，需要让成员间距或对象大小真正占满缓存行，或者把它们拆成两个独立对象/数组元素。对齐与填充要一起做。</p>
+</details>
+<h3>4.2 满足 SIMD 的硬性要求</h3>
+<p>SSE 的 128 位加载通常要求 16 字节对齐，AVX 的 256 位加载要求 32 字节对齐，AVX-512 的 512 位加载要求 64 字节对齐。默认 float 只有 4 字节对齐，远不足以让 <code>_mm256_load_ps</code> 合法工作；对未对齐地址使用 aligned load，可能触发通用保护故障，而不是“稍微慢一点”。对应的 <code>_mm256_loadu_ps</code> 是 unaligned load，不要求 32 字节对齐，但在跨缓存行等情况下可能更慢。</p>
+<p>因此，<code>alignas(32) float a[8]</code> 的价值是给一条 32 字节向量读取提供地址保证；如果数组更长，连续 8 个 float 一组的向量块也必须保持在 32 字节边界上。编译器自动向量化时经常使用 unaligned load，或生成带运行时检查的版本；只有当你掌握了对齐不变量，才适合手工换成 aligned load。</p>
+<h3>4.3 避免跨缓存行、跨边界访存</h3>
+<p>现代 CPU 的取指/数据通路与缓存行宽度通常远大于单个标量；一次访问如果跨过缓存行边界，内存系统可能要取两条缓存行，带宽和延迟都会上升。这里要特别纠正一个常见口算：以 16 字节访问为例，起点 0x1004 覆盖 0x1004 到 0x1013，跨过 0x1010；起点 0x1008 覆盖 0x1008 到 0x1017，仍然跨过 0x1010。只有起点是 16 的倍数，例如 0x1000 或 0x1010，才完整落在一个 16 字节块内。若对象只有 8 字节，0x1008 才不跨 16 字节边界。把“0x1004 挪到 0x1008 就安全”当成通用结论是错的。</p>
+<p>缓存行同理：一个 16 字节访问从 0x1038 开始会跨过 0x1040 的行边界；从行首开始才不会跨行。对于频繁访问的小对象，可以让热字段集中在一个缓存行内，并用 <code>struct alignas(64) Hot { std::uint64_t seq, value; char pad[48]; };</code> 配合 <code>static_assert(sizeof(Hot) == 64)</code> 保证起点和占用。但要注意，alignas 只保证起点，不保证对象内部每个大字段都不跨行；如果一个对象本身大于一行，仍要重新审视字段分组。</p>
+<h3>小结：默认对齐是保底，手动对齐是定向优化</h3>
+<p>默认对齐保证正确、合理的基础访问，是“保底”；手动对齐是在明确缓存行、SIMD 或多核共享模式之后，用少量 padding 换缓存效率、指令兼容性或访存速度。alignas 的存在不是为了把所有对象都拔高到 64 字节，而是让你在确有硬件理由时表达更严格的约束。</p>
+</p>
+<h2>5. 规则与工具：先会算，再会查</h2>
+<h3>5.1 默认规则与修改默认对齐</h3>
+<p>在未使用 pack 的常见实现中：基本类型通常按其 sizeof 对齐（不是标准强制，long double 等类型要查 ABI）；第一个成员偏移为 0；成员偏移必须是 <code>min(有效对齐值, 成员自身对齐)</code> 的整数倍；结构体对齐值是 <code>min(有效对齐值, 最大成员对齐)</code>，总大小必须是该值的整数倍，末尾补 padding；数组元素连续存放，元素大小必须是元素对齐值的整数倍。</p>
+<p>以 x86-64 GCC/Clang 为例，成员顺序会直接改变 padding：</p>
+<table>
+<thead>
+<tr>
+<th>声明顺序</th>
+<th>默认 sizeof</th>
+<th>pack(1)</th>
+<th>pack(2)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>int, char, char</code></td>
+<td>8</td>
+<td>6</td>
+<td>6</td>
+</tr>
+<tr>
+<td><code>char, int, char</code></td>
+<td>12</td>
+<td>6</td>
+<td>8</td>
+</tr>
+<tr>
+<td><code>char, char, int</code></td>
+<td>8</td>
+<td>6</td>
+<td>6</td>
+</tr>
+</tbody>
+</table>
+<p><code>#pragma pack(n)</code> 把有效对齐值压到 n，常取 1、2、4、8、16；<code>#pragma pack()</code> 恢复默认，推荐用 <code>#pragma pack(push, n)</code> 和 <code>#pragma pack(pop)</code> 成对出现。不同编译器、平台的默认 pack 值可能不同，不能把一张表当成跨平台协议。GCC/Clang 的 <code>__attribute__((aligned(n)))</code> 可提高对齐，<code>__attribute__((packed))</code> 取消填充、通常把对齐降到 1；这两个是编译器扩展，不是标准 C++。</p>
+<p>标准写法是 <code>alignas</code> 与 <code>alignof</code>。alignas 可以写在类型、成员或变量上，只应提高要求，不能削弱自然对齐；多个 alignas 取最严格者，<code>alignas(0)</code> 不产生效果。系统语法这里不展开，可看站内 <a href="https://www.pingquan.vip/?p=5055" target="_blank" rel="noopener">《alignas》</a>。</p>
+<h3>5.2 位域：不是“压缩到 8 位”这么简单</h3>
+<p>位域用“类型 成员名 : 位数”把多个小字段放进较少的存储单元，例如 <code>int a:8; int b:2; int c:6;</code>。位域不能取地址；无名位域可用于填充；零宽度无名位域（如 <code>unsigned :0;</code>）强制下一个位域从新的分配单元开始。位域长度不能超过其声明类型的位宽，命名位域不能为 0 位。</p>
+<p>但“位域不能跨字节”“长度不能超过 8 位”只是某些实现、某些类型下的经验，不是通用规则。位域布局由实现和 ABI 决定，受声明类型、分配单元、端序和填充策略影响。那组 <code>int i:8; char j:4; int a:4; double b;</code> 在 g++ 11、x86-64 上为 16 字节；下面这组混合位域同样实测为 16、24、24：</p>
+<pre><code class="language-cpp">#include &lt;cstddef&gt;
+#include &lt;iostream&gt;
+
+struct S1 { int a:8; int b:2; int c:6; double d; };
+struct S2 { char a:4; double b; int c:8; };
+struct S3 { char a:4; double b; int c:8; char d; };
+
+#if defined(__x86_64__) &amp;&amp; (defined(__GNUC__) || defined(__clang__))
+static_assert(sizeof(S1) == 16);
+static_assert(sizeof(S2) == 24);
+static_assert(sizeof(S3) == 24); // 早期笔记把 S3 记成 32，是错的
+#endif
+
+int main() {
+    std::cout &lt;&lt; sizeof(S1) &lt;&lt; ' ' &lt;&lt; sizeof(S2) &lt;&lt; ' '
+              &lt;&lt; sizeof(S3) &lt;&lt; 'n';
+}
+</code></pre>
+<p>预期输出：<code>16 24 24</code>。S3 的 32 往往是把 double 后面的位域分配单元和尾部填充重复计算了。位域读写通常包含掩码、移位和读改写，热路径未必比普通字段更快；跨平台协议、序列化和文件格式不要依赖位域布局。</p>
+<h3>5.3 查询对齐与调整指针</h3>
+<p><code>alignof(T)</code> 查询类型对齐，<code>offsetof(T, member)</code> 查询标准布局类型的成员偏移，<code>sizeof</code> 配合前两者检查尾部布局。offsetof 只对标准布局类型可靠，非标准布局不要拿它当通用工具。动态缓冲区里想找对齐起点，用 <code>std::align</code>：它只在已有缓冲区中调整指针并扣减剩余空间，不分配内存、不构造对象。真正分配 over-aligned 内存是另一件事，下一节再说。</p>
+</p>
+<h2>6. 实战：伪共享与 SIMD 两个可运行例子</h2>
+<p>先看伪共享。下面把两个计数器放在同一结构体的相邻位置，再与每个计数器独占 64 字节的版本比较。编译：<code>g++ -O2 -std=c++17 -pthread false_sharing.cpp -o false_sharing</code>。</p>
+<pre><code class="language-cpp">#include &lt;atomic&gt;
+#include &lt;chrono&gt;
+#include &lt;cstddef&gt;
+#include &lt;iostream&gt;
+#include &lt;thread&gt;
+
+struct Counter { std::atomic&lt;long long&gt; value{0}; };
+
+struct alignas(64) PaddedCounter {
+    std::atomic&lt;long long&gt; value{0};
+    char pad[64 - sizeof(std::atomic&lt;long long&gt;)];
+};
+static_assert(sizeof(PaddedCounter) == 64);
+
+struct PlainPair { Counter a, b; };
+struct alignas(64) PaddedPair { PaddedCounter a, b; };
+
+template &lt;class Pair&gt;
+double run(Pair&amp; pair, int iterations) {
+    auto start = std::chrono::steady_clock::now();
+    std::thread t1([&amp;] {
+        for (int i = 0; i &lt; iterations; ++i)
+            pair.a.value.fetch_add(1, std::memory_order_relaxed);
+    });
+    std::thread t2([&amp;] {
+        for (int i = 0; i &lt; iterations; ++i)
+            pair.b.value.fetch_add(1, std::memory_order_relaxed);
+    });
+    t1.join();
+    t2.join();
+    return std::chrono::duration&lt;double, std::milli&gt;(
+               std::chrono::steady_clock::now() - start).count();
+}
+
+int main() {
+    PlainPair plain;
+    PaddedPair padded;
+    constexpr int n = 20000000;
+    std::cout &lt;&lt; "plain ms: " &lt;&lt; run(plain, n) &lt;&lt; 'n';
+    std::cout &lt;&lt; "padded ms: " &lt;&lt; run(padded, n) &lt;&lt; 'n';
+}
+</code></pre>
+<p>预期现象是 plain 版明显慢于 padded 版，例如示意输出可能是 <code>plain ms: 1400</code>、<code>padded ms: 180</code>，具体数字随机器变化。用 <code>perf stat -e cache-misses,cache-references ./false_sharing</code> 可观察差异；支持时再用 <code>perf c2c record</code> 与 <code>perf c2c report</code> 定位跨核缓存行争用。注意这里不仅用了 alignas，还让 PaddedCounter 的大小真正达到 64 字节。</p>
+<p>SIMD 例子使用 32 字节对齐加载和 AVX2 加法，编译：<code>g++ -O2 -std=c++17 -mavx2 simd.cpp -o simd</code>。</p>
+<pre><code class="language-cpp">#include &lt;immintrin.h&gt;
+#include &lt;cstdio&gt;
+
+int main() {
+    alignas(32) float a[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+    alignas(32) float b[8] = {10, 20, 30, 40, 50, 60, 70, 80};
+
+    __m256 va = _mm256_load_ps(a);   // 要求 32 字节对齐
+    __m256 vb = _mm256_load_ps(b);
+    __m256 vc = _mm256_add_ps(va, vb);
+
+    alignas(32) float out[8];
+    _mm256_store_ps(out, vc);
+    for (int i = 0; i &lt; 8; ++i)
+        std::printf("%.0f%c", out[i], i == 7 ? 'n' : ' ');
+}
+</code></pre>
+<p>预期输出：<code>11 22 33 44 55 66 77 88</code>。若把 <code>_mm256_load_ps</code> 换成 <code>_mm256_loadu_ps</code>，就不再要求 32 字节对齐，但它也不会替你保证跨行访问更快。</p>
+</p>
+<h2>7. 对比表：五种对象，四个方向</h2>
+<table>
+<thead>
+<tr>
+<th>手段或对象</th>
+<th>作用对象</th>
+<th>对齐方向</th>
+<th>标准性</th>
+<th>验证点与代价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>默认对齐</td>
+<td>编译器按 ABI 布局的类型</td>
+<td>基线，不主动提高</td>
+<td>标准不规定具体数值</td>
+<td>用 alignof/sizeof 查；通常最省空间</td>
+</tr>
+<tr>
+<td>alignas</td>
+<td>类型、成员、变量</td>
+<td>只能提高自然对齐，不能削弱</td>
+<td>C++11 标准</td>
+<td>static_assert(alignof(&#8230;))；可能增加 padding</td>
+</tr>
+<tr>
+<td>#pragma pack</td>
+<td>后续结构体定义</td>
+<td>降低有效对齐</td>
+<td>编译器扩展，非标准</td>
+<td>查 offsetof/sizeof；可能产生未对齐成员</td>
+</tr>
+<tr>
+<td>__attribute__((packed))</td>
+<td>被修饰的类型</td>
+<td>取消填充，通常 alignof 为 1</td>
+<td>GCC/Clang 扩展</td>
+<td>查 offsetof；热路径先 memcpy 到对齐对象</td>
+</tr>
+<tr>
+<td>alignof / offsetof</td>
+<td>类型、标准布局成员</td>
+<td>查询，不改变布局</td>
+<td>标准</td>
+<td>offsetof 只用于标准布局类型</td>
+</tr>
+<tr>
+<td>std::align</td>
+<td>已有缓冲区的指针与剩余空间</td>
+<td>调整指针到对齐位置</td>
+<td>C++11 标准库</td>
+<td>不分配、不构造；会扣减可用空间</td>
+</tr>
+<tr>
+<td>SIMD aligned load</td>
+<td>指令操作数地址</td>
+<td>要求 16/32/64 字节对齐</td>
+<td>由 ISA 与 intrinsic 约束</td>
+<td>地址取模验证；不满足可能故障或显著变慢</td>
+</tr>
+</tbody>
+</table>
+<p><strong>口诀：</strong>默认保底，alignas 提要求，pack 降约束，SIMD 认地址；先查后改，别拿经验当标准。</p>
+</p>
+<h2>8. 易错点：先错后对</h2>
+<p><strong>错：</strong><code>alignas(1) int x</code> 能压低 int 的自然对齐。<strong>对：</strong>不能。alignas 只能提出更严格的要求，<code>alignas(0)</code> 无效果；多个 alignas 取最严格值。实践中的有效对齐值应是 2 的幂，写 3 这类值主流编译器会拒绝。</p>
+<p><strong>错：</strong><code>alignas(64) Foo* p = new Foo</code> 能把 Foo 对象放进 64 字节对齐的地址。<strong>对：</strong>它对齐的是指针变量 p，不是 p 指向的 Foo。要改类型，写成 <code>struct alignas(64) Foo</code>；动态分配还要走正确的分配路径。C++17 起 <code>new Foo</code> 会为 over-aligned 类型选用带 <code>std::align_val_t</code> 的 operator new，旧标准没有这个保证。</p>
+<p><strong>错：</strong><code>alignas(32) float a[8]</code> 表示每个 float 都 32 字节对齐。<strong>对：</strong>它保证数组首地址 32 字节对齐，float 元素仍是 4 字节步长；只有“元素类型本身过对齐”时，数组每个元素才各自满足更严格的对齐。例如 <code>struct alignas(64) Node { ... }; Node a[2];</code> 的 sizeof 必须是 64 的倍数，第二个元素也会从 64 的倍数开始。</p>
+<p><strong>错：</strong>packed 结构体可以直接当成普通 int 结构体，对成员取地址后随便计算。<strong>对：</strong>packed 是编译器扩展，成员可能未对齐。热路径先把字节复制到对齐的本地对象，例如用 offsetof 加 <code>std::memcpy</code>，别把未对齐的 int 地址当成普通 int* 长期使用。</p>
+<p><strong>错：</strong>位域不能跨字节，长度绝不能超过 8 位。<strong>对：</strong>这是某些实现和类型的经验。位域可以跨字节，宽度上限是声明类型的位宽；实际分配单元与打包方式由 ABI 决定。混合 int/char 位域、位域和 double 混排时，sizeof 只能实测验证。S1/S2/S3 在 g++ x86-64 上为 16/24/24，参考材料 S3=32 是错的。</p>
+<p><strong>错：</strong>64 字节是所有 CPU 的缓存行常量。<strong>对：</strong>64 很常见，但并非所有 CPU；有的平台使用 128。可用时用 <code>std::hardware_destructive_interference_size</code>，不可用时以 64 兜底，但必须实测目标机器，不能把常量写死到跨平台 ABI 中。</p>
+<p><strong>错：</strong>把每个结构体都 alignas(64) 就会更快。<strong>对：</strong>过度对齐会增加 padding、对象体积和数组占用，进而增加 TLB 压力、挤占缓存；对不热、不共享、顺序访问的数据，默认布局通常更优。只给被测量证明有收益的对象加对齐。</p>
+<p><strong>错：</strong>网上“int 按 4、指针按 8、结构体最大 16”的规则可以直接跨平台套用。<strong>对：</strong>这类经验规则不跨平台，具体布局要按目标 ABI 用 <code>static_assert</code>、<code>offsetof</code>、<code>sizeof</code> 验证；offsetof 也只对标准布局类型使用。</p>
+</p>
+<h2>9. 再深入一点：分配、重排与取舍</h2>
+<p>当 <code>alignof(T)</code> 超过 <code>__STDCPP_DEFAULT_NEW_ALIGNMENT__</code> 时，T 就是 over-aligned 类型。C++17 引入了对齐版 operator new/delete，<code>new T</code> 能为这种类型申请足够对齐的内存；C++14 及以前，默认 operator new 通常只保证 max_align_t 级别的对齐，想让 64 字节对齐的对象出现在堆上，需要 <code>posix_memalign</code>、<code>std::aligned_alloc</code> 或自定义分配器。<code>std::aligned_alloc</code> 还要求申请大小是 alignment 的整数倍；<code>std::align</code> 只在已有缓冲区里挪指针，这两者不要混为一谈。栈、全局、成员和数组元素上的 alignas 都会影响布局，但动态分配必须由分配器兑现承诺。</p>
+<p>不涉及 ABI 兼容时，成员重排是更便宜的优化：<code>char, int, char</code> 通常是 12 字节，而 <code>int, char, char</code> 是 8 字节。把大对齐成员放前面、相同对齐成员放一起，往往比到处加 alignas 更有效。反过来，已经序列化、跨模块传递或依赖固定 ABI 的结构体不要随意重排，更不要把 packed 结构体直接用于计算。</p>
+<p>缓存行常量也类似：<code>std::hardware_destructive_interference_size</code> 适合指导“拆开并发写”，而把热字段放进同一行可看 <code>std::hardware_constructive_interference_size</code>（可用时）。这些值是实现相关的，跨二进制共享布局时要谨慎。最后，什么时候不该手动对齐？数据不热、没有跨线程写、没有 aligned SIMD 需求、没有测量证据，或者对象数量巨大而内存/TLB 已成为瓶颈时，优先保持默认布局。</p>
+</p>
+<h2>10. 一句话记住</h2>
+<p>默认对齐让访问正确，手动对齐让特定硬件路径更快；先证明共享、边界或 SIMD 需求，再付出 padding 与分配复杂度。</p>
+<h2>11. 延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/language/alignas">cppreference 中文：alignas</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/bit_field">cppreference 中文：位域</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/memory/c/aligned_alloc">cppreference 中文：std::aligned_alloc</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/memory/align">cppreference 中文：std::align</a></li>
+<li>站内相关：<a href="https://www.pingquan.vip/?p=5055" target="_blank" rel="noopener">《alignas》</a>、<a href="https://www.pingquan.vip/?p=4523" target="_blank" rel="noopener">伪共享</a>、<a href="https://www.pingquan.vip/?p=4526" target="_blank" rel="noopener">局部性</a>、<a href="https://www.pingquan.vip/?p=43326" target="_blank" rel="noopener">内存读写优化</a></li>
+<li>参考材料参考外链：<a href="https://cloud.tencent.com/developer/article/1727794">腾讯云开发者社区</a>、<a href="https://zhuanlan.zhihu.com/p/423720739">知乎</a>。</li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：5051），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/%e5%86%85%e5%ad%98-%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90-%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90%e6%80%a7%e8%83%bd/" title="内存对齐性能" target="_blank" rel="external">https://www.pingquan.vip/%e5%86%85%e5%ad%98-%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90-%e5%86%85%e5%ad%98%e5%af%b9%e9%bd%90%e6%80%a7%e8%83%bd/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/5051/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/5051/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/5053/" title="内存对齐实验：用 offsetof 核对 pack、alignas 与填充"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4971/" title="B+ 树、B 树与跳表：索引结构怎么选"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

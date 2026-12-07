@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>内存读写优化：顺序访问、预取、对齐、NUMA 与 false sharing | 麒麟科技</title>
+  <meta name="description" content="从缓存行、预取、循环顺序、结构体布局到 NUMA first-touch，解释内存读写为什么快或慢。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="内存读写优化：顺序访问、预取、对齐、NUMA 与 false sharing">
+  <meta property="og:url" content="https://www.pingquan.vip/memory-access-optimization/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="从缓存行、预取、循环顺序、结构体布局到 NUMA first-touch，解释内存读写为什么快或慢。">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/memory-access-optimization/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/io-07-cache.gif">
+  <meta property="article:published_time" content="2012-05-26T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T05:06:35">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="false sharing">
+  <meta property="article:tag" content="numa">
+  <meta property="article:tag" content="内存优化">
+  <meta property="article:tag" content="缓存行">
+  <meta property="article:tag" content="预取">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/io-07-cache.gif">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-43326" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/memory-access-optimization/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">内存读写优化：顺序访问、预取、对齐、NUMA 与 false sharing</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/memory-access-optimization/" target="_blank">
+            <time datetime="2012-05-26T09:00:00" itemprop="datePublished">2012-05-26</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/false-sharing/" rel="tag" target="_blank">false sharing</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/numa/" rel="tag" target="_blank">numa</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%86%85%e5%ad%98%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">内存优化</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%93%e5%ad%98%e8%a1%8c/" rel="tag" target="_blank">缓存行</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e9%a2%84%e5%8f%96/" rel="tag" target="_blank">预取</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/memory-access-optimization/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/memory-access-optimization/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/memory-access-optimization/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p class="ioc-lead">很多“IO 优化”最后会落到内存访问上：数据已经从页缓存或网络读进来了，但遍历顺序不对、结构体布局太散、跨 NUMA 节点访问，CPU 时间仍然被缓存未命中吃掉。内存读写优化的核心，是让每一次访存尽量命中缓存行。</p>
+<figure class="ioc-figure">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/io-07-cache.gif" alt="行优先与列优先遍历矩阵的缓存行命中差异" width="1200" height="675" loading="lazy" decoding="async"><figcaption>动图：行优先按连续地址访问，缓存行利用率高；列优先跨行跳转，容易每次 miss。</figcaption></figure>
+<h2 id="io">缓存行是内存 IO 的最小单位</h2>
+<p>CPU 从内存取数据时，通常按缓存行（x86 常见 64 字节）搬运。你只读一个 <code>int</code>，也可能把整行 64 字节一起带进缓存。于是：</p>
+<ul>
+<li>连续访问相邻元素，后面的访问大概率命中同一行。</li>
+<li>跨大步长访问，每次都可能 miss。</li>
+<li>两个线程写同一行里的不同变量，会互相让缓存行失效，这就是 false sharing。</li>
+</ul>
+<h2 id="_1">循环顺序改变一切</h2>
+<p>二维数组按行存储时，<code>a[i][j]</code> 的地址随 <code>j</code> 连续变化。下面两种写法语义一样，性能可能差几倍：</p>
+<pre><code class="language-c">/* 行优先：连续访问，缓存友好 */
+for (int i = 0; i &lt; N; ++i)
+    for (int j = 0; j &lt; N; ++j)
+        sum += a[i][j];
+
+/* 列优先：跨行跳转，缓存不友好 */
+for (int j = 0; j &lt; N; ++j)
+    for (int i = 0; i &lt; N; ++i)
+        sum += a[i][j];
+</code></pre>
+<p>矩阵分块（tiling）可以进一步提升局部性：把大矩阵切成能放进 L1/L2 的小块，块内连续访问，块间再推进。</p>
+<h2 id="_2">预取与分支</h2>
+<p>硬件预取器擅长识别固定步长的访问。你还可以用软件预取提前提示：</p>
+<pre><code class="language-c">for (size_t i = 0; i &lt; n; ++i) {
+    __builtin_prefetch(&amp;a[i + 16], 0, 1);  /* 读，提前 16 个元素 */
+    sum += a[i];
+}
+</code></pre>
+<p>预取不是越多越好：预取太远会污染缓存，预取太近来不及。先用 perf 看 <code>cache-misses</code>、<code>LLC-load-misses</code>，再决定是否需要软件预取。</p>
+<h2 id="_3">结构体布局与对齐</h2>
+<pre><code class="language-c">struct bad {
+    char flag;      /* 1 字节 + 7 字节 padding */
+    long value;     /* 8 字节 */
+    char name[16];
+};
+
+struct good {
+    long value;
+    char name[16];
+    char flag;
+};
+</code></pre>
+<p>字段顺序会影响 padding 和总大小。热字段放一起，冷字段分离，能减少缓存行占用。对数组式数据，考虑 AoS（结构体数组）与 SoA（数组结构体）的取舍：只遍历一个字段时，SoA 往往更缓存友好。</p>
+<h2 id="numa-first-touch">NUMA first-touch</h2>
+<p>多路服务器上，内存分属不同 NUMA 节点。Linux 默认“首次写”决定页落在哪个节点（first-touch）。如果线程在节点 0 分配、却在节点 1 访问，就会跨节点，延迟和带宽都变差。</p>
+<p>常用手段：</p>
+<pre><code class="language-bash">numactl --cpunodebind=0 --membind=0 ./app
+numactl --interleave=all ./app
+</code></pre>
+<p>也可以在代码里用 <code>mbind</code>/<code>set_mempolicy</code>，但更推荐让“分配线程”和“使用线程”在同一节点，避免过度手工控制。</p>
+<h2 id="false-sharing">false sharing</h2>
+<p>两个线程各自更新一个计数器，如果它们落在同一缓存行，会不断互相失效：</p>
+<pre><code class="language-c">struct shared_counters {
+    _Atomic long a;
+    _Atomic long b;
+};
+</code></pre>
+<p>填充到独立缓存行：</p>
+<pre><code class="language-c">struct padded_counter {
+    _Atomic long value;
+    char pad[64 - sizeof(long)];
+} __attribute__((aligned(64)));
+</code></pre>
+<p>或者用 <code>alignas(64)</code>（C11/C++11）。代价是内存占用增加，只在确认存在 false sharing 时使用。</p>
+<h2 id="_4">内存读写设置清单</h2>
+<table>
+<thead>
+<tr>
+<th>问题</th>
+<th>检查项</th>
+<th>常见动作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>缓存未命中高</td>
+<td><code>perf stat -e cache-misses</code></td>
+<td>调整循环顺序、分块</td>
+</tr>
+<tr>
+<td>跨节点访问</td>
+<td><code>numastat</code>、<code>perf</code></td>
+<td>first-touch、绑核绑内存</td>
+</tr>
+<tr>
+<td>结构体太大</td>
+<td><code>pahole</code>、<code>sizeof</code></td>
+<td>重排字段、拆分热冷数据</td>
+</tr>
+<tr>
+<td>多线程互相拖慢</td>
+<td>缓存行对齐</td>
+<td>padding、每线程独立计数器</td>
+</tr>
+<tr>
+<td>预取无效</td>
+<td>访问步长不固定</td>
+<td>软件预取或改数据结构</td>
+</tr>
+</tbody>
+</table>
+<h2 id="_5">小结</h2>
+<ul>
+<li>内存访问以缓存行为单位，连续和局部性是第一原则。</li>
+<li>循环顺序、矩阵分块、结构体布局，往往比换语言更有效。</li>
+<li>NUMA 上先保证“谁分配、谁使用”，再考虑绑定和交错。</li>
+<li>false sharing 要用证据确认，别给所有变量都加 64 字节 padding。</li>
+</ul>
+<p><strong>练习：</strong> 用 4096×4096 的 <code>int</code> 矩阵分别做行优先和列优先求和，记录耗时与 <code>cache-misses</code>，再实现一个 64×64 分块版本对比。</p>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">版权声明</div>
+<p>本文为本站原创整理，欢迎分享（请注明出处）。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/memory-access-optimization/" title="内存读写优化：顺序访问、预取、对齐、NUMA 与 false sharing" target="_blank" rel="external">https://www.pingquan.vip/memory-access-optimization/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43326/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43326/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43328/" title="内存池：批量申请、对象复用与碎片控制"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43324/" title="/dev/shm 实战：tmpfs 容量、清理与高吞吐环形队列"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

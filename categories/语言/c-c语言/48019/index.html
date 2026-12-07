@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>CPU、寄存器与内存：程序运行的最小模型 | 麒麟科技</title>
+  <meta name="description" content="写给会一点 C、却觉得“程序怎么跑到 CPU 上”很抽象的你…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="CPU、寄存器与内存：程序运行的最小模型">
+  <meta property="og:url" content="https://www.pingquan.vip/cpu-registers-memory/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="写给会一点 C、却觉得“程序怎么跑到 CPU 上”很抽象的你…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/cpu-registers-memory/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpu-registers-memory-diagram.png">
+  <meta property="article:published_time" content="2012-08-23T09:00:00">
+  <meta property="article:modified_time" content="2026-11-15T12:32:21">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="CPU">
+  <meta property="article:tag" content="x86-64">
+  <meta property="article:tag" content="内存">
+  <meta property="article:tag" content="寄存器">
+  <meta property="article:tag" content="小端序">
+  <meta property="article:tag" content="汇编">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpu-registers-memory-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-48019" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/cpu-registers-memory/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">CPU、寄存器与内存：程序运行的最小模型</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/cpu-registers-memory/" target="_blank">
+            <time datetime="2012-08-23T09:00:00" itemprop="datePublished">2012-08-23</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/cpu/" rel="tag" target="_blank">CPU</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/x86-64/" rel="tag" target="_blank">x86-64</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%86%85%e5%ad%98/" rel="tag" target="_blank">内存</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%af%84%e5%ad%98%e5%99%a8/" rel="tag" target="_blank">寄存器</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%b0%8f%e7%ab%af%e5%ba%8f/" rel="tag" target="_blank">小端序</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%b1%87%e7%bc%96/" rel="tag" target="_blank">汇编</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/cpu-registers-memory/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/cpu-registers-memory/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/cpu-registers-memory/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>写给会一点 C、却觉得“程序怎么跑到 CPU 上”很抽象的你；按“工作台直觉 → 最小汇编 → GDB 观察 → 字节序与存储层次”的顺序读，每段代码先猜输出再动手。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>按取指、译码、执行（含写回）说出 CPU 执行一条指令的流程。</li>
+<li>指出 RDI、RSI、RDX、RCX、R8、R9、RAX、RSP、RBP、RIP 在函数调用中的分工。</li>
+<li>解释 0x1122334455667788 在小端内存中的字节顺序，并预测示例输出。</li>
+<li>用 GDB 观察 call/ret 前后 RSP、RIP、RBP 的变化，算出 RAX。</li>
+<li>避开 AL 写高位、栈未对齐、Intel/AT&amp;T 语法混淆等坑。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpu-registers-memory-diagram.png" alt="先建立直觉：仓库、工作台与厨师（示意图）" width="2000" height="1340" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：仓库、工作台与厨师</figcaption></figure>
+</p>
+<h2>先建立直觉：仓库、工作台与厨师</h2>
+<p>把内存想成仓库，寄存器想成厨师手边的工作台，CPU 是厨师。C 的 <code>total = a + b;</code> 不会原子完成：编译器先降成“把 a 装进寄存器、把 b 加上去、把结果写回内存”等机器指令，CPU 再按地址一条条执行。</p>
+<p>一条指令的一生分四步：<strong>取指</strong>按 RIP 从指令缓存或内存读出指令字节；<strong>译码</strong>判断是 mov、add 还是 call，操作数在寄存器还是内存，并确定指令长度；<strong>执行</strong>由算术逻辑单元运算，或由加载/存储单元访存，跳转则把目标地址写进 RIP，否则按指令长度自动指向下一条；<strong>写回</strong>把结果放回寄存器或内存。现代 CPU 会让多条指令重叠执行，但程序员看到的仍是顺序语义。</p>
+<details>
+<summary>先想 10 秒：为什么 CPU 不直接把内存里的两个数相加？</summary>
+<p>算术单元只处理寄存器里的操作数；内存数要先装载，算完通常再存储。寄存器是工作台，内存是仓库。</p>
+</details>
+</p>
+<h2>从最简单的用法开始：寄存器与一次读取</h2>
+<p>x86-64 有 16 个 64 位通用寄存器：RAX、RBX、RCX、RDX、RSI、RDI、RBP、RSP、R8–R15。Linux 的 System V ABI 规定：前六个整数/指针参数依次放 RDI、RSI、RDX、RCX、R8、R9，返回值放 RAX；RBX、RBP、R12–R15 由被调用者保存。编译器尽量把热点变量留在寄存器，放不下的局部变量溢出到栈。</p>
+<p>RIP 是程序计数器，指向下一条指令，不能用 mov 直接改，只能由 call、ret、jmp 等控制流指令改变。RSP 是栈指针，栈向低地址增长：push/call 让它减小，pop/ret 让它增大。RBP 常当栈帧基准，<code>push rbp; mov rbp, rsp</code> 后可用相对 RBP 的偏移访问局部变量；但它不是硬件强制，优化代码常省略。</p>
+<p>同一寄存器还有宽度别名：RAX 的低 32 位是 EAX，最低 8 位是 AL。写 EAX 会把 RAX 高 32 位清零，写 AL 不会，这是读字节时最常见的坑之一。</p>
+<p>寄存器里只有位模式，谈不上字节序；字节序只在多字节数据写入内存、文件或网络时出现。x86-64 采用小端序：最低有效字节放最低地址。0x1122334455667788 在内存中从低到高是 88 77 66 55 44 33 22 11。用 <code>mov rax, [sample]</code> 一次读 8 字节，CPU 会自动还原成这个整数。</p>
+<p>做序列化、抓包或读文件头时要注意：网络协议通常用大端序；C 标准也没规定所有平台必须小端，是 x86-64 这个目标平台如此。C 里不要随便用指针强转看字节，容易触碰严格别名和未定义行为；稳妥做法是用 <code>memcpy</code> 到 <code>unsigned char</code> 数组，或按位移取字节。</p>
+<p>C 源文件用 <code>#include</code> 引入声明；NASM 没有 C 预处理器，对应写法是 <code>extern printf</code>。入口仍写 <code>global main</code>，由 gcc 链接的 C 运行时调用。这里用 <code>-no-pie</code> 让地址简单；代码本身使用 RIP 相对寻址，但 <code>call printf</code> 没有写成 <code>call printf wrt ..plt</code>，因此仍应保持 <code>-no-pie</code> 链接。下面的命令写在注释里，请在本机 Linux 的 NASM + GCC 环境执行。</p>
+<pre data-no-enhance="1"><code class="language-asm">; nasm -f elf64 -g -F dwarf endian.asm -o endian.o
+; gcc -no-pie -g endian.o -o endian
+; ./endian
+default rel
+global main
+extern printf
+
+section .rodata
+sample: dq 0x1122334455667788
+fmt:    db "addr=%p low=0x%02x full=0x%016lx", 10, 0
+
+section .text
+main:
+    push rbp
+    mov  rbp, rsp
+
+    mov  rax, [sample]
+    movzx edx, byte [sample]
+    lea  rsi, [sample]
+    mov  rcx, rax
+    lea  rdi, [fmt]
+    xor  eax, eax
+    call printf
+
+    xor  eax, eax
+    pop  rbp
+    ret
+
+section .note.GNU-stack noalloc noexec nowrite progbits</code></pre>
+<p>预期输出形如 <code>addr=0x... low=0x88 full=0x1122334455667788</code>；<code>-no-pie</code> 下第一列地址通常固定。</p>
+<ul>
+<li><code>default rel</code> 让 <code>[sample]</code> 默认使用 RIP 相对寻址；<code>.rodata</code> 放只读常量。</li>
+<li><code>push rbp; mov rbp, rsp</code> 建立最小栈帧，同时让调用 <code>printf</code> 前 RSP 满足 16 字节对齐：进入 main 时 RSP 是 8 mod 16，push 后变成 0 mod 16。</li>
+<li><code>mov rax, [sample]</code> 读 8 字节到 RAX；<code>movzx edx, byte [sample]</code> 只读最低地址的 0x88，并把高位补零。若写 <code>mov dl, [sample]</code>，RDX 高位仍是旧值，打印会出错。</li>
+<li><code>lea rsi, [sample]</code> 取地址而不是内容；RDI 放格式串，RDX 放低字节，RCX 放完整 64 位值，对应 printf 的参数顺序。<code>xor eax, eax</code> 告诉可变参数函数没有使用向量寄存器传参。</li>
+<li>最后 <code>pop rbp; ret</code> 返回 C 运行时；<code>.note.GNU-stack</code> 声明栈不需要可执行权限，避免链接器警告。</li>
+</ul>
+</p>
+<h2>再往下看：缓存、局部性与虚拟地址</h2>
+<p>寄存器通常约 1 个周期，但数量太少；往下是 L1/L2/L3 缓存、DRAM、SSD 和网络。粗略数量级：L1 几个周期，L2 十几个，L3 几十个，DRAM 上百个，SSD 是微秒级，网络更慢。CPU 取数通常按 64 字节缓存行搬入缓存；访问相邻地址命中率高叫空间局部性，刚用过的数据再次使用命中率高叫时间局部性，所以顺序遍历数组通常比按列跳着访问快。</p>
+<p>进程地址空间也有布局：代码段、只读数据段、数据段/BSS、堆向上增长、共享库、栈向下增长。你看到的是虚拟地址，由 MMU 配合页表翻译；ASLR 会让每次运行的栈和库地址变化，所以调试器里的具体数值不同很正常，重要的是寄存器之间的关系。</p>
+<details>
+<summary>先想 10 秒：为什么同一个程序两次运行，栈地址会变？</summary>
+<p>ASLR 随机化了加载基址；看到的是虚拟地址。具体数值变，但栈内相对关系和寄存器职责不变。</p>
+</details>
+</p>
+<h2>对比：四层存储的取舍</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>寄存器</th>
+<th>L1–L3 缓存</th>
+<th>DRAM</th>
+<th>SSD</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>典型延迟</td>
+<td>约 1 周期</td>
+<td>几到几十周期</td>
+<td>上百周期</td>
+<td>微秒级</td>
+</tr>
+<tr>
+<td>容量</td>
+<td>几十到几百字节</td>
+<td>KB 到 MB</td>
+<td>GB 级</td>
+<td>TB 级</td>
+</tr>
+<tr>
+<td>组织</td>
+<td>编译器分配</td>
+<td>64 字节缓存行</td>
+<td>页</td>
+<td>块</td>
+</tr>
+<tr>
+<td>受益方式</td>
+<td>热点变量</td>
+<td>空间/时间局部性</td>
+<td>大工作集</td>
+<td>持久化</td>
+</tr>
+</tbody>
+</table>
+<p><strong>口诀：</strong>寄存器最快但最少，缓存靠局部性，内存大而慢，SSD 别当内存用。</p>
+</p>
+<h2>实战：在 GDB 里看 call 与 ret</h2>
+<p>下面的程序把三个数相加，并保留标准栈帧，方便观察 call/ret 和寄存器。GDB 默认反汇编可能是 AT&amp;T 语法，先切到 Intel。</p>
+<pre data-no-enhance="1"><code class="language-asm">; nasm -f elf64 -g -F dwarf trace.asm -o trace.o
+; gcc -no-pie -g trace.o -o trace
+; ./trace
+default rel
+global main
+global sum3
+extern printf
+
+section .rodata
+fmt: db "sum = %ld", 10, 0
+
+section .text
+sum3:
+    push rbp
+    mov  rbp, rsp
+    lea  rax, [rdi+rsi]
+    add  rax, rdx
+    pop  rbp
+    ret
+
+main:
+    push rbp
+    mov  rbp, rsp
+    mov  edi, 10
+    mov  esi, 20
+    mov  edx, 12
+    call sum3
+    mov  rsi, rax
+    lea  rdi, [fmt]
+    xor  eax, eax
+    call printf
+    xor  eax, eax
+    pop  rbp
+    ret
+
+section .note.GNU-stack noalloc noexec nowrite progbits</code></pre>
+<pre data-no-enhance="1"><code class="language-bash">gdb -q ./trace
+(gdb) set disassembly-flavor intel
+(gdb) break sum3
+(gdb) run
+(gdb) info registers rip rsp rbp rdi rsi rdx
+(gdb) x/gx $rsp
+(gdb) x/3i $rip
+(gdb) si
+(gdb) info registers rip rsp rbp
+(gdb) si
+(gdb) info registers rip rsp rbp
+(gdb) finish
+(gdb) info registers rax rip rsp rbp</code></pre>
+<p>断在 sum3 时，RIP 指向 <code>push rbp</code>，RDI/RSI/RDX 分别是 10、20、12；<code>x/gx $rsp</code> 看到的是 main 中 call 的下一条地址，正是 call 压入、ret 弹出的内容。执行一次 <code>si</code> 后 RSP 减 8；再执行 <code>mov rbp, rsp</code> 后 RBP 与 RSP 相等，RIP 已指向 <code>lea</code>。<code>finish</code> 会运行到 sum3 返回：RAX=42，RIP 回到 main 中 call 的下一条，RSP 也恢复。</p>
+<ul>
+<li>sum3 的参数按 ABI 放在 RDI、RSI、RDX；<code>lea rax, [rdi+rsi]</code> 只做地址计算，不访问内存，然后 <code>add rax, rdx</code>。</li>
+<li>main 用 <code>mov edi, 10</code> 等把立即数放进参数寄存器；写 32 位寄存器会清零高 32 位，所以等价于设置完整 64 位参数。</li>
+<li><code>call sum3</code> 先把下一条指令地址压栈，再跳到 sum3；sum3 的 <code>ret</code> 从栈顶取回该地址写进 RIP。程序输出 <code>sum = 42</code>。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>GDB 命令</th>
+<th>观察对象</th>
+<th>断在 sum3 时的预期</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>info registers rip rsp rbp rdi rsi rdx</code></td>
+<td>关键寄存器当前值</td>
+<td>RIP 指向 sum3 入口；RDI=10、RSI=20、RDX=12</td>
+</tr>
+<tr>
+<td><code>x/gx $rsp</code></td>
+<td>栈顶 8 字节</td>
+<td>显示 main 中 call 的下一条地址</td>
+</tr>
+<tr>
+<td><code>x/3i $rip</code></td>
+<td>从 RIP 起的 3 条指令</td>
+<td>看到 push rbp、mov rbp,rsp、lea 等指令</td>
+</tr>
+<tr>
+<td><code>si</code></td>
+<td>单步执行一条机器指令</td>
+<td>执行 push 后 RSP 减 8；执行 mov 后 RBP=RSP</td>
+</tr>
+<tr>
+<td><code>finish</code></td>
+<td>运行到当前函数返回</td>
+<td>回到 main，sum3 的返回值已写入 RAX</td>
+</tr>
+<tr>
+<td><code>info registers rax rip rsp rbp</code></td>
+<td>返回后的寄存器状态</td>
+<td>RAX=42；RIP 回到 call 之后；RSP、RBP 恢复</td>
+</tr>
+</tbody>
+</table>
+<p><strong>口诀：</strong>先看 RIP 定位执行点，再看 RSP 找栈顶，最后看 RAX 收返回值。</p>
+</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>把 RBP 当硬性规定。</strong> 它只是帧指针约定；优化代码可能直接用 RSP 寻址，甚至没有 push rbp。分析时以反汇编和调试信息为准。</li>
+<li><strong>以为寄存器有字节序。</strong> 字节序描述内存中的字节排列；寄存器里是数值位模式，只有跨内存、文件、网络时才需要关心。</li>
+<li><strong>只写 AL 就以为得到干净的值。</strong> 需要无符号扩展用 <code>movzx</code>，需要符号扩展用 <code>movsx</code>；只改 AL 不会清理高位。</li>
+<li><strong>忘记栈对齐。</strong> System V ABI 要求 call 前 RSP 是 16 字节的倍数；随意 push 或 sub 后调用 printf 可能崩溃，尤其是用到 SSE 的库函数。</li>
+<li><strong>混淆 Intel 与 AT&amp;T 语法。</strong> NASM 是 <code>mov 目标, 源</code>；GAS 的 AT&amp;T 是 <code>movq %源, %目标</code>，方向相反。看到网上代码先确认语法。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>寄存器</th>
+<th>64 位</th>
+<th>32 位</th>
+<th>16 位</th>
+<th>8 位</th>
+<th>写入后果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>累加器</td>
+<td>RAX</td>
+<td>EAX</td>
+<td>AX</td>
+<td>AL</td>
+<td>写 EAX 清零高 32 位；写 AX/AL 保留其余位</td>
+</tr>
+<tr>
+<td>基址</td>
+<td>RBX</td>
+<td>EBX</td>
+<td>BX</td>
+<td>BL</td>
+<td>写 EBX 清零高 32 位；写 BX/BL 保留其余位</td>
+</tr>
+<tr>
+<td>计数</td>
+<td>RCX</td>
+<td>ECX</td>
+<td>CX</td>
+<td>CL</td>
+<td>写 ECX 清零高 32 位；写 CX/CL 保留其余位</td>
+</tr>
+<tr>
+<td>数据</td>
+<td>RDX</td>
+<td>EDX</td>
+<td>DX</td>
+<td>DL</td>
+<td>写 EDX 清零高 32 位；写 DX/DL 保留其余位</td>
+</tr>
+<tr>
+<td>源索引</td>
+<td>RSI</td>
+<td>ESI</td>
+<td>SI</td>
+<td>SIL</td>
+<td>写 ESI 清零高 32 位；写 SI/SIL 保留其余位</td>
+</tr>
+<tr>
+<td>目的索引</td>
+<td>RDI</td>
+<td>EDI</td>
+<td>DI</td>
+<td>DIL</td>
+<td>写 EDI 清零高 32 位；写 DI/DIL 保留其余位</td>
+</tr>
+<tr>
+<td>扩展寄存器</td>
+<td>R8</td>
+<td>R8D</td>
+<td>R8W</td>
+<td>R8B</td>
+<td>R8–R15 遵循同样的宽度与写入规则</td>
+</tr>
+</tbody>
+</table>
+<p><strong>口诀：</strong>32 位写清零高半，16/8 位写只补低位；读字节优先用 movzx 或 movsx。</p>
+</p>
+<h2>再深入一点：从 32 位到 64 位</h2>
+<p>32 位 x86 常把参数压栈、用 EBP 做帧指针；x86-64 改为寄存器传参，寄存器也扩展到 64 位。写 EAX 会清零 RAX 高半部分，写 AX/AL 不会，这是硬件规定，不是语法糖。也正因如此，<code>mov edi, 10</code> 可以当完整 64 位参数使用，而 <code>mov al, 0</code> 只改最低字节。</p>
+</p>
+<h2>一句话记住</h2>
+<blockquote>
+<p>CPU 只认地址与寄存器：指令从 RIP 来，数据在工作台与仓库间搬；字节序只发生在内存、文件或网络，栈对齐与 ABI 决定调用能不能安全返回。</p>
+</blockquote>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://www.nasm.us/doc/">NASM 官方手册</a></li>
+<li><a href="https://refspecs.linuxbase.org/elf/x86_64-abi-0.99.pdf">System V AMD64 ABI</a></li>
+<li><a href="https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html">Intel 软件开发手册</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/cpu-registers-memory/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/cpu-registers-memory/" title="CPU、寄存器与内存：程序运行的最小模型" target="_blank" rel="external">https://www.pingquan.vip/cpu-registers-memory/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48019/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48019/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48021/" title="二进制、补码与浮点：位模式没有类型"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48017/" title="为什么还要学汇编：从 C 源码到机器指令"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>std::thread、atomic 与 chrono：并发原语的实现与手写 RAII 封装 | 麒麟科技</title>
+  <meta name="description" content="面向已经会用 C++11 线程、原子量和时钟 API，却想弄懂编译器与标准库在背后做了什么的人；读完后，你能从调用链、内存布局和指令层面解释线程的生死、原子操作的成本以及 chrono 的单位换算。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="std::thread、atomic 与 chrono：并发原语的实现与手写 RAII 封装">
+  <meta property="og:url" content="https://www.pingquan.vip/cpp11-v2-thread-atomic/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="面向已经会用 C++11 线程、原子量和时钟 API，却想弄懂编译器与标准库在背后做了什么的人；读完后，你能从调用链、内存布局和指令层面解释线程的生死、原子操作的成本以及 chrono 的单位换算。">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/cpp11-v2-thread-atomic/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-thread-atomic-diagram.png">
+  <meta property="article:published_time" content="2021-06-22T09:00:00">
+  <meta property="article:modified_time" content="2026-11-20T10:10:13">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="atomic">
+  <meta property="article:tag" content="C++11">
+  <meta property="article:tag" content="chrono">
+  <meta property="article:tag" content="std::thread">
+  <meta property="article:tag" content="并发">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-thread-atomic-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-48850" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/cpp11-v2-thread-atomic/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">std::thread、atomic 与 chrono：并发原语的实现与手写 RAII 封装</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/cpp11-v2-thread-atomic/" target="_blank">
+            <time datetime="2021-06-22T09:00:00" itemprop="datePublished">2021-06-22</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/atomic/" rel="tag" target="_blank">atomic</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c11/" rel="tag" target="_blank">C++11</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/chrono/" rel="tag" target="_blank">chrono</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/stdthread/" rel="tag" target="_blank">std::thread</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%b9%b6%e5%8f%91/" rel="tag" target="_blank">并发</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/cpp11-v2-thread-atomic/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/cpp11-v2-thread-atomic/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/cpp11-v2-thread-atomic/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>面向已经会用 C++11 线程、原子量和时钟 API，却想弄懂编译器与标准库在背后做了什么的人；读完后，你能从调用链、内存布局和指令层面解释线程的生死、原子操作的成本以及 chrono 的单位换算。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>画出 <code>std::thread</code> 从构造、启动、join/detach 到析构的状态与调用链，并说明析构为何不自动等待。</li>
+<li>判断线程实参何时被 decay-copy（按值退化复制），何时必须用 <code>std::ref</code>，以及引用捕获的悬空风险。</li>
+<li>解释 <code>std::atomic&lt;int&gt;</code> 常见的机器指令、<code>memory_order</code> 的边界作用，以及 <code>is_lock_free</code> 为何依平台和类型而变。</li>
+<li>用 pthread 与 GCC 内建原子操作写出可编译的 RAII 线程、原子计数器和 <code>atomic_flag</code> 自旋锁；RAII 指构造获得资源、析构释放资源。</li>
+<li>区分 <code>duration</code> 的编译期比例与运行时数值，选对 <code>system_clock</code> 和 <code>steady_clock</code>。</li>
+</ul>
+<h2>先建立直觉：三件包装</h2>
+<p>把 <code>std::thread</code> 想成一张“线程门票”加一个共享任务盒：门票负责 join/detach，盒子里装着被复制过的可调用对象和实参。把 <code>std::atomic</code> 想成一条“CPU 层面的不可分割操作”合同，它保证单次读写不撕裂，并用内存序规定谁能看见谁。把 <code>chrono</code> 想成“带单位标签的整数”：数值是计数，单位是编译期类型。</p>
+<p>三者的共同点是：C++ 标准规定可观察行为，具体怎样落地由标准库实现和平台决定。下文的“常见实现”都不是标准强制。</p>
+</p>
+<h2>从最小例子开始</h2>
+<p>先看一个能编译的骨架：</p>
+<pre><code class="language-cpp">#include &lt;atomic&gt;
+#include &lt;chrono&gt;
+#include &lt;thread&gt;
+
+int main() {
+    std::atomic&lt;int&gt; n{0};
+    std::thread t([&amp;] {
+        n.fetch_add(1, std::memory_order_relaxed);
+    });
+    t.join();
+
+    auto start = std::chrono::steady_clock::now();
+    auto stop = std::chrono::steady_clock::now();
+    auto gap = std::chrono::duration_cast&lt;std::chrono::microseconds&gt;(stop - start);
+    return n.load() + static_cast&lt;int&gt;(gap.count());
+}</code></pre>
+<p>这里 <code>n</code> 是原子对象，lambda 通过引用捕获它；线程对象被复制的是闭包，闭包里的引用仍指向 <code>n</code>，而 <code>n</code> 活到 <code>join</code> 之后，所以安全。三个 API 分别落在三条不同的路径上：线程创建、原子加、时钟读点。</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-thread-atomic-diagram.png" alt="原理：编译器与标准库做了什么（示意图）" width="2000" height="1080" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：原理：编译器与标准库做了什么</figcaption></figure>
+<h2>原理：编译器与标准库做了什么</h2>
+<h3>thread：句柄、共享状态与调用链</h3>
+<p>标准没有规定 <code>std::thread</code> 的成员布局。常见实现（如 Linux 上的 libstdc++）把可调用对象与实参放进一块共享状态，通常在堆上；<code>std::thread</code> 对象本身保存原生线程句柄和一个 <code>joinable</code> 标志。构造模板先对 <code>F</code> 和每个 <code>Args</code> 做 decay-copy：数组退化成指针、函数退化成函数指针、引用被复制成值。随后调用 pthread 原语，常见是 <code>pthread_create</code>，它内部再创建内核任务。</p>
+<p>调用链可以写成：<code>std::thread t(f, x)</code> → 模板构造 → 分配并填充任务状态 → <code>pthread_create(&amp;h, attr, entry, state)</code> → 新线程执行 <code>entry(state)</code> → 调用 <code>f(x_copy)</code> → <code>t.join()</code> 调 <code>pthread_join</code>。代价包括一次堆分配、实参复制/移动、一次创建系统调用，以及调度延迟。</p>
+<p><code>join</code> 阻塞到目标线程结束，并回收其资源；<code>detach</code> 调 <code>pthread_detach</code>，此后线程结束由系统回收，对象不再管理它。析构时若仍 <code>joinable</code>，标准要求调用 <code>std::terminate</code>。这不是偷懒：自动 join 可能无限阻塞，自动 detach 又可能让线程继续使用已经销毁的资源，强制程序员显式选择更安全。</p>
+<details>
+<summary>先想 10 秒：<code>void f(int&amp;)</code>，写 <code>std::thread t(f, x)</code>，线程里改的是 <code>x</code> 吗？</summary>
+<p>不是，而且标准 <code>std::thread</code> 通常直接编译失败：它对实参做 decay-copy 后要求能用右值调用目标函数，<code>void f(int&amp;)</code> 接不住这份副本（libstdc++ 会报 “arguments must be invocable after conversion to rvalues”）。要改原对象必须写 <code>std::ref(x)</code>，并保证 <code>x</code> 的生命周期覆盖线程。本文的 <code>mini::thread</code> 用 <code>std::bind</code> 简化实现，普通实参在 bind 内部会以左值传给 <code>f</code>，所以示例里的 <code>by_value</code> 改的是副本；这是模型与标准库的差异，不能拿它推断 <code>std::thread</code> 的行为。</p>
+</details>
+<p>线程栈大小、优先级和调度策略由 OS 与创建属性决定，标准库通常只暴露很少的入口。<code>hardware_concurrency()</code> 只是提示，可能返回 0，不能拿它保证并行度。</p>
+<h3>atomic：单点原子与顺序边界</h3>
+<p><code>std::atomic&lt;int&gt;</code> 常见实现就是一个对齐的 <code>int</code> 存储加上编译器内建操作，不一定在对象里放互斥量。<code>load</code>、<code>store</code> 往往生成普通访存指令；<code>fetch_add</code> 在 x86 上常生成 <code>lock xadd</code>，<code>compare_exchange</code> 常生成 <code>lock cmpxchg</code>。ARM 等平台可能用独占加载/条件存储的循环。标准只要求操作的可观察语义，不指定指令。</p>
+<p><code>is_lock_free()</code> 是运行时查询：同一个 <code>atomic&lt;T&gt;</code> 在不同 ABI、对齐方式和类型大小下可能走内建指令，也可能退化为库内锁。<code>atomic_flag</code> 是标准保证无锁的特例。原子性不等于顺序性：<code>memory_order_relaxed</code> 只保证该操作不可分割；<code>acquire</code> 阻止后续操作越过它，<code>release</code> 阻止先前操作越过它，<code>seq_cst</code> 再给出单一总顺序，也是不写内存序时的常见默认。实现用编译器屏障加 CPU 指令/围栏落实这些约束。</p>
+<details>
+<summary>先想 10 秒：两个 <code>atomic</code> 操作都成功，是否等于一个原子事务？</summary>
+<p>不是。每个操作各自原子，其他线程仍可能看见中间状态；把读和写组合成不可分割的一步，需要互斥量、重新设计状态，或使用标准之外的事务机制。</p>
+</details>
+<p>代价在缓存一致性：多个核心写同一缓存行会来回争用，内存序越强，可重排空间越小，常见代价越高。原子操作不是“免费的无锁”。</p>
+<h3>chrono：把单位放进类型</h3>
+<p><code>duration&lt;Rep, Period&gt;</code> 只存一个 <code>Rep</code> 计数，<code>Period</code> 是 <code>std::ratio</code> 类型，例如毫秒是 <code>ratio&lt;1, 1000&gt;</code>。因此“秒”和“毫秒”在编译期就是不同类型。<code>duration_cast</code> 用两个 <code>Period</code> 的比值确定换算因子；比例是编译期常量，不存在运行时才去查表或计算单位比例的情况。常见实现留下对编译期常量的乘/除，编译器还可进一步做强度削减；整型目标会按整数除法截断。</p>
+</p>
+<p>时钟方面，<code>steady_clock</code> 保证单调，适合测间隔；<code>system_clock</code> 表示墙上时间，可能被 NTP 或手工校准而回拨。Linux 常见实现分别对应 <code>CLOCK_MONOTONIC</code> 与 <code>CLOCK_REALTIME</code>，<code>now()</code> 常通过 vDSO（内核提供的快速用户态入口）读取，但这是实现细节。测一段循环应使用 <code>steady_clock</code> 的前后差值，再转成所需单位。</p>
+<h2>自己动手：实现一个简化版</h2>
+<p>下面的程序只实现核心机制：pthread 版 RAII 线程、GCC 内建原子计数器、<code>atomic_flag</code> 自旋锁，以及 <code>steady_clock</code> 计时。它按 C++11 编写，需要 <code>-pthread</code>。</p>
+</p>
+<pre><code class="language-cpp">#include &lt;atomic&gt;
+#include &lt;chrono&gt;
+#include &lt;cstdio&gt;
+#include &lt;exception&gt;
+#include &lt;functional&gt;
+#include &lt;mutex&gt;
+#include &lt;pthread.h&gt;
+#include &lt;stdexcept&gt;
+#include &lt;utility&gt;
+
+namespace mini {
+
+class thread {
+public:
+    thread() noexcept : handle_(), joinable_(false) {}
+
+    template &lt;class F, class... Args&gt;
+    explicit thread(F&amp;&amp; f, Args&amp;&amp;... args) : handle_(), joinable_(false) {
+        Task* task = new Task(std::bind(std::forward&lt;F&gt;(f),
+                                        std::forward&lt;Args&gt;(args)...));
+        int rc = pthread_create(&amp;handle_, nullptr, &amp;thread::entry, task);
+        if (rc != 0) {
+            delete task;
+            throw std::runtime_error("pthread_create failed");
+        }
+        joinable_ = true;
+    }
+
+    ~thread() {
+        if (joinable_) {
+            std::terminate();
+        }
+    }
+
+    thread(const thread&amp;) = delete;
+    thread&amp; operator=(const thread&amp;) = delete;
+
+    thread(thread&amp;&amp; other) noexcept
+        : handle_(other.handle_), joinable_(other.joinable_) {
+        other.joinable_ = false;
+    }
+
+    thread&amp; operator=(thread&amp;&amp; other) noexcept {
+        if (this != &amp;other) {
+            if (joinable_) {
+                std::terminate();
+            }
+            handle_ = other.handle_;
+            joinable_ = other.joinable_;
+            other.joinable_ = false;
+        }
+        return *this;
+    }
+
+    void join() {
+        if (!joinable_) {
+            throw std::logic_error("thread::join: not joinable");
+        }
+        int rc = pthread_join(handle_, nullptr);
+        if (rc != 0) {
+            throw std::runtime_error("pthread_join failed");
+        }
+        joinable_ = false;
+    }
+
+    void detach() {
+        if (!joinable_) {
+            throw std::logic_error("thread::detach: not joinable");
+        }
+        int rc = pthread_detach(handle_);
+        if (rc != 0) {
+            throw std::runtime_error("pthread_detach failed");
+        }
+        joinable_ = false;
+    }
+
+    bool joinable() const noexcept { return joinable_; }
+
+private:
+    struct Task {
+        std::function&lt;void()&gt; fn;
+        explicit Task(std::function&lt;void()&gt; f) : fn(std::move(f)) {}
+    };
+
+    static void* entry(void* p) {
+        Task* task = static_cast&lt;Task*&gt;(p);
+        try {
+            task-&gt;fn();
+        } catch (...) {
+        }
+        delete task;
+        return nullptr;
+    }
+
+    pthread_t handle_;
+    bool joinable_;
+};
+
+class atomic_counter {
+public:
+    explicit atomic_counter(int v = 0) : value_(v) {}
+
+    int load() const {
+        return __atomic_load_n(const_cast&lt;int*&gt;(&amp;value_), __ATOMIC_SEQ_CST);
+    }
+
+    void add(int n) {
+        __atomic_add_fetch(&amp;value_, n, __ATOMIC_SEQ_CST);
+    }
+
+private:
+    int value_;
+};
+
+class spinlock {
+public:
+    spinlock() noexcept = default;
+
+    void lock() noexcept {
+        while (flag_.test_and_set(std::memory_order_acquire)) {
+        }
+    }
+
+    void unlock() noexcept {
+        flag_.clear(std::memory_order_release);
+    }
+
+private:
+    std::atomic_flag flag_ = ATOMIC_FLAG_INIT;
+};
+
+} // namespace mini
+
+void set42(int&amp; x) {
+    x = 42;
+}
+
+int main() {
+    int by_value = 0;
+    mini::thread t0(set42, by_value);
+    t0.join();
+
+    int by_ref = 0;
+    mini::thread t1(set42, std::ref(by_ref));
+    t1.join();
+    std::printf("by_value=%d by_ref=%d\n", by_value, by_ref);
+
+    const int workers = 4;
+    const int loops = 100000;
+    mini::atomic_counter counter;
+    mini::thread pool[workers];
+    for (int i = 0; i &lt; workers; ++i) {
+        pool[i] = mini::thread([&amp;counter, loops]() {
+            for (int j = 0; j &lt; loops; ++j) {
+                counter.add(1);
+            }
+        });
+    }
+    for (int i = 0; i &lt; workers; ++i) {
+        pool[i].join();
+    }
+    std::printf("counter=%d\n", counter.load());
+
+    mini::spinlock spin;
+    int plain = 0;
+    const int spin_loops = 50000;
+    mini::thread s1([&amp;]() {
+        for (int i = 0; i &lt; spin_loops; ++i) {
+            std::lock_guard&lt;mini::spinlock&gt; guard(spin);
+            ++plain;
+        }
+    });
+    mini::thread s2([&amp;]() {
+        for (int i = 0; i &lt; spin_loops; ++i) {
+            std::lock_guard&lt;mini::spinlock&gt; guard(spin);
+            ++plain;
+        }
+    });
+    s1.join();
+    s2.join();
+    std::printf("plain=%d\n", plain);
+
+    std::chrono::steady_clock::time_point start =
+        std::chrono::steady_clock::now();
+    volatile long long sink = 0;
+    for (int i = 0; i &lt; 2000000; ++i) {
+        sink += i;
+    }
+    std::chrono::steady_clock::time_point stop =
+        std::chrono::steady_clock::now();
+    std::chrono::duration&lt;double, std::milli&gt; elapsed = stop - start;
+    std::printf("elapsed=%.3f ms (sink=%lld)\n", elapsed.count(), sink);
+    return 0;
+}</code></pre>
+<p>预期输出：<code>by_value=0 by_ref=42</code>；<code>counter=400000</code>；<code>plain=100000</code>；最后一行形如 <code>elapsed=2.345 ms</code>，具体毫秒数随机器变化。</p>
+<p>这段代码刻意保留了三个真实边界：析构时仍 <code>joinable</code> 就 <code>terminate</code>；<code>std::bind</code> 把普通实参 decay-copy，<code>std::ref</code> 才传引用（因此 <code>mini::thread</code> 会接受 <code>f(int&amp;)</code> 并改副本，而标准 <code>std::thread</code> 对同样写法通常直接编译失败）；自旋锁的 <code>lock</code> 会一直消耗 CPU，竞争激烈时应改用阻塞锁或退避。</p>
+</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>对象</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>生命周期</td>
+<td><code>std::thread</code> 手动 join/detach，析构仍 joinable 则 terminate；<code>std::async</code> 由 future 关联状态管理，future 析构可能等待；线程池由池统一回收并复用工作线程。</td>
+</tr>
+<tr>
+<td>结果与异常</td>
+<td><code>std::thread</code> 没有内置返回通道，异常需在线程入口自行处理；<code>std::async</code> 通过 future 传递返回值或异常；线程池通常用任务封装和队列回传。</td>
+</tr>
+<tr>
+<td>启动成本</td>
+<td><code>std::thread</code> 常为每个任务创建 OS 线程；<code>std::async</code> 可能新建线程，也可能延迟执行；线程池把创建成本摊到多个短任务上。</td>
+</tr>
+<tr>
+<td>适用边界</td>
+<td>需要精细控制线程时用 <code>std::thread</code>；一次性并行并要结果时用 <code>std::async</code>；大量短任务、需要限并发时用线程池。</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>对象</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>核心保证</td>
+<td><code>atomic</code> 保证单个对象的单次操作不可分割；<code>mutex</code> 保证临界区互斥；<code>system_clock</code> 给墙上时间；<code>steady_clock</code> 给单调时间。</td>
+</tr>
+<tr>
+<td>组合能力</td>
+<td><code>atomic</code> 的多次操作不会自动组成事务；<code>mutex</code> 可包住多步并维护复合不变量；两个时钟的点不能混用比较。</td>
+</tr>
+<tr>
+<td>主要代价</td>
+<td><code>atomic</code> 有缓存行竞争和内存序约束；<code>mutex</code> 有阻塞、上下文切换和死锁风险；<code>system_clock</code> 可能回拨；<code>steady_clock</code> 不表示日历日期。</td>
+</tr>
+<tr>
+<td>典型用途</td>
+<td><code>atomic</code> 用于计数器、标志和单点发布；<code>mutex</code> 用于保护多字段结构；<code>system_clock</code> 用于日志和日历；<code>steady_clock</code> 用于性能计时。</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：线程管生死，async 管结果，池管复用；atomic 保单点，mutex 保一段，steady 量间隔。</p>
+<h2>对比：线程、原子与时钟</h2>
+<p>先看任务粒度：</p>
+</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>对象</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>生命周期</td>
+<td><code>std::thread</code> 手动 join/detach，析构仍 joinable 则 terminate；<code>std::async</code> 由 future 关联状态管理，future 析构可能等待；线程池由池统一回收并复用工作线程。</td>
+</tr>
+<tr>
+<td>结果与异常</td>
+<td><code>std::thread</code> 没有内置返回通道，异常需在线程入口自行处理；<code>std::async</code> 通过 future 传递返回值或异常；线程池通常用任务封装和队列回传。</td>
+</tr>
+<tr>
+<td>启动成本</td>
+<td><code>std::thread</code> 常为每个任务创建 OS 线程；<code>std::async</code> 可能新建线程，也可能延迟执行；线程池把创建成本摊到多个短任务上。</td>
+</tr>
+<tr>
+<td>适用边界</td>
+<td>需要精细控制线程时用 <code>std::thread</code>；一次性并行并要结果时用 <code>std::async</code>；大量短任务、需要限并发时用线程池。</td>
+</tr>
+</tbody>
+</table>
+<p>再看同步与时间语义：</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>对象</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>核心保证</td>
+<td><code>atomic</code> 保证单个对象的单次操作不可分割；<code>mutex</code> 保证临界区互斥；<code>system_clock</code> 给墙上时间；<code>steady_clock</code> 给单调时间。</td>
+</tr>
+<tr>
+<td>组合能力</td>
+<td><code>atomic</code> 的多次操作不会自动组成事务；<code>mutex</code> 可包住多步并维护复合不变量；两个时钟的点不能混用比较。</td>
+</tr>
+<tr>
+<td>主要代价</td>
+<td><code>atomic</code> 有缓存行竞争和内存序约束；<code>mutex</code> 有阻塞、上下文切换和死锁风险；<code>system_clock</code> 可能回拨；<code>steady_clock</code> 不表示日历日期。</td>
+</tr>
+<tr>
+<td>典型用途</td>
+<td><code>atomic</code> 用于计数器、标志和单点发布；<code>mutex</code> 用于保护多字段结构；<code>system_clock</code> 用于日志和日历；<code>steady_clock</code> 用于性能计时。</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：线程管生死，async 管结果，池管复用；atomic 保单点，mutex 保一段，steady 量间隔。</p>
+<h2>易错点：先错后对</h2>
+<ul>
+<li><strong>错：</strong>析构函数会替我 join。<strong>对：</strong>C++11 的 <code>std::thread</code> 析构时仍 <code>joinable</code> 就 <code>terminate</code>；必须在所有路径上 join 或 detach。</li>
+<li><strong>错：</strong>线程函数形参是引用，传局部变量就能改原值。<strong>对：</strong><code>std::thread</code> 先 decay-copy 实参，并要求按右值调用目标，<code>void f(int&amp;)</code> 配 <code>t(f, x)</code> 通常直接编译失败；要改原对象用 <code>std::ref(x)</code>，并保证对象活到线程结束。</li>
+<li><strong>错：</strong>多个 atomic 操作都原子，合起来也原子。<strong>对：</strong>操作之间可被插入，组合不是事务；复合不变量要用 mutex。</li>
+<li><strong>错：</strong>自旋锁比 mutex 快，任何场景都能用。<strong>对：</strong>单核或高竞争时自旋会烧 CPU，临界区短且竞争低才可能划算。</li>
+</p>
+<li><strong>错：</strong>数据竞争最多读到旧值。<strong>对：</strong>数据竞争是未定义行为，编译器可假设它不存在并做激进优化，结果可能完全不可预测。</li>
+</ul>
+<h2>边界与现代 C++</h2>
+<p>C++20 的 <code>std::jthread</code> 在析构时会先请求停止再 join，改变了“析构即 terminate”的默认体验；<code>std::atomic</code> 也增加了 <code>wait/notify</code>，<code>atomic_ref</code> 可对已有对象做原子访问。C++17 的 <code>is_always_lock_free</code> 能在编译期查询，但仍受平台约束。<code>high_resolution_clock</code> 不保证单调，可能只是某个时钟的别名。不要把 <code>volatile</code> 当同步原语；跨线程共享可变数据，要么用原子，要么用锁建立 happens-before（可见性顺序）。</p>
+<h2>一句话记住</h2>
+</p>
+<blockquote>
+<p>线程管句柄与任务，原子管单点与顺序，chrono 管计数与比例；标准定行为，实现选指令。</p>
+</blockquote>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://stroustrup.com/C++11FAQ.html">Stroustrup: C++11 FAQ</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/thread/thread">cppreference: std::thread</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/atomic/atomic">cppreference: std::atomic</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/chrono/duration">cppreference: std::chrono::duration</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/chrono/steady_clock">cppreference: std::chrono::steady_clock</a></li>
+</ul>
+<p>其他参考：<a href="https://zhuanlan.zhihu.com/p/139515439" target="_blank" rel="noopener">知乎《C++11 新特性》</a>；<a href="https://github.com/YingnanHan/Analysis-of-the-Core-Features-of-Modern-C-Language/blob/main/03.05%20lambda%E8%A1%A8%E8%BE%BE%E5%BC%8F%E4%B8%AD%E7%9A%84%E7%B1%BB%E5%9E%8B%E6%8E%A8%E5%AF%BC/%E6%BA%90.cpp" target="_blank" rel="noopener">GitHub：lambda 表达式中的类型推导（源.cpp）</a>。</p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/?p=48850），并保留原文链接。</p>
+</div>
+</p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/cpp11-v2-thread-atomic/" title="std::thread、atomic 与 chrono：并发原语的实现与手写 RAII 封装" target="_blank" rel="external">https://www.pingquan.vip/cpp11-v2-thread-atomic/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48850/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48850/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49596/" title="C++11 与 C99 的兼容层：预定义宏、__func__、_Pragma 与变参宏"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48849/" title="统一初始化、initializer_list 与范围 for：编译器怎样展开它们"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

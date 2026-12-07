@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>C++ 性能优化补全：SIMD、PGO/LTO、基准、NUMA、协程与零拷贝 | 麒麟科技</title>
+  <meta name="description" content="补齐 SIMD、PGO/LTO、基准测试、NUMA、协程与零拷贝 6 个性能优化主题，给出适用边界和验证命令。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="C++ 性能优化补全：SIMD、PGO/LTO、基准、NUMA、协程与零拷贝">
+  <meta property="og:url" content="https://www.pingquan.vip/cpp-perf-gap-simd-pgo-numa-coroutine-zero-copy/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="补齐 SIMD、PGO/LTO、基准测试、NUMA、协程与零拷贝 6 个性能优化主题，给出适用边界和验证命令。">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/cpp-perf-gap-simd-pgo-numa-coroutine-zero-copy/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/11/cpp-perf-source-to-asm.png">
+  <meta property="article:published_time" content="2022-10-14T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T07:09:03">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="numa">
+  <meta property="article:tag" content="PGO">
+  <meta property="article:tag" content="SIMD">
+  <meta property="article:tag" content="协程">
+  <meta property="article:tag" content="基准测试">
+  <meta property="article:tag" content="性能优化">
+  <meta property="article:tag" content="零拷贝">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/11/cpp-perf-source-to-asm.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-186658" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/cpp-perf-gap-simd-pgo-numa-coroutine-zero-copy/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">C++ 性能优化补全：SIMD、PGO/LTO、基准、NUMA、协程与零拷贝</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/cpp-perf-gap-simd-pgo-numa-coroutine-zero-copy/" target="_blank">
+            <time datetime="2022-10-14T09:00:00" itemprop="datePublished">2022-10-14</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/numa/" rel="tag" target="_blank">numa</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/pgo/" rel="tag" target="_blank">PGO</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/simd/" rel="tag" target="_blank">SIMD</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%8d%8f%e7%a8%8b/" rel="tag" target="_blank">协程</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%9f%ba%e5%87%86%e6%b5%8b%e8%af%95/" rel="tag" target="_blank">基准测试</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">性能优化</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e9%9b%b6%e6%8b%b7%e8%b4%9d/" rel="tag" target="_blank">零拷贝</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/cpp-perf-gap-simd-pgo-numa-coroutine-zero-copy/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/cpp-perf-gap-simd-pgo-numa-coroutine-zero-copy/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/cpp-perf-gap-simd-pgo-numa-coroutine-zero-copy/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p>性能优化最容易走成两条歪路：一条是背“神级编译参数”，另一条是看到别人上 SIMD、NUMA、协程、零拷贝就跟着上。真正能落地的顺序是：先测量，再判断瓶颈在哪一层，最后只引入一个能验证、能回滚的手段。</p>
+<p>这篇补全路线把性能专栏里最容易缺的 6 个主题串起来：SIMD/向量化、PGO/LTO、基准测试、NUMA、协程、零拷贝。每一节都给出“什么时候值得用、怎么验证、什么时候不要用”。</p>
+</p>
+<h2>先说结论</h2>
+<table>
+<thead>
+<tr>
+<th>主题</th>
+<th>值得尝试</th>
+<th>不要用</th>
+<th>最低验证</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SIMD</td>
+<td>热点是规则的大批量数值/字节处理，标量循环占比高</td>
+<td>访存不连续、分支复杂、数据量很小</td>
+<td>编译器向量化报告 + 前后基准</td>
+</tr>
+<tr>
+<td>PGO/LTO</td>
+<td>有稳定真实负载，函数调用跨编译单元多</td>
+<td>没有代表性 workload，构建链不可复现</td>
+<td>同一机器、同一输入、同一优化等级对比</td>
+</tr>
+<tr>
+<td>基准测试</td>
+<td>任何优化前后都需要</td>
+<td>只跑一次、只测平均值、忽略尾延迟</td>
+<td>预热 + 多轮 + 分位数 + 固定 CPU</td>
+</tr>
+<tr>
+<td>NUMA</td>
+<td>多路 CPU、跨节点访存明显、线程/内存绑定可控</td>
+<td>单路机器或访问模式本来就随机</td>
+<td><code>numastat</code>、<code>perf</code>、跨节点延迟</td>
+</tr>
+<tr>
+<td>协程</td>
+<td>大量短任务、I/O 等待多、线程栈成本高</td>
+<td>CPU 密集且没有挂起点、只需要少量线程</td>
+<td>切换次数、分配次数、尾延迟</td>
+</tr>
+<tr>
+<td>零拷贝</td>
+<td>大文件/大块数据转发，拷贝占比可测</td>
+<td>TLS/协议封装必须改写数据、数据很小</td>
+<td><code>strace</code>、<code>perf</code>、端到端吞吐</td>
+</tr>
+</tbody>
+</table>
+<h2>1. SIMD 与自动向量化：先让编译器干活</h2>
+<p>SIMD 不是“手写 intrinsics 才叫优化”。第一步应该看编译器有没有自动向量化，以及为什么没向量化。GCC/Clang 都能输出优化报告：</p>
+</p>
+<pre><code>g++ -O3 -march=native -fopt-info-vec-optimized -c hot.cpp
+g++ -O3 -march=native -fopt-info-vec-missed -c hot.cpp</code></pre>
+<p>如果热点循环因为别名、非连续访问、循环内分支或 remainder 处理没被向量化，先改数据布局和循环结构，再考虑 intrinsics。手写 AVX2/AVX-512 之前，至少确认三件事：</p>
+<ul>
+<li>这段循环在 profile 里占比足够高，优化收益不会被其他层吞掉。</li>
+</p>
+<li>输入长度足够大，尾部处理和函数调用开销不会抵消收益。</li>
+<li>目标机器实际支持对应指令集，不能只在开发机上跑得快。</li>
+</ul>
+<p>验证不要只看“感觉快了”。用固定输入、固定 CPU、多轮运行，并同时看吞吐和尾延迟：</p>
+<pre><code>taskset -c 2 ./bench --input fixed.bin
+perf stat -e cycles,instructions,cache-misses,dTLB-load-misses ./bench --input fixed.bin</code></pre>
+<p><strong>不要用：</strong>数据量很小、访问模式随机、分支比算术还多，或者代码会被不同指令集的机器共同使用时。此时 SIMD 很容易变成“开发机快、线上崩”。</p>
+</p>
+<h2>2. PGO/LTO：让编译器看到真实负载</h2>
+<p>PGO 的价值是让编译器知道哪些分支热、哪些函数值得内联；LTO 的价值是跨编译单元看到调用关系。两者都不是无条件收益，前提是有一份能代表线上流量的 workload。</p>
+</p>
+<pre><code># 1) 采样构建
+g++ -O2 -fprofile-generate -o app.pgo app.cpp
+
+# 2) 跑真实/回放流量
+./app.pgo --replay traffic.log
+
+# 3) 使用 profile 并开启 LTO
+g++ -O2 -fprofile-use -flto -o app app.cpp</code></pre>
+<p>审核 PGO 时重点看：profile 是否过期、采样流量是否偏向某一种请求、构建是否可复现、二进制体积和启动时间是否变差。没有稳定 workload 的团队，先把基准测试和可观测性做好，再谈 PGO。</p>
+<p><strong>不要用：</strong>构建环境不可复现、profile 文件不进制品、线上流量与采样流量差异很大，或者团队无法解释“为什么这个版本更快”。</p>
+</p>
+<h2>3. 基准测试：没有分位数的平均值没有意义</h2>
+<p>一个可用的微基准至少要做到：预热、固定输入、固定 CPU、多轮采样、报告分位数。否则你测到的可能只是频率波动、内存分配或调度噪声。</p>
+<pre><code>taskset -c 4-7 ./bench --warmup 1000 --runs 20 --report p50,p95,p99
+perf stat -e cycles,instructions,branches,branch-misses,cache-misses ./bench</code></pre>
+<p>看结果时至少同时看：吞吐、p50、p95、p99、CPU 周期、指令数、缓存 miss、分支 miss。平均吞吐提升 10%，但 p99 变差 3 倍，这种优化不能直接上线。</p>
+<p><strong>不要用：</strong>只跑一次、只报平均值、输入每次随机变化、测试机和线上 CPU/内存/NUMA 拓扑差异很大。</p>
+<h2>4. NUMA：先知道内存在哪个节点</h2>
+</p>
+<p>多路服务器上，CPU 访问本地节点和远端节点的延迟、带宽都不同。NUMA 优化不是“加个 numactl 就完了”，而是要让线程和它主要访问的内存尽量在同一个节点。</p>
+<pre><code>numactl --hardware
+numastat -p app
+numactl --cpunodebind=0 --membind=0 ./app</code></pre>
+<p>常见手段：首次触达（first-touch）让分配发生在使用线程所在节点、按线程分片、必要时使用 interleave。验证要看跨节点访问比例、远端内存带宽和尾延迟，不要只看总吞吐。</p>
+<p><strong>不要用：</strong>单路机器、数据本来就全局随机访问、线程迁移不可控，或者为了 NUMA 绑定牺牲了负载均衡。绑定错了节点，性能可能比不绑更差。</p>
+<h2>5. 协程：省的是等待和栈，不是 CPU</h2>
+<p>协程适合大量短任务和 I/O 等待场景，它把“线程阻塞”改成“任务挂起/恢复”。但如果任务是 CPU 密集型、没有挂起点，协程不会让计算变快，只会增加调度和状态管理成本。</p>
+<p>审核协程优化时至少看：上下文切换次数、每任务分配次数、调度队列长度、p99 延迟、错误传播和取消路径。不要只对比“创建 10 万任务”的微基准。</p>
+<p><strong>不要用：</strong>任务很少、每个任务都很重、现有线程池已经打满 CPU、团队没有能力维护取消/超时/异常语义。</p>
+<h2>6. 零拷贝：省掉的是拷贝，不是协议处理</h2>
+<p><code>sendfile</code>、<code>splice</code>、<code>mmap</code>、<code>io_uring</code> 能减少用户态和内核态之间的数据复制，但 TLS、压缩、加密、协议封装仍然可能需要改写字数据。零拷贝的收益要用端到端吞吐和 CPU 占用验证，不能只看单次系统调用。</p>
+</p>
+<pre><code>strace -c -f ./server
+perf stat -e cycles,instructions,cache-misses ./server
+perf record -g ./server</code></pre>
+<p>如果 profile 里 <code>copy_user_enhanced_fast_string</code>、内存拷贝或 page fault 占比很低，零拷贝通常不是第一优先级。先解决锁、随机 I/O、序列化和协议往返，收益更稳。</p>
+<p><strong>不要用：</strong>数据很小、必须 TLS/压缩/改写、文件系统或内核不支持、团队无法处理 page cache 一致性和错误路径。</p>
+<h2>7. 一张决策表</h2>
+<table>
+<thead>
+<tr>
+<th>你看到的症状</th>
+<th>优先检查</th>
+<th>再考虑</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CPU 高但吞吐不涨</td>
+<td>热点函数、分支 miss、指令数</td>
+<td>SIMD、PGO/LTO</td>
+</tr>
+<tr>
+<td>多核越多越慢</td>
+<td>锁争用、伪共享、NUMA 跨节点</td>
+<td>分片、无锁、线程绑定</td>
+</tr>
+<tr>
+<td>延迟抖动大</td>
+<td>调度、内存分配、page fault、尾延迟</td>
+<td>协程、内存池、预分配</td>
+</tr>
+<tr>
+<td>大文件/网络转发 CPU 高</td>
+<td>拷贝、系统调用、协议处理</td>
+<td>零拷贝、批量 IO</td>
+</tr>
+<tr>
+<td>优化后无法复现</td>
+<td>基准方法、输入、机器状态</td>
+<td>先停掉优化，补测量</td>
+</tr>
+</tbody>
+</table>
+<h2>8. 自测</h2>
+<details>
+<summary>这 6 个手段里，哪一个最应该先做？</summary>
+<p>基准测试和 profile。没有稳定测量，其他手段都无法判断是收益还是噪声。</p>
+</details>
+<details>
+<summary>SIMD 和 PGO 能同时上吗？</summary>
+<p>可以，但要分开验证。一次只改一个变量，否则无法判断收益来自指令集、内联还是 profile。</p>
+</details>
+<details>
+<summary>NUMA 绑定后变慢，最先查什么？</summary>
+<p>查绑定节点是否就是内存主要所在节点、线程是否被迫跨节点、负载是否均衡。</p>
+<p></details>
+<h2>相关阅读</h2>
+<ul>
+<li><a href="?p=72210">CPU 与指令优化：流水线、缓存、SIMD 与测量</a></li>
+<li><a href="?p=66444">向量检索为什么要用 SIMD：从标量循环到 AVX2/AVX-512</a></li>
+<li><a href="?p=77006">AutoFDO 同类 PGO/FDO 优化工具汇总 + 效果对比</a></li>
+<li><a href="?p=3690">基准测试：方法、噪声控制与结果解读</a></li>
+</ul>
+<p><br />
+<!--cpp-perf-figure-note--></p>
+<h2>图示：把优化分层的边界看清</h2>
+<p>下面两张图分别对应当前章节的两条主线：从源码到机器码的观察层次，以及 NUMA/大页对内存访问的影响。图中内容是决策顺序，不是固定参数；实际收益仍要用同一输入、同一绑核策略复测。</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/11/cpp-perf-source-to-asm.png" alt="C++ 源码、IR、汇编与机器码的分层观察" width="1600" height="1000" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图 1：每一层都能被测量；先确认优化是否发生，再决定下一步</figcaption></figure>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/11/cpp-perf-hugepage-numa.png" alt="大页、TLB 与 NUMA 跨节点访问" width="1600" height="1000" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图 2：大页与 NUMA 属于系统级变量，必须固定环境后比较</figcaption></figure>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：186658），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/cpp-perf-gap-simd-pgo-numa-coroutine-zero-copy/" title="C++ 性能优化补全：SIMD、PGO/LTO、基准、NUMA、协程与零拷贝" target="_blank" rel="external">https://www.pingquan.vip/cpp-perf-gap-simd-pgo-numa-coroutine-zero-copy/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/186658/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/186658/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/210444/" title="线上性能问题排查：从告警到根因的闭环"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/5016/" title="CAS 与原子操作：从比较交换到内存序"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

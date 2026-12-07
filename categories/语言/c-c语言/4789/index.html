@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>C/C++ 宏进阶：#、## 与 #@ 的字符串化与令牌粘贴 | 麒麟科技</title>
+  <meta name="description" content="这篇讲解面向已经写过少量宏、想真正搞懂 #、##、#@ 的 …">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="C/C++ 宏进阶：#、## 与 #@ 的字符串化与令牌粘贴">
+  <meta property="og:url" content="https://www.pingquan.vip/%e7%ac%a6%e5%8f%b71/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇讲解面向已经写过少量宏、想真正搞懂 #、##、#@ 的 …">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/%e7%ac%a6%e5%8f%b71/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/e7aca6e58fb71-diagram.png">
+  <meta property="article:published_time" content="2012-02-22T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T04:04:43">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="C++进阶">
+  <meta property="article:tag" content="工程实践">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/e7aca6e58fb71-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-4789" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/%e7%ac%a6%e5%8f%b71/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">C/C++ 宏进阶：#、## 与 #@ 的字符串化与令牌粘贴</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/%e7%ac%a6%e5%8f%b71/" target="_blank">
+            <time datetime="2012-02-22T09:00:00" itemprop="datePublished">2012-02-22</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c%e8%bf%9b%e9%98%b6/" rel="tag" target="_blank">C++进阶</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%b7%a5%e7%a8%8b%e5%ae%9e%e8%b7%b5/" rel="tag" target="_blank">工程实践</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/%e7%ac%a6%e5%8f%b71/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/%e7%ac%a6%e5%8f%b71/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/%e7%ac%a6%e5%8f%b71/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇讲解面向已经写过少量宏、想真正搞懂 <code>#</code>、<code>##</code>、<code>#@</code> 的 C/C++ 学习者：跟着「直觉 → 最小例子 → 原理 → 实战」读，重点理解「参数为什么会展开、什么时候不展开」。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能把宏参数自动变成字符串，并说清结果里为什么会多出双引号。</li>
+<li>能用 <code>##</code> 拼接出新的标识符，并解释它为什么能「造名字」。</li>
+<li>能判断一个含 <code>#</code>、<code>##</code> 的宏遇到宏参数时是否会先展开，并在不展开时用两层宏修复。</li>
+<li>能独立写出「枚举名自动配字符串」「按行号生成不重名变量」这类小工具宏。</li>
+</ul>
+</p>
+<h2>先建立直觉：#、##、#@ 像什么</h2>
+<p>可以把宏想象成流水线上的盖章机：它不执行程序，只在编译前的文本层面做替换。<code>#</code> 是「给内容套上一对双引号」的章，<code>##</code> 是「把左右两个标签黏成一个」的胶水，<code>#@</code> 则是「给内容套上一对单引号」的章。它们改的都是源码文本，不是运行时的值。</p>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>先看 <code>#</code>（字符串化）：把参数替换后，在左右各加一个双引号，使参数变成字符串字面量。</p>
+<pre><code class="language-cpp">#define A(x) #x
+A(123)  --&gt;  "123"
+
+#define B(x, y)  #x "." #y
+B(123, 456)  --&gt;  "123" "." "456"  --&gt;  "123.456"</code></pre>
+<p>C 和 C++ 里相邻的字符串字面量会自动连在一起，所以 <code>"123" "." "456"</code> 最终等价于 <code>"123.456"</code>。</p>
+<p>再看 <code>##</code>（令牌粘贴）：把紧邻它前后的两个「子串/记号」黏成一个新记号。<code>##</code> 前后必须各有一个记号，因此 n 个 <code>##</code> 能连接 n+1 个记号。</p>
+<pre><code class="language-cpp">#define A(x)       test_##x
+#define B(x, y)    x##y
+#define C(x, y)    test_##x##_##y
+#define D(x, y, z) x##y##z
+
+A(1)         --&gt;  test_1
+B(abc, 123)  --&gt;  abc123
+C(abc, 123)  --&gt;  test_abc_123
+D(test, 1, 23) --&gt; test123</code></pre>
+<p><code>#@</code>（字符化）类似 <code>#</code>，但加的是单引号：<code>#define A(a) #@a</code> 中 <code>A(!)</code> 会变成 <code>'!'</code>。注意它是 MSVC 的扩展，不属于 ISO C/C++ 标准，GCC、Clang 默认通常不支持。</p>
+<p>一个能直接运行的最小例子与预期输出：</p>
+<pre><code class="language-cpp">#include &lt;stdio.h&gt;
+
+#define _STR(x) #x
+#define STR(x)  _STR(x)
+#define CAT(a,b) a##b
+
+int main(void) {
+    printf("%sn", STR(7000));   /* 输出 7000 */
+    printf("%dn", CAT(12,34));  /* 输出 1234 */
+    return 0;
+}</code></pre>
+<pre><code class="language-text">7000
+1234</code></pre>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/e7aca6e58fb71-diagram.png" alt="再往下看：展开顺序怎么走（示意图）" width="2000" height="1320" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：再往下看：展开顺序怎么走</figcaption></figure>
+<table>
+<thead>
+<tr>
+<th>运算符</th>
+<th>一层宏示例</th>
+<th>实际结果</th>
+<th>两层宏修复</th>
+<th>修复后结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>#</code> 字符串化</td>
+<td><code>#define DIRECT(x) #x</code><br /><code>DIRECT(MAX_NUM)</code></td>
+<td><code>"MAX_NUM"</code></td>
+<td><code>#define _STR(x) #x</code><br /><code>#define STR(x) _STR(x)</code></td>
+<td><code>STR(MAX_NUM)</code> → <code>"7000"</code></td>
+</tr>
+<tr>
+<td><code>##</code> 令牌粘贴</td>
+<td><code>#define CON(x) int(x##x)</code><br /><code>CON(X)</code></td>
+<td><code>int(XX)</code></td>
+<td><code>#define _CON(x) int(x##x)</code><br /><code>#define CON(x) _CON(x)</code></td>
+<td><code>CON(X)</code> → <code>int(22)</code></td>
+</tr>
+</tbody>
+</table>
+<p>口诀：一层拿到「参数文中」，两层先展开参数再交给 # 或 ##。</p>
+</p>
+<h2>再往下看：展开顺序怎么走</h2>
+<p>宏替换分两步：先把「参数文中」代入替换体，再去扫描结果、展开里面还能展开的宏。关键规则是：某个宏参数如果紧挨着 <code>#</code> 或 <code>##</code>，这个参数在代入时<strong>不会先被展开</strong>，会以原始文本参与字符串化或粘贴。</p>
+<details>
+<summary>先想 10 秒：<code>DIRECT(MAX_NUM)</code> 会变成 <code>"MAX_NUM"</code> 还是 <code>"7000"</code>？</summary>
+<p>是 <code>"MAX_NUM"</code>。因为 <code>x</code> 前面有 <code>#</code>，参数 <code>MAX_NUM</code> 不被提前展开，字符串化时拿走的就是文本 <code>MAX_NUM</code>。</p>
+</details>
+<pre><code class="language-cpp">#define MAX_NUM 7000
+#define DIRECT(x) #x
+
+printf("%sn", DIRECT(MAX_NUM));   /* 输出 MAX_NUM，而非 7000 */</code></pre>
+<p>想让它先把 <code>MAX_NUM</code> 展开成 <code>7000</code> 再去字符串化，就加一层中间宏：外层 <code>STR</code> 负责把参数展开，内层 <code>_STR</code> 负责字符串化。</p>
+<pre><code class="language-cpp">#define _STR(x) #x
+#define STR(x)  _STR(x)
+
+printf("%sn", STR(MAX_NUM));   /* 输出 7000，即 "7000" */</code></pre>
+<p>同理，<code>#define CON(x) int(x##x)</code> 遇 <code>CON(X)</code>（其中 <code>X</code> 是 <code>2</code>）会得到 <code>int(XX)</code>；用两层包装后得到 <code>int(22)</code>。原因一致：紧邻 <code>##</code> 的参数不先展开。</p>
+</p>
+<h2>对比：三个符号一次分清</h2>
+<table>
+<thead>
+<tr>
+<th>符号</th>
+<th>对参数做什么</th>
+<th>示例</th>
+<th>参数是否先展开</th>
+<th>标准性</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>#</code></td>
+<td>左右加双引号，变成字符串字面量</td>
+<td><code>A(123)</code> → <code>"123"</code></td>
+<td>否，原始文本</td>
+<td>C/C++ 标准</td>
+</tr>
+<tr>
+<td><code>##</code></td>
+<td>把前后两个记号黏成一个记号</td>
+<td><code>x##y</code> → <code>xy</code></td>
+<td>否，原始文本</td>
+<td>C/C++ 标准</td>
+</tr>
+<tr>
+<td><code>#@</code></td>
+<td>左右加单引号，变成字符字面量</td>
+<td><code>A(!)</code> → <code>'!'</code></td>
+<td>同族处理，不建议依赖</td>
+<td>MSVC 扩展</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong># 加双引号，## 做黏合，#@ 加单引号；见到 # 或 ##，参数先别展开，想展开就再包一层。</strong></p>
+</p>
+<h2>实战：枚举名自动配字符串</h2>
+<p>写配置、写调试日志时，常希望「枚举值」和「它的名字字符串」成对出现。用 <code>{a, #a}</code> 一个宏就能同时填两个字段：</p>
+<pre><code class="language-cpp">#include &lt;stdio.h&gt;
+
+enum IDD { OPEN, CLOSE };
+typedef struct MSG { enum IDD id; const char *msg; } MSG;
+
+#define FILL(a) {a, #a}
+
+int main(void) {
+    MSG msgs[] = { FILL(OPEN), FILL(CLOSE) };
+    printf("%d -&gt; %sn", msgs[0].id, msgs[0].msg);
+    printf("%d -&gt; %sn", msgs[1].id, msgs[1].msg);
+    return 0;
+}</code></pre>
+<pre><code class="language-cpp">0 -&gt; OPEN
+1 -&gt; CLOSE</code></pre>
+<p><code>FILL(OPEN)</code> 展开成 <code>{OPEN, "OPEN"}</code>：<code>a</code> 原样代入补 <code>id</code>，<code>#a</code> 补 <code>msg</code>，一宏两用。</p>
+</p>
+<h2>易错点：先看错的，再看对的</h2>
+<pre><code class="language-cpp">#define X 2
+#define MAX_NUM 7000
+#define INT(x)  #x
+#define CON(x)  int(x##x)
+
+printf("%sn", INT(MAX_NUM));   /* 错：输出 "MAX_NUM" */
+printf("%dn", CON(X));         /* 错：展开为 int(XX)，编译报错 */</code></pre>
+<p>错在「参数挨着 <code>#</code> / <code>##</code> 时被当成原始文本」，而不是数值。正确做法是加一层转换宏，让参数先展开：</p>
+<pre><code class="language-cpp">#define X 2
+#define MAX_NUM 7000
+#define _STR(x) #x
+#define STR(x)  _STR(x)
+#define _CON(x) int(x##x)
+#define CON(x)  _CON(x)
+
+printf("%sn", STR(MAX_NUM));   /* 对：输出 "7000" */
+printf("%dn", CON(X));         /* 对：int(22) */</code></pre>
+<details>
+<summary>先想 10 秒：为什么 <code>CON(X)</code> 经过两层后正好是 <code>int(22)</code>？</summary>
+<p><code>CON(X)</code> 先替换成 <code>_CON(X)</code>；这时 <code>X</code> 不是 <code>##</code> 的直接参数，会被展开成 <code>2</code>，得到 <code>_CON(2)</code>；再展开内层才做 <code>2##2</code>，得到 <code>22</code>。</p>
+</details>
+<table>
+<thead>
+<tr>
+<th>需求</th>
+<th>关键宏写法</th>
+<th>调用示例</th>
+<th>展开要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>按行号生成不重名变量</td>
+<td><code>ANONYMOUS(type)</code> → <code>___ANONYMOUS1(type, _anonymous, __LINE__)</code></td>
+<td><code>ANONYMOUS(static int);</code></td>
+<td>第 70 行展开为 <code>static int _anonymous70;</code></td>
+</tr>
+<tr>
+<td>把 <code>__FILE__</code> 变成文件名字符串</td>
+<td><code>GET_FILE_NAME(f)</code> 包一层 <code>_GET_FILE_NAME(f)</code></td>
+<td><code>GET_FILE_NAME(__FILE__)</code></td>
+<td>得到 <code>"xxx.cpp"</code></td>
+</tr>
+<tr>
+<td>算数值类型字符串缓冲大小</td>
+<td><code>TYPE_BUF_SIZE(type)</code> 包一层 <code>_TYPE_BUF_SIZE(type)</code></td>
+<td><code>TYPE_BUF_SIZE(INT_MAX)</code></td>
+<td>展开为 <code>sizeof "2147483647"</code>，结果为 11</td>
+</tr>
+</tbody>
+</table>
+<p>要点：外层先展开参数，内层再执行 # 或 ##。</p>
+</p>
+<h2>再深入一点：两级宏与实用场景</h2>
+<p>「两层宏」还能做四件事：</p>
+<ul>
+<li><strong>按行号生成不重名变量</strong>：用 <code>##</code> 把 <code>_anonymous</code> 与 <code>__LINE__</code> 黏起来。<code>ANONYMOUS(static int);</code> 在某行展开成 <code>static int _anonymous70;</code>（70 是行号）。<code>__LINE__</code> 同样需要放在第二层才先展开成行号。</li>
+<li><strong>记录文件名</strong>：<code>GET_FILE_NAME(__FILE__)</code> 两层展开后得到 <code>"xxx.cpp"</code> 这样的字符串。</li>
+<li><strong>给数值类型算字符串缓冲大小</strong>：<code>TYPE_BUF_SIZE(INT_MAX)</code> 展开为 <code>sizeof "2147483647"</code>，结果是 11，因为 10 个数字再加结尾的 <code>'\0'</code>。</li>
+</ul>
+<pre><code class="language-cpp">#define ___ANONYMOUS1(type, var, line)  type var##line
+#define __ANONYMOUS0(type, line)        ___ANONYMOUS1(type, _anonymous, line)
+#define ANONYMOUS(type)                 __ANONYMOUS0(type, __LINE__)
+
+#define _GET_FILE_NAME(f) #f
+#define GET_FILE_NAME(f)  _GET_FILE_NAME(f)
+
+#define _TYPE_BUF_SIZE(type) sizeof #type
+#define TYPE_BUF_SIZE(type)  _TYPE_BUF_SIZE(type)</code></pre>
+<p>三组宏的共同点：外层负责「让参数展开」，内层才做 <code>#</code> 或 <code>##</code>，把展开后的结果变成字符串或新记号。</p>
+</p>
+<h2>一句话记住</h2>
+<p><strong># 加双引号，## 做黏合，#@ 加单引号；参数若贴 # / ## 就先不展开，想展开就多包一层。</strong></p>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/preprocessor/replace">cppreference：宏替换（# 与 ## 运算符）</a></li>
+<li><a href="https://blog.csdn.net/weixin_44788542/article/details/113601856">宏定义 #、## 使用资料</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：4789），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/%e7%ac%a6%e5%8f%b71/" title="C/C++ 宏进阶：#、## 与 #@ 的字符串化与令牌粘贴" target="_blank" rel="external">https://www.pingquan.vip/%e7%ac%a6%e5%8f%b71/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4789/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4789/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2674/" title="Python3 math.asinh()方法-求反双曲正弦值"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3126/" title="PHP 面向对象"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

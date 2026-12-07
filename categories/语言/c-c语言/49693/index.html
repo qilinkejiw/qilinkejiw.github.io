@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>头文件、符号可见性与 ABI 兼容边界 | 麒麟科技</title>
+  <meta name="description" content="这篇面向已经会写 C++、却被“改了库就链接失败或运行崩溃”…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="头文件、符号可见性与 ABI 兼容边界">
+  <meta property="og:url" content="https://www.pingquan.vip/symbol-visibility-abi/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇面向已经会写 C++、却被“改了库就链接失败或运行崩溃”…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/symbol-visibility-abi/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-link-matrix.png">
+  <meta property="article:published_time" content="2022-09-16T09:00:00">
+  <meta property="article:modified_time" content="2026-11-20T10:51:23">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="ABI">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="头文件">
+  <meta property="article:tag" content="符号">
+  <meta property="article:tag" content="编译">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-link-matrix.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-49693" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/symbol-visibility-abi/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">头文件、符号可见性与 ABI 兼容边界</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/symbol-visibility-abi/" target="_blank">
+            <time datetime="2022-09-16T09:00:00" itemprop="datePublished">2022-09-16</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/abi/" rel="tag" target="_blank">ABI</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%a4%b4%e6%96%87%e4%bb%b6/" rel="tag" target="_blank">头文件</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%ac%a6%e5%8f%b7/" rel="tag" target="_blank">符号</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%96%e8%af%91/" rel="tag" target="_blank">编译</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/symbol-visibility-abi/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/symbol-visibility-abi/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/symbol-visibility-abi/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇面向已经会写 C++、却被“改了库就链接失败或运行崩溃”困扰的自学者；建议按“直觉→小例子→原理→实战”的顺序读，每段代码都亲手编译一次。</em></p>
+<figure><img decoding="async" src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-link-matrix.png" alt="静态动态JIT对比" style="max-width:100%;height:auto"><figcaption>静态链接、动态链接、JIT 三条路线在启动、体积、热更新上的取舍</figcaption></figure>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能说清头文件接口与 ABI 各自负责什么，并用 <code>nm -C</code> 判断某个函数是否被导出。</li>
+<li>能给共享库加上 <code>-fvisibility=hidden</code>，再用导出宏只放出必要接口。</li>
+<li>能列出 Pimpl、纯虚接口、C 接口三种隔离手段，并说出各自代价。</li>
+<li>能判断“改私有成员、调虚函数顺序、换 STL 模板参数”是否会破坏二进制兼容。</li>
+</ul>
+</p>
+<h2>先建立直觉：菜单和插座不是一回事</h2>
+<p>头文件像餐厅的<strong>菜单</strong>：编译器照着它检查你点的菜名和数量对不对。ABI 更像<strong>插座规格和插脚顺序</strong>：程序真正运行时，双方必须按同一套物理约定接上。</p>
+<p>菜单改几个字，厨房还能做；插座换了形状，旧电器就插不进去。C++ 里也是如此：只改头文件里的注释或参数名，通常只需重新编译；一旦改了对象布局、函数调用约定这类二进制约定，已经编译好的程序就可能直接崩。</p>
+<p>换句话说，“头文件决定源码接口，ABI 决定二进制兼容”，讲的就是这条分界线。</p>
+<h2>从最简单的用法开始</h2>
+<p>先做一个只导出一个函数的共享库。</p>
+<pre><code class="language-cpp">// mathlib.h
+#pragma once
+double add(double a, double b);
+</code></pre>
+<pre><code class="language-cpp">// mathlib.cpp
+#include "mathlib.h"
+
+double add(double a, double b) {
+    return a + b;
+}
+</code></pre>
+<pre><code class="language-shell">g++ -std=c++17 -fPIC -shared mathlib.cpp -o libmath.so
+nm -C --defined-only libmath.so | grep add
+</code></pre>
+<p>预期输出类似下面这行，前面的地址每次编译都可能不同：</p>
+<pre><code class="language-text">0000000000001119 T add(double, double)
+</code></pre>
+<p>这里的 <code>T</code> 表示这是一个代码段中的符号，<code>-C</code> 让 <code>nm</code> 把经过名称修饰的名字还原成人类可读的签名。名称修饰是编译器把函数名、参数类型等信息编码进符号名的过程，也是 C++ 能做重载的原因之一。</p>
+<h2>再往下看：符号可见性与 ABI 怎么绑在一起</h2>
+<p>动态库里的符号默认通常都是“可见”的，也就是外部程序可以链接到它。这样方便，但会把内部辅助函数也暴露出去，既增加符号表体积，也更容易被误用。</p>
+<p>常见做法是编译时加 <code>-fvisibility=hidden</code>，把默认值改成“隐藏”，再对真正公开的接口加导出标记：</p>
+<pre><code class="language-cpp">#define API_EXPORT __attribute__((visibility("default")))
+
+API_EXPORT int version();
+int internal_helper();   // 默认隐藏
+</code></pre>
+<p>在 Windows 上，对应的机制是导出表：用 <code>__declspec(dllexport)</code> 或 <code>.def</code> 文件声明哪些符号进入 DLL 的导出表。Linux 的 <code>.so</code> 则主要看动态符号表，常用 <code>nm -D -C</code> 查看。名字虽然不同，本质都是“只让约定好的名字被外部看见”。</p>
+<details>
+<summary>先想 10 秒：<code>-fvisibility=hidden</code> 能减小导出符号，为什么它本身不能保证 ABI 稳定？</summary>
+<p>因为它只控制“这个符号要不要出现在动态符号表里”，并不会改变类的大小、成员偏移、虚表槽位或调用约定。符号藏起来只是少暴露，二进制布局该变还是会变。</p>
+</details>
+<h2>对比：源码接口与二进制接口</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>源码接口（头文件）</th>
+<th>二进制接口（ABI）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>谁依赖它</td>
+<td>编译器</td>
+<td>链接器和已经编译好的调用方</td>
+</tr>
+<tr>
+<td>包含什么</td>
+<td>类型声明、函数签名、模板定义</td>
+<td>名称修饰、对象布局、调用约定、虚表槽位、异常与标准库约定</td>
+</tr>
+<tr>
+<td>改了会怎样</td>
+<td>通常重新编译即可</td>
+<td>旧程序或旧动态库可能链接失败、读错内存或崩溃</td>
+</tr>
+<tr>
+<td>怎么检查</td>
+<td>编译报错</td>
+<td><code>nm -C</code>、ABI 对比工具、实际加载旧版本程序</td>
+</tr>
+<tr>
+<td>怎么保持稳定</td>
+<td>少暴露内部头文件</td>
+<td>Pimpl、纯虚接口、C 接口</td>
+</tr>
+</tbody>
+</table>
+<p><strong>口诀：</strong>头文件管“怎么写”，ABI 管“怎么连”；菜单可以改字，插头别换形。</p>
+<table>
+<thead>
+<tr>
+<th>稳定手段</th>
+<th>隔开了什么</th>
+<th>主要代价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pimpl</td>
+<td>私有数据成员的布局</td>
+<td>多一次间接访问，析构函数必须放到实现文件里</td>
+</tr>
+<tr>
+<td>纯虚接口</td>
+<td>实现类的布局和虚表细节</td>
+<td>通常要工厂函数，调用多一层间接</td>
+</tr>
+<tr>
+<td>C 接口</td>
+<td>C++ 名称修饰、异常、STL 类型</td>
+<td>失去类和模板的便利，生命周期要手工管理</td>
+</tr>
+</tbody>
+</table>
+<h2>实战：用 Pimpl 把私有布局藏起来</h2>
+<p>下面这个类只公开三个成员函数，真正的数据放在 <code>Impl</code> 里。调用方看到的 <code>Shape</code> 大小固定为一个指针，私有成员怎么改都不影响它。</p>
+<pre><code class="language-cpp">// shape.h
+#pragma once
+#include &lt;memory&gt;
+
+class Shape {
+public:
+    Shape();
+    ~Shape();
+    double area() const;
+private:
+    struct Impl;
+    std::unique_ptr&lt;Impl&gt; impl_;
+};
+</code></pre>
+<pre><code class="language-cpp">// shape.cpp
+#include "shape.h"
+
+struct Shape::Impl {
+    double w = 3.0;
+    double h = 4.0;
+};
+
+Shape::Shape() : impl_(new Impl) {}
+Shape::~Shape() = default;
+
+double Shape::area() const {
+    return impl_-&gt;w * impl_-&gt;h;
+}
+</code></pre>
+<pre><code class="language-cpp">// main.cpp
+#include &lt;iostream&gt;
+#include "shape.h"
+
+int main() {
+    Shape s;
+    std::cout &lt;&lt; s.area() &lt;&lt; 'n';
+}
+</code></pre>
+<pre><code class="language-shell">g++ -std=c++17 -fPIC -shared shape.cpp -o libshape.so
+g++ -std=c++17 main.cpp -L. -lshape -Wl,-rpath,. -o app
+./app
+</code></pre>
+<p>预期输出：</p>
+<pre><code class="language-text">12
+</code></pre>
+<p>注意 <code>~Shape()</code> 必须在 <code>shape.cpp</code> 里定义，因为只有那里能看到完整的 <code>Impl</code>；如果写成头文件里的默认析构，编译器在调用方看不到完整类型，<code>unique_ptr</code> 无法正确释放。</p>
+<details>
+<summary>先想 10 秒：如果不做 Pimpl，直接把 <code>w</code>、<code>h</code> 写进 <code>shape.h</code>，调用方会受什么影响？</summary>
+<p>调用方会知道 <code>Shape</code> 的真实大小，并在栈上按这个大小分配对象。你以后增加一个成员，旧程序仍按旧大小分配，库却按新布局读写，越界和错位就出现了。Pimpl 把这段布局变化关进了库内部。</p>
+</details>
+<table>
+<thead>
+<tr>
+<th>改动维度</th>
+<th>是否影响 ABI</th>
+<th>关键原因</th>
+<th>应对方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>修改注释、参数名、局部变量名</td>
+<td>否</td>
+<td>不进入名称修饰，也不改变对象布局</td>
+<td>可安全修改，调用方通常无需重编</td>
+</tr>
+<tr>
+<td>修改函数名或参数类型</td>
+<td>是</td>
+<td>名称修饰后的符号改变，旧调用方找不到原符号</td>
+<td>保留旧入口，或按主版本升级处理</td>
+</tr>
+<tr>
+<td>修改返回类型</td>
+<td>是</td>
+<td>返回类型通常不参与名称修饰，符号可能仍能链接，但调用约定或结果解释可能不符</td>
+<td>必须视为 ABI 变更，禁止悄悄替换</td>
+</tr>
+<tr>
+<td>增删、重排或修改 private 数据成员</td>
+<td>是</td>
+<td>private 只限制源码访问，不限制布局变化；<code>sizeof</code> 和成员偏移仍会改变</td>
+<td>使用 Pimpl、句柄或只暴露指针</td>
+</tr>
+<tr>
+<td>调整已有虚函数声明顺序</td>
+<td>是</td>
+<td>虚表槽位随之移动，旧代码可能调用到错误函数</td>
+<td>不改已发布接口；扩展时新增接口或类</td>
+</tr>
+<tr>
+<td>在虚表末尾追加虚函数</td>
+<td>视情况</td>
+<td>单继承下可能相对可行，但多继承、旧派生类和不同编译器等场景不保证兼容</td>
+<td>不要作为通用兼容承诺，优先新增独立接口</td>
+</tr>
+<tr>
+<td>公开接口使用 STL 类型</td>
+<td>是，跨编译器或库版本尤其明显</td>
+<td>模板实例、<code>std::string</code> 布局、标准库版本和 <code>_GLIBCXX_USE_CXX11_ABI</code> 都可能不同</td>
+<td>跨边界改用 C 类型或自定义稳定类型</td>
+</tr>
+<tr>
+<td>修改公开内联函数实现</td>
+<td>是，存在行为与 ODR 风险</td>
+<td>旧调用方可能仍保留旧版本的内联代码，与新库行为不一致</td>
+<td>公开头文件少放实现，发布新版本时要求重新编译</td>
+</tr>
+</tbody>
+</table>
+<p><strong>速记：</strong>改名字看符号，改布局看大小，改虚表看槽位；拿不准时就按 ABI 已破坏处理。</p>
+<h2>易错点：先看错，再看对</h2>
+<ul>
+<li><strong>错：</strong>只改 <code>.cpp</code> 里的私有成员，调用方不用重新编译。<strong>对：</strong>私有成员仍决定对象大小和偏移，调用方按旧布局分配栈对象时，ABI 已经断了。</li>
+<li><strong>错：</strong>加了 <code>-fvisibility=hidden</code> 就万事大吉。<strong>对：</strong>它只改默认可见性，公开 API 还要用导出宏标回 <code>default</code>，否则外部链接时找不到符号。</li>
+<li><strong>错：</strong>虚函数只要加在类里就行，顺序无所谓。<strong>对：</strong>把新虚函数插在中间会移动后面所有槽位，旧调用方按旧槽位调用，可能调到完全不同的函数。末尾追加也只在单继承等有限条件下相对安全，不能当成通用保证。</li>
+<li><strong>错：</strong>接口里直接传 <code>std::string</code> 最方便。<strong>对：</strong>STL 模板参数、标准库版本、<code>_GLIBCXX_USE_CXX11_ABI</code> 任一不同都可能不兼容；跨编译边界优先用 C 类型或自己定义的稳定类型。</li>
+</ul>
+<h2>再深入一点：虚表、异常和标准库</h2>
+<p>带虚函数的对象通常含一个指向虚表的指针，虚表按声明顺序存放函数地址；因此“虚函数顺序”不是风格问题，而是二进制协议。RTTI、异常传播方式、内联函数的 ODR 约定、结构体对齐和调用约定，也都属于 ABI 的一部分。</p>
+<p>工程上还可以用符号版本脚本、Windows 的 <code>.def</code> 导出表、ABI 对比工具来守住边界。但工具只能发现问题，真正稳定的设计仍然是：公开接口尽量窄，私有实现藏进库内，跨语言边界优先走 C 接口。</p>
+<h2>一句话记住</h2>
+<p>头文件让代码编得过，ABI 让旧程序连得上；跨版本发布，先锁布局，再谈功能。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/">cppreference 中文：C++ 参考手册</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/pimpl">cppreference 中文：Pimpl 手法</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/classes">cppreference 中文：类</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/derived_class">cppreference 中文：派生类</a></li>
+</ul>
+<p><!--wap-related--></p>
+<h2>站内相关阅读</h2>
+<ul>
+<li>上一篇：<a href="https://www.pingquan.vip/shared-library/" target="_blank" rel="noopener">共享库 .so/.dll/.dylib：装载期与运行期解析</a></li>
+<li>下一篇：<a href="https://www.pingquan.vip/dlopen-plugin/" target="_blank" rel="noopener">dlopen/dlsym：C++ 的运行时加载插件机制</a></li>
+</ul>
+<p><!--/wap-related--><br />
+<!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/symbol-visibility-abi/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/symbol-visibility-abi/" title="头文件、符号可见性与 ABI 兼容边界" target="_blank" rel="external">https://www.pingquan.vip/symbol-visibility-abi/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49693/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49693/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3578/" title="栈和堆"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/41170/" title="function和函数指针对比"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

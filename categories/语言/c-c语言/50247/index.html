@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>迭代器分类与 traits：从输入迭代器到随机访问 | 麒麟科技</title>
+  <meta name="description" content="写给已经会写 vector、list 基本操作，想把 STL…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="迭代器分类与 traits：从输入迭代器到随机访问">
+  <meta property="og:url" content="https://www.pingquan.vip/stl-16-iterators-traits/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="写给已经会写 vector、list 基本操作，想把 STL…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/stl-16-iterators-traits/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/stl-16-iterators-traits-diagram.png">
+  <meta property="article:published_time" content="2024-07-26T09:00:00">
+  <meta property="article:modified_time" content="2026-11-15T12:32:47">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="STL">
+  <meta property="article:tag" content="traits">
+  <meta property="article:tag" content="泛型编程">
+  <meta property="article:tag" content="迭代器">
+  <meta property="article:tag" content="随机访问">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/stl-16-iterators-traits-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-50247" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/stl-16-iterators-traits/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">迭代器分类与 traits：从输入迭代器到随机访问</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/stl-16-iterators-traits/" target="_blank">
+            <time datetime="2024-07-26T09:00:00" itemprop="datePublished">2024-07-26</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/stl/" rel="tag" target="_blank">STL</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/traits/" rel="tag" target="_blank">traits</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%b3%9b%e5%9e%8b%e7%bc%96%e7%a8%8b/" rel="tag" target="_blank">泛型编程</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e8%bf%ad%e4%bb%a3%e5%99%a8/" rel="tag" target="_blank">迭代器</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e9%9a%8f%e6%9c%ba%e8%ae%bf%e9%97%ae/" rel="tag" target="_blank">随机访问</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/stl-16-iterators-traits/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/stl-16-iterators-traits/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/stl-16-iterators-traits/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>写给已经会写 <code>vector</code>、<code>list</code> 基本操作，想把 STL 迭代器真正弄懂的自学者；按“直觉→用法→原理→边界”的顺序读，文中的 C++ 例子都能编译。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能判断六类迭代器（含 C++20 连续迭代器）能否多趟遍历、<code>--</code>、<code>it+n</code> 和 <code>it[n]</code>。</li>
+<li>能解释 <code>std::advance</code> 与 <code>std::distance</code> 的复杂度差异，并读懂 <code>iterator_traits</code> 的五个关联类型。</li>
+<li>能选用反向、插入、移动和流迭代器，并在修改容器后正确更新迭代器。</li>
+<li>能用 C++20 concepts 按迭代器类别约束重载。</li>
+</ul>
+</p>
+<h2>先建立直觉：迭代器是算法与容器之间的能力合同</h2>
+<p>把算法想成快递员，容器想成小区，迭代器就是通行证。通行证不保证所有动作：有的只能向前走，有的能后退，有的能直接跳到第 <code>n</code> 户。算法看不到小区的内部结构，只使用通行证承诺的操作，这就是“契约”。</p>
+<p>所以，迭代器类别描述的不是容器名字，而是可用的动作集合。算法只依赖这些能力，不依赖底层是数组还是链表。</p>
+<details>
+<summary>先想 10 秒：同样是走两步，为什么 <code>list</code> 可能比 <code>vector</code> 慢？</summary>
+<p>因为 <code>list</code> 的迭代器只承诺逐个 <code>++</code>；<code>vector</code> 还承诺 <code>+n</code>，可以直接跳。算法按类别选路，并不按容器名字猜。</p>
+<p></details>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>先看 <code>std::advance</code>（把迭代器向前移动）和 <code>std::distance</code>（数两个迭代器之间有多少步）的最小对比：</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;iterator&gt;
+#include &lt;list&gt;
+#include &lt;vector&gt;
+
+int main() {
+    std::vector&lt;int&gt; v{10, 20, 30, 40};
+    std::list&lt;int&gt; l{10, 20, 30, 40};
+
+    auto vi = v.begin();
+    auto li = l.begin();
+    std::advance(vi, 2);
+    std::advance(li, 2);
+
+    std::cout &lt;&lt; *vi &lt;&lt; ' ' &lt;&lt; *li &lt;&lt; '\n';
+    std::cout &lt;&lt; std::distance(v.begin(), v.end()) &lt;&lt; ' '
+              &lt;&lt; std::distance(l.begin(), l.end()) &lt;&lt; '\n';
+}</code></pre>
+<p>预期输出：</p>
+<pre><code>30 30
+4 4</code></pre>
+<p>结果一样，代价不同：<code>vector</code> 的随机访问迭代器可以直接加两步；<code>list</code> 的双向迭代器只能一步步走。因此前者的 <code>advance</code> 是 O(1)，后者是 O(n)；<code>distance</code> 也是同样的道理。</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/stl-16-iterators-traits-diagram.png" alt="再往下看：类别、能力与算法分派（示意图）" width="2000" height="1200" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：再往下看：类别、能力与算法分派</figcaption></figure>
+</p>
+<h2>再往下看：类别、能力与算法分派</h2>
+<p>输入负责单趟读取，输出负责单趟写入；前向可多趟遍历，双向多了 <code>--</code>，随机访问又多了 <code>it+n</code>、<code>it[n]</code> 和大小比较；C++20 的连续迭代器再要求元素在内存中连续。输出迭代器是独立支线，只保证写，不保证读。</p>
+<p>但算法拿到的是模板参数 <code>It</code>，不知道真实类型。它要创建元素副本、表示距离、解引用、调用 <code>it-&gt;</code>、选择优化路径，就必须知道关联类型。<code>iterator_traits</code> 就是这层类型查询接口，也常被看作读懂 STL 源码的门钥。</p>
+<ul>
+<li><code>value_type</code>：元素类型，决定临时变量和拷贝的类型。</li>
+<li><code>difference_type</code>：两个迭代器距离的有符号类型。</li>
+<li><code>reference</code>：<code>*it</code> 得到的引用类型。</li>
+</p>
+<li><code>pointer</code>：<code>it-&gt;</code> 得到的指针类类型。</li>
+<li><code>iterator_category</code>：能力标签，告诉算法能做哪些动作。</li>
+</ul>
+<p>裸指针没有这些成员别名，标准库用 <code>iterator_traits&lt;T*&gt;</code> 的偏特化补齐；自定义迭代器也要提供这些类型，或提供自己的特化，否则算法取不到信息。</p>
+<details>
+<summary>先想 10 秒：为什么不能要求所有迭代器直接写 <code>It::value_type</code>？</summary>
+<p>因为 <code>int*</code> 这类裸指针没有成员类型。traits 把“如何提取类型”封装起来，再由偏特化兼容指针。</p>
+<p></details>
+<p>分派发生在编译期。老式做法叫 tag dispatch：把 <code>iterator_category</code> 当作额外的空标签参数，准备多个重载；C++20 concepts 则直接在模板头上写 <code>std::random_access_iterator&lt;It&gt;</code> 之类的约束，编译器挑选满足条件的版本。两者都在编译期完成，不产生运行时类型检查。</p>
+</p>
+</p>
+<h2>对比：五类迭代器与连续迭代器</h2>
+<p>连续迭代器不是与随机访问并列的“另一类”，而是在随机访问之上再加内存连续约束。</p>
+<table>
+<thead>
+<tr>
+<th>迭代器类别</th>
+<th>多趟遍历</th>
+<th><code>--</code></th>
+<th><code>it+n</code></th>
+<th><code>it[n]</code></th>
+<th>典型来源</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>输入 input</td>
+<td>否</td>
+<td>否</td>
+<td>否</td>
+<td>否</td>
+<td><code>istream_iterator</code></td>
+</tr>
+<tr>
+<td>输出 output</td>
+<td>否</td>
+<td>否</td>
+<td>否</td>
+<td>否</td>
+<td><code>ostream_iterator</code>、插入器</td>
+</tr>
+<tr>
+<td>前向 forward</td>
+<td>是</td>
+<td>否</td>
+<td>否</td>
+<td>否</td>
+<td><code>forward_list</code>、<code>unordered_*</code></td>
+</tr>
+<tr>
+<td>双向 bidirectional</td>
+<td>是</td>
+<td>是</td>
+<td>否</td>
+<td>否</td>
+<td><code>list</code>、<code>map</code>、<code>set</code></td>
+</tr>
+<tr>
+<td>随机访问 random access</td>
+<td>是</td>
+<td>是</td>
+<td>是</td>
+<td>是</td>
+<td><code>vector</code>、<code>string</code>、<code>array</code>、<code>deque</code></td>
+</tr>
+<tr>
+<td>连续 contiguous（C++20）</td>
+<td>是</td>
+<td>是</td>
+<td>是</td>
+<td>是</td>
+<td><code>vector</code>、<code>string</code>、<code>array</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>口诀：</strong>先看能不能多趟、后退、跳转，再决定算法怎么走；能力不够，就别硬写 <code>it+n</code>。</p>
+<table>
+<thead>
+<tr>
+<th>对象</th>
+<th>作用</th>
+<th>约束与提醒</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>reverse_iterator</code></td>
+<td>反向遍历，常配 <code>rbegin()</code> / <code>rend()</code></td>
+<td>解引用位置与 <code>base()</code> 相差一格</td>
+</tr>
+<tr>
+<td><code>back_inserter</code> / <code>front_inserter</code> / <code>inserter</code></td>
+<td>把赋值变成 <code>push_back</code> / <code>push_front</code> / <code>insert</code></td>
+<td>容器必须有对应操作；<code>vector</code> 没有 <code>push_front</code></td>
+</tr>
+<tr>
+<td><code>move_iterator</code></td>
+<td>解引用时产生右值，便于搬移元素</td>
+<td>源元素之后通常处于“已移动”状态</td>
+</tr>
+<tr>
+<td><code>istream_iterator</code> / <code>ostream_iterator</code></td>
+<td>把输入流或输出流当成元素序列</td>
+<td>前者是输入迭代器，后者是输出迭代器</td>
+</tr>
+<tr>
+<td><code>counted_iterator</code></td>
+<td>给迭代器附加剩余元素个数</td>
+<td>C++20 起；适合把“起点 + 计数”交给算法</td>
+</tr>
+<tr>
+<td><code>common_iterator</code></td>
+<td>把迭代器与哨兵包装成同一种类型</td>
+<td>C++20 起；服务旧式同类型区间算法</td>
+</tr>
+</tbody>
+</table>
+<p>适配器只改变迭代器行为，不改变底层存储；写操作要匹配容器的真实能力。</p>
+<p><br />
+</p>
+<h2>实战：适配器、失效与 C++20 concepts</h2>
+<p>适配器不改变容器存储，只改变迭代器的行为：<code>reverse_iterator</code> 反向走；<code>back_inserter</code>、<code>front_inserter</code>、<code>inserter</code> 把赋值变成插入；<code>move_iterator</code> 让解引用产生右值；<code>istream_iterator</code> 与 <code>ostream_iterator</code> 把流当序列；C++20 的 <code>counted_iterator</code> 携带剩余计数，<code>common_iterator</code> 把迭代器与哨兵统一成同一种类型。</p>
+<p>下面用 concepts 写两个受约束的重载。用 C++20 编译：</p>
+<pre><code class="language-cpp">#include &lt;concepts&gt;
+#include &lt;iostream&gt;
+#include &lt;iterator&gt;
+#include &lt;list&gt;
+#include &lt;vector&gt;
+
+template &lt;std::random_access_iterator It&gt;
+void jump_two(It it) {
+    it += 2;
+    std::cout &lt;&lt; "O(1) 跳转: " &lt;&lt; *it &lt;&lt; '\n';
+}
+
+template &lt;std::bidirectional_iterator It&gt;
+    requires (!std::random_access_iterator&lt;It&gt;)
+void jump_two(It it) {
+    ++it;
+    ++it;
+    std::cout &lt;&lt; "逐步前进: " &lt;&lt; *it &lt;&lt; '\n';
+}
+
+int main() {
+    std::vector&lt;int&gt; v{1, 2, 3, 4};
+    std::list&lt;int&gt; l{1, 2, 3, 4};
+    jump_two(v.begin());
+    jump_two(l.begin());
+}</code></pre>
+<p>预期输出：</p>
+<pre><code>O(1) 跳转: 3
+逐步前进: 3</code></pre>
+<p><code>vector</code> 迭代器满足随机访问概念，选第一个；<code>list</code> 只满足双向概念，选第二个。第二个重载还要排除随机访问，否则 <code>vector</code> 同时满足两个概念，会产生歧义。这正是 concepts 取代部分 tag dispatch 的方式：把能力要求写进签名，由编译器在编译期选重载。</p>
+<p>迭代器不是下标。它是“某一时刻、某一范围”的游标，<code>end()</code> 也不是持久编号。插入、删除或扩容后要重新取得迭代器：<code>vector</code> 扩容会让全部失效，插入/删除会让插入点及其后失效；<code>list</code> 删除只让被删元素失效；<code>unordered_*</code> 重哈希会让迭代器失效。</p>
+</p>
+<h2>易错点（先错后对）</h2>
+</p>
+<ul>
+<li>错：对 <code>list</code> 迭代器写 <code>it + 2</code>。对：用 <code>std::advance(it, 2)</code> 或 <code>std::next(it, 2)</code>，接受 O(n)。</li>
+<li>错：在 range-for 中删除当前元素，隐式 <code>++</code> 会踩到失效位置。对：显式循环，并写 <code>it = c.erase(it)</code>，不要再额外 <code>++it</code>。</li>
+<li>错：缓存 <code>auto e = v.end()</code> 后再插入元素。对：每轮重新比较 <code>v.end()</code>，或使用操作返回的新迭代器。</li>
+<li>错：解引用已失效的迭代器，或把两个不同容器的迭代器相减/比较。对：修改后重新获取；只对同一范围做运算。</li>
+</ul>
+</p>
+<h2>再深入一点：源码视角与边界</h2>
+</p>
+<p>从源码看，容器把“指针 + 类型信息”包装成迭代器；<code>iterator_traits</code> 让算法在编译期拿到类型，<code>iterator_category</code> 让算法选择路径。输入迭代器是单趟的，<code>distance</code> 可能把它耗尽；输出迭代器不能读；不同范围即使元素相同，也不能拿迭代器相减。C++20 还允许迭代器与哨兵类型不同，<code>common_iterator</code> 就是兼容旧式同类型区间的一座桥。</p>
+</p>
+<h2>一句话记住</h2>
+<p>能力定路线，traits 传类型；迭代器只对当下的容器状态负责。</p>
+</p>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/iterator">cppreference：迭代器库</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/iterator/iterator_traits">cppreference：std::iterator_traits</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/iterator#Iterator_concepts">cppreference：C++20 迭代器概念</a></li>
+</ul>
+<h2>站内相关阅读</h2>
+<ul>
+<li><a href="https://www.pingquan.vip/stl-16-iterators-traits/" target="_blank" rel="noopener">迭代器分类与 traits</a></li>
+<li><a href="https://www.pingquan.vip/stl-18-erase-remove/" target="_blank" rel="noopener">删除元素：erase-remove</a></li>
+</ul>
+<p><br />
+<!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/stl-16-iterators-traits/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/stl-16-iterators-traits/" title="迭代器分类与 traits：从输入迭代器到随机访问" target="_blank" rel="external">https://www.pingquan.vip/stl-16-iterators-traits/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/50247/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/50247/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/50248/" title="区间成员函数：一次处理一段，而不是循环单元素"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49804/" title="容器迭代器失效总表：插入、删除、扩容后还能用什么"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

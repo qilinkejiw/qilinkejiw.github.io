@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>统一初始化、initializer_list 与范围 for：编译器怎样展开它们 | 麒麟科技</title>
+  <meta name="description" content="这堂课面向已经会写 C++11、却想把“语法糖”还原成编译器动作的读者：读完后，你能沿着花括号初始化、std::initializer_list 与 range-for 的调用链，判断对象何时被创建、元素何时被复制、…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="统一初始化、initializer_list 与范围 for：编译器怎样展开它们">
+  <meta property="og:url" content="https://www.pingquan.vip/cpp11-v2-init-range-for/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这堂课面向已经会写 C++11、却想把“语法糖”还原成编译器动作的读者：读完后，你能沿着花括号初始化、std::initializer_list 与 range-for 的调用链，判断对象何时被创建、元素何时被复制、…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/cpp11-v2-init-range-for/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-init-range-for-diagram.png">
+  <meta property="article:published_time" content="2021-06-22T09:00:00">
+  <meta property="article:modified_time" content="2026-10-29T09:59:03">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++11">
+  <meta property="article:tag" content="initializer_list">
+  <meta property="article:tag" content="统一初始化">
+  <meta property="article:tag" content="范围for">
+  <meta property="article:tag" content="迭代器">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-init-range-for-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-48849" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/cpp11-v2-init-range-for/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">统一初始化、initializer_list 与范围 for：编译器怎样展开它们</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/cpp11-v2-init-range-for/" target="_blank">
+            <time datetime="2021-06-22T09:00:00" itemprop="datePublished">2021-06-22</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c11/" rel="tag" target="_blank">C++11</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/initializer_list/" rel="tag" target="_blank">initializer_list</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bb%9f%e4%b8%80%e5%88%9d%e5%a7%8b%e5%8c%96/" rel="tag" target="_blank">统一初始化</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e8%8c%83%e5%9b%b4for/" rel="tag" target="_blank">范围for</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e8%bf%ad%e4%bb%a3%e5%99%a8/" rel="tag" target="_blank">迭代器</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/cpp11-v2-init-range-for/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/cpp11-v2-init-range-for/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/cpp11-v2-init-range-for/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      </p>
+<p><em>这堂课面向已经会写 C++11、却想把“语法糖”还原成编译器动作的读者：读完后，你能沿着花括号初始化、std::initializer_list 与 range-for 的调用链，判断对象何时被创建、元素何时被复制、指针何时会悬空。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能解释 <code>T x{...}</code>、<code>T x(...)</code>、<code>T x = ...</code> 在重载决议、窄化检查和语法歧义上的差别。</li>
+<li>能说出 <code>std::initializer_list</code> 的隐藏数组、视图对象和生命周期分别在哪里。</li>
+</p>
+<li>能手写一个指针加长度的 <code>mini::init_list</code>，并让自定义 <code>IntRange</code> 支持 range-for。</li>
+<li>能识别列表构造“抢走”普通构造、返回悬空视图、循环中迭代器失效等陷阱。</li>
+</ul>
+<h2>先建立直觉：三张账单</h2>
+<p>花括号不是一种构造，而是若干构造路径的统一入口。编译器先做重载决议，决定调用哪个构造函数；若命中列表构造，就生成一块隐藏数组，再造一个轻量视图；进入 range-for 时，又把范围改写成 begin/end 迭代器循环。</p>
+<p>因此，“能写”不等于“没有成本”。隐藏数组要占存储，容器接收列表时通常要复制元素，视图只借不拥有；range-for 也不会冻结容器，迭代器失效和对象寿命仍按普通 C++ 规则发生。</p>
+<h2>从最小例子开始</h2>
+<pre><code class="language-cpp">#include &lt;vector&gt;
+
+struct Point { int x; int y; };
+struct Widget { int v; };
+
+Widget make();    // 函数声明
+Widget obj{};     // 对象，值初始化
+
+void demo() {
+    std::vector&lt;int&gt; a(3, 5); // 三个 5
+    std::vector&lt;int&gt; b{3, 5}; // 两个元素：3 和 5
+    Point p{1, 2};
+    // int n{3.14}; // 窄化，编译错误
+}
+</code></pre>
+<p><code>Widget obj{}</code> 是值初始化对象；写成 <code>Widget w();</code> 却会被解析成函数声明，这就是 most vexing parse。花括号避免了这种歧义，也让聚合体可以按成员顺序初始化。</p>
+<p>窄化的 <code>int n{3.14}</code> 会在编译期被拒绝；<code>vector&lt;int&gt; a(3,5)</code> 与 <code>b{3,5}</code> 的差别则来自构造函数优先级。</p>
+<details>
+<summary>先想 10 秒：既然叫统一初始化，为什么 <code>vector&lt;int&gt; v{3, 5}</code> 不是三个 5？</summary>
+<p>因为 <code>vector</code> 有一个接收 <code>std::initializer_list&lt;int&gt;</code> 的构造函数。列表初始化在它可行时会优先选择它，所以 3 和 5 被当成两个元素。想表达“三个 5”要用圆括号。</p>
+</details>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-init-range-for-diagram.png" alt="原理：编译器与标准库做了什么（示意图）" width="2000" height="1200" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：原理：编译器与标准库做了什么</figcaption></figure>
+<h2>原理：编译器与标准库做了什么</h2>
+<h3>花括号初始化：先检查 initializer_list</h3>
+<p>对类类型做列表初始化时，标准规定先看首参为 <code>std::initializer_list&lt;T&gt;</code> 或其引用的构造函数；只要可行，就优先选它，否则再考虑其他构造函数。聚合体没有用户提供的构造函数时，则按成员声明顺序逐个初始化。窄化检查由编译器在列表初始化阶段完成，失败是编译错误，而不是运行期截断。</p>
+<p>这就是“统一”里的不一致。<code>S s{1, 2}</code> 可能选择列表构造，而 <code>S s(1, 2)</code> 选择普通双参构造。标准库容器也遵循同一规则，所以 <code>vector&lt;int&gt; v(3,5)</code> 是三个 5，<code>v{3,5}</code> 是两个元素。</p>
+</p>
+<h3>initializer_list：数组加视图</h3>
+</p>
+<p>标准只规定 <code>initializer_list</code> 的接口和语义，不规定内部必须长成什么样。常见 ABI（例如 Itanium C++ ABI）把它实现为 <code>const T*</code> 加长度；复制这个对象只复制指针和长度，不复制元素。不同标准库的字段布局可能不同，但“轻量视图”这个效果由语义保证。</p>
+<p>花括号里的元素由编译器放到一块隐藏的 <code>const T</code> 数组中。概念上像 <code>const T __arr[N] = {...}; std::initializer_list&lt;T&gt; __il(__arr, N);</code>，但具体名字、数组放在栈还是只读静态区由实现决定。临时数组通常活到包含它的完整表达式结束；具名 <code>initializer_list</code> 由花括号直接初始化时，标准会把数组寿命延长到该对象寿命结束。</p>
+<p>调用 <code>sum({1,2,3})</code> 时，隐藏数组先生成，<code>initializer_list</code> 只保存起点和长度；按值传参再复制一次视图，循环仍读原数组。不要把视图存起来跨语句使用，更不要返回指向局部 <code>initializer_list</code> 元素的引用：函数返回后数组通常已经结束寿命。</p>
+<h3>range-for：隐藏的迭代器循环</h3>
+<p>标准把 range-for 规定为等价的迭代器循环；下面的变量名是概念展开，不是强制编译器生成的源码名。</p>
+<pre><code class="language-cpp">{
+    auto&amp;&amp; __range = range;
+    auto __b = begin(__range);
+    auto __e = end(__range);
+    for (; __b != __e; ++__b) {
+        auto&amp;&amp; x = *__b;
+        // 循环体
+    }
+}
+</code></pre>
+<p><code>begin</code>/<code>end</code> 的查找分两路：范围类型有可用的成员 <code>begin()</code>/<code>end()</code> 时先用成员；否则用无限定调用，经 ADL 找同命名空间的自由函数。裸数组是 range-for 的特例。</p>
+<p><code>auto&amp;&amp; __range</code> 的引用绑定会把临时容器的寿命延长到循环结束，这是语言规则；但如果范围表达式返回的是引用，绑定不会凭空延长被引用对象。<code>auto&amp;&amp; x</code> 绑定解引用结果；若写成 <code>int x</code>，每轮会发生拷贝。循环开始只求一次 begin/end，每轮比较、解引用、自增；优化器常把迭代器内联掉，但不会消除失效规则。</p>
+<details>
+<summary>先想 10 秒：<code>for (int x : makeVector())</code> 里的临时 vector 何时销毁？</summary>
+<p>它绑定到隐藏的 <code>auto&amp;&amp; __range</code>，寿命延长到整个循环结束。若 <code>makeVector</code> 返回的是引用而不是值，就没有这层临时对象可延长，必须检查被引用对象是否仍然存活。</p>
+</details>
+<h2>自己动手：实现一个简化版</h2>
+<p>下面这份 C++11 程序把三件事串起来：<code>mini::init_list</code> 模拟轻量视图，<code>Bag</code> 演示元素复制，<code>IntRange</code> 演示 range-for 与显式迭代器循环等价。</p>
+<pre><code class="language-cpp">#include &lt;cstddef&gt;
+#include &lt;initializer_list&gt;
+#include &lt;iostream&gt;
+#include &lt;vector&gt;
+
+namespace mini {
+
+template&lt;class T&gt;
+class init_list {
+public:
+    init_list() noexcept : data_(0), size_(0) {}
+
+    init_list(std::initializer_list&lt;T&gt; il) noexcept
+        : data_(il.begin()), size_(il.size()) {}
+
+    const T* begin() const noexcept { return data_; }
+    const T* end() const noexcept {
+        return data_ ? data_ + size_ : data_;
+    }
+    std::size_t size() const noexcept { return size_; }
+
+private:
+    const T* data_;
+    std::size_t size_;
+};
+
+template&lt;class T&gt;
+T sum(init_list&lt;T&gt; xs) {
+    T total = T();
+    for (const T* p = xs.begin(); p != xs.end(); ++p) {
+        total += *p;
+    }
+    return total;
+}
+
+class Bag {
+public:
+    Bag() {}
+
+    Bag(std::initializer_list&lt;int&gt; xs) {
+        for (auto p = xs.begin(); p != xs.end(); ++p) {
+            data_.push_back(*p); // 复制元素
+        }
+    }
+
+    std::size_t size() const { return data_.size(); }
+    int at(std::size_t i) const { return data_[i]; }
+
+private:
+    std::vector&lt;int&gt; data_;
+};
+
+} // namespace mini
+
+class IntRange {
+public:
+    class iterator {
+    public:
+        explicit iterator(int value) : value_(value) {}
+
+        int operator*() const { return value_; }
+
+        iterator&amp; operator++() {
+            ++value_;
+            return *this;
+        }
+
+        bool operator!=(const iterator&amp; other) const {
+            return value_ != other.value_;
+        }
+
+    private:
+        int value_;
+    };
+
+    IntRange(int first, int last) : first_(first), last_(last) {}
+
+    iterator begin() const { return iterator(first_); }
+    iterator end() const { return iterator(last_); }
+
+private:
+    int first_;
+    int last_;
+};
+
+int main() {
+    std::cout &lt;&lt; mini::sum&lt;int&gt;({1, 2, 3, 4}) &lt;&lt; '\n';
+
+    mini::Bag bag{7, 8, 9};
+    std::cout &lt;&lt; bag.size() &lt;&lt; ' ' &lt;&lt; bag.at(1) &lt;&lt; '\n';
+
+    int total1 = 0;
+    for (int x : IntRange(1, 5)) {
+        total1 += x;
+    }
+    std::cout &lt;&lt; total1 &lt;&lt; '\n';
+
+    int total2 = 0;
+    IntRange range(1, 5);
+    IntRange::iterator end = range.end();
+    for (IntRange::iterator it = range.begin(); it != end; ++it) {
+        total2 += *it;
+    }
+    std::cout &lt;&lt; (total1 == total2) &lt;&lt; '\n';
+}
+</code></pre>
+<p>预期输出依次为四行：<code>10</code>、<code>3 8</code>、<code>10</code>、<code>1</code>。第一行是 1+2+3+4；第二行来自 <code>Bag</code> 把三个整数复制进内部 <code>vector</code>；第三、四行证明 range-for 与手写循环得到同一个和。</p>
+<p><code>mini::init_list</code> 只是模仿标准类型的外观，语言不会把 <code>std::initializer_list</code> 的特殊数组寿命规则自动送给它。上面每次都在完整表达式内使用，所以安全；若把这个视图存起来跨语句使用，底层数组可能已经结束寿命。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th><code>()</code></th>
+<th><code>{}</code></th>
+<th><code>=</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>典型写法</td>
+<td><code>T x(a);</code></td>
+<td><code>T x{a};</code></td>
+<td><code>T x = a;</code></td>
+</tr>
+<tr>
+<td>重载决议</td>
+<td>普通构造函数</td>
+<td>有可行的 initializer_list 构造时优先</td>
+<td>按拷贝初始化，通常要求非 explicit 转换</td>
+</tr>
+<tr>
+<td>窄化</td>
+<td>允许隐式转换</td>
+<td>列表初始化中禁止窄化</td>
+<td>允许隐式转换，可能触发警告</td>
+</tr>
+<tr>
+<td>空括号歧义</td>
+<td><code>T x();</code> 是函数声明</td>
+<td><code>T x{};</code> 是值初始化对象</td>
+<td><code>T x = T();</code> 是对象</td>
+</tr>
+<tr>
+<td>聚合体</td>
+<td>C++11 通常不适用</td>
+<td>按成员顺序初始化</td>
+<td><code>T x = {a, b};</code> 也是列表初始化</td>
+</tr>
+<tr>
+<td>额外成本</td>
+<td>通常无隐藏数组</td>
+<td>命中列表构造时生成隐藏数组</td>
+<td>同目标形式，另看是否发生复制</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：圆括号选值，花括号守类型；有 initializer_list 先让它上；range-for 先找成员，再靠 ADL。</p>
+<h2>对比：三种初始化与两类 begin/end 查找</h2>
+<p>前者决定“怎么构造”，后者决定“range-for 怎么找迭代器”。<code>()</code>、<code>{}</code>、<code>=</code> 的差别以 C++11 语义为准；成员与 ADL 的先后顺序则是语言规则。</p>
+<h2>易错点：先错后对</h2>
+<h3>把 initializer_list 构造当成普通构造</h3>
+</p>
+<p>错：以为 <code>S s{1, 2}</code> 会调用 <code>S(int, int)</code>。对：只要 <code>S(std::initializer_list&lt;int&gt;)</code> 可行，它优先；想强制普通构造通常写圆括号。<code>vector&lt;int&gt; v{3, 5}</code> 是两个元素，不是三个 5。</p>
+<h3>把窄化当警告</h3>
+<p>错：把 <code>int n{3.14}</code> 当成会悄悄截断的写法。对：列表初始化禁止这种窄化，编译器应报错。</p>
+</p>
+<h3>返回悬空的视图</h3>
+<p>错：从函数返回由局部花括号列表生成的 <code>std::initializer_list</code>，或返回其中元素的引用。对：视图可能仍指向已结束寿命的数组；需要拥有数据就复制到 <code>vector</code> 或 <code>array</code>。</p>
+<h3>range-for 里改容器</h3>
+<p>错：循环中对 <code>vector</code> 做 <code>push_back</code>，还继续使用原来的 <code>__b</code>/<code>__e</code>。对：扩容可能让迭代器失效；循环中增删元素要先想清楚失效范围。</p>
+<h3>auto 拷贝与 auto&amp; 修改</h3>
+<p>错：<code>for (auto x : v) x *= 2;</code> 以为改了容器。对：改的是副本；要改元素用 <code>auto&amp;</code>，只读用 <code>const auto&amp;</code>，代理引用用 <code>auto&amp;&amp;</code>。</p>
+<h2>边界与现代 C++</h2>
+</p>
+<p><code>initializer_list</code> 不是容器：不能 <code>push_back</code>，元素是 <code>const</code>，也不拥有内存。它适合构造时一次性传值，不适合长期保存。</p>
+</p>
+<p><code>std::vector</code>、<code>std::string</code> 等标准库类型选择列表构造来接收同类型字面量，并按需复制；这是常见库策略。不同标准库的布局和 range-for 内联程度可以不同，标准语义不变，不要依赖字段布局或数组地址。</p>
+</p>
+<p>较新的标准放宽了 range-for 对 begin/end 的一些限制，并加入 ranges；C++20 还有指定初始化器。这里的代码坚持 C++11，不把新语法混进来。</p>
+<h2>一句话记住</h2>
+<p><strong>花括号先做类型守卫，再让 initializer_list 抢优先；initializer_list 只是借用数组的视图；range-for 是 begin/end 迭代器循环的语法糖，寿命与失效规则不会消失。</strong></p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://stroustrup.com/C++11FAQ.html">Stroustrup：C++11 FAQ</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/list_initialization">cppreference：列表初始化</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/utility/initializer_list">cppreference：std::initializer_list</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/range-for">cppreference：范围 for 循环</a></li>
+</ul>
+<p>其他参考：<a href="https://zhuanlan.zhihu.com/p/139515439" target="_blank" rel="noopener">知乎《C++11 新特性》</a>；<a href="https://github.com/YingnanHan/Analysis-of-the-Core-Features-of-Modern-C-Language/blob/main/03.05%20lambda%E8%A1%A8%E8%BE%BE%E5%BC%8F%E4%B8%AD%E7%9A%84%E7%B1%BB%E5%9E%8B%E6%8E%A8%E5%AF%BC/%E6%BA%90.cpp" target="_blank" rel="noopener">GitHub：lambda 表达式中的类型推导（源.cpp）</a>。</p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/?p=48849），并保留原文链接。</p>
+</div>
+</p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/cpp11-v2-init-range-for/" title="统一初始化、initializer_list 与范围 for：编译器怎样展开它们" target="_blank" rel="external">https://www.pingquan.vip/cpp11-v2-init-range-for/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48849/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48849/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48850/" title="std::thread、atomic 与 chrono：并发原语的实现与手写 RAII 封装"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48848/" title="类的新特性：=default、=delete、委托构造与 override/final 的实现"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

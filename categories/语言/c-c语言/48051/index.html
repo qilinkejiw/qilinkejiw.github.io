@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>SIMD 与向量化入门：SSE/AVX 的数据并行 | 麒麟科技</title>
+  <meta name="description" content="这篇写给会写 C、但看到 __m256、addps 就发怵的…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="SIMD 与向量化入门：SSE/AVX 的数据并行">
+  <meta property="og:url" content="https://www.pingquan.vip/simd-basics/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇写给会写 C、但看到 __m256、addps 就发怵的…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/simd-basics/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/simd-basics-diagram.png">
+  <meta property="article:published_time" content="2012-08-23T09:00:00">
+  <meta property="article:modified_time" content="2026-11-15T12:32:23">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="AVX">
+  <meta property="article:tag" content="SIMD">
+  <meta property="article:tag" content="SSE">
+  <meta property="article:tag" content="向量化">
+  <meta property="article:tag" content="汇编">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/simd-basics-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-48051" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/simd-basics/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">SIMD 与向量化入门：SSE/AVX 的数据并行</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/simd-basics/" target="_blank">
+            <time datetime="2012-08-23T09:00:00" itemprop="datePublished">2012-08-23</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/avx/" rel="tag" target="_blank">AVX</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/simd/" rel="tag" target="_blank">SIMD</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/sse/" rel="tag" target="_blank">SSE</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%90%91%e9%87%8f%e5%8c%96/" rel="tag" target="_blank">向量化</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%b1%87%e7%bc%96/" rel="tag" target="_blank">汇编</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/simd-basics/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/simd-basics/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/simd-basics/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇写给会写 C、但看到 <code>__m256</code>、<code>addps</code> 就发怵的读者。我们从“100 万个 float 求和”出发，先看编译器替你做了什么，再拆开寄存器、对齐和归约，最后落到两段能在本地跑通的例子。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>说清 SIMD 与多线程的区别，并报出 XMM、YMM、ZMM 各能装几个 float。</li>
+<li>把 <code>_mm256_loadu_ps</code>、<code>_mm256_add_ps</code> 对到 <code>vmovups</code>、<code>vaddps</code>。</li>
+<li>解释向量主循环后面为什么还要跟一个标量尾部。</li>
+<li>在 <code>movdqu</code>、<code>movdqa</code>、<code>vmovdqu</code> 之间选对指令，并知道选错的后果。</li>
+<li>写出 8 个 float 的完整归约，不被“haddps 能跨半区”绊倒。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/simd-basics-diagram.png" alt="先建立直觉：一条指令，多条车道（示意图）" width="2000" height="1280" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：一条指令，多条车道</figcaption></figure>
+</p>
+<h2>先建立直觉：一条指令，多条车道</h2>
+<p>假设要对 100 万个 float 求和。标量循环每轮只加一个数；而 CPU 里有一组“宽寄存器”，XMM 能装 4 个 float，YMM 能装 8 个。SIMD（Single Instruction, Multiple Data，单指令多数据）就是让同一条加法指令同时作用于这些并排的格子——也就是 lane（车道）：<code>addps</code> 一次算 4 个单精度，<code>vaddps</code> 一次算 8 个。</p>
+<p>把它想成高速公路：从一车道扩到八车道，通行量上去了，但所有车必须同向、同速、按车道排好。数据也一样，操作必须相同，布局必须整齐。它不需要多线程，也不增加核心数，只是把单个核心的数据通路加宽——这一点和多线程“多个核心各干各的、还要同步”完全不同。</p>
+<details>
+<summary>先想 10 秒：SIMD 是不是把 100 万个数分给 8 个核心？</summary>
+<p>不是。SIMD 仍在同一个核心、同一条指令流里，8 条 lane 步调一致地做同一个操作；它没有线程调度，也没有锁。多线程靠多个核心并行，代价是同步与缓存一致性；SIMD 靠加宽数据通路，代价是数据布局和对齐。</p>
+</details>
+</p>
+<h2>从最简单的用法开始：让编译器先试</h2>
+<p>最省事的写法就是普通循环：<code>float s = 0.0f; for (int i = 0; i &lt; n; ++i) s += a[i];</code>。用 <code>gcc -O3 -mavx2 -ffast-math -fopt-info-vec-optimized</code> 编译，终端可能打印“loop vectorized using 32 byte vectors”；再用 <code>objdump -d</code> 找 <code>vaddps</code>、<code>vmovups</code>，就能看到编译器把多个加法并成了一条。加 <code>-fno-tree-vectorize</code> 可关掉向量化做对照。</p>
+<p>但编译器不会无条件这么做。它要先看清循环次数、数组是否重叠、有没有跨轮依赖、对齐如何，再算一笔“值不值”的账，最后生成“向量主循环 + 标量尾部”。另外要记住：C 标准本身没有 SIMD 类型，<code>__m256</code> 与 <code>immintrin.h</code> 是 GCC/Clang 的扩展；Linux x86-64 的 System V ABI 规定 float 是 IEEE-754 binary32、数组元素连续排列，这才有了“4 个 float 正好 16 字节”的前提。</p>
+</p>
+<h2>再往下看：寄存器、lane 与对齐</h2>
+<p>XMM0 只是 YMM0 的低 128 位，YMM0 又只是 ZMM0 的低 256 位——它们是同一块物理寄存器的不同视野。老式 SSE 指令写 XMM 时，YMM 的高半区保持不变，这可能留下假依赖；AVX 的 VEX 编码写 XMM 会顺手清零高位。两套编码混用还可能触发 AVX-SSE 过渡惩罚，所以热代码通常统一用 <code>v</code> 开头的指令，函数返回前用 <code>vzeroupper</code> 收尾。</p>
+<p>CPU 认识 AVX 还不够，操作系统必须用 XSAVE 保存 YMM/ZMM 状态；虚拟机或容器把 AVX 屏蔽掉时，程序会直接收到 SIGILL。</p>
+<p>同一串 32 位位模式，既可以按 IEEE-754 单精度解释，也可以按 int32 解释。<code>addps</code> 是前者：按 lane 做浮点加法，有舍入，也可能触发浮点异常；<code>paddd</code> 是后者：按 lane 做模 2 的 32 次方的整数加法，一条 lane 的进位不会串到下一条。256 位整数运算是 AVX2 才有的（<code>vpaddd</code>）；AVX1 只有 256 位浮点，没有 256 位整数算术。</p>
+<p>内存布局同样决定成败。float a[8] 是连续的 32 字节，前 16 字节是 a[0] 到 a[3]，后 16 字节是 a[4] 到 a[7]；小端序只改每个 float 内部 4 个字节的顺序，不会把 lane 顺序倒过来。RGBA 交错存放时，一条 <code>addps</code> 会同时改到 R、G、B、A；只想调一个通道，就得改成 SoA（每个通道一个数组）或先做重排。音频采样本来就是连续浮点，天然适合直接打包。</p>
+<p>搬运指令也别记混：<code>movdqu</code> 是不要求 16 字节对齐的 128 位整块搬运，<code>movups</code> 是浮点版；两者都只搬位，不会把 int 转成 float。<code>movdqa</code>/<code>movaps</code> 要求 16 字节对齐，未对齐会触发 #GP，在用户态表现为 SIGSEGV；AVX 的 <code>vmovdqa</code> 要 32 字节对齐，<code>vmovdqu</code> 不要求。另外，老式 <code>addps xmm0, xmm1</code> 是二操作数，结果写回 xmm0，原来的 xmm0 就被覆盖了；VEX 的 <code>vaddps ymm0, ymm1, ymm2</code> 有三个操作数，源寄存器不受影响。写汇编时还要看语法：AT&amp;T 是 <code>addps %xmm1, %xmm0</code>（源在前），NASM 的 Intel 语法是 <code>addps xmm0, xmm1</code>（目的在前），别直接照抄。</p>
+</p>
+<h2>对比：标量、SSE、AVX2 与 AVX-512</h2>
+<table>
+<thead>
+<tr>
+<th>对象</th>
+<th>数据宽度</th>
+<th>float32 lane</th>
+<th>int32 lane</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>标量</td>
+<td>32 位</td>
+<td>1</td>
+<td>1</td>
+<td>一次一个，代码最简单</td>
+</tr>
+<tr>
+<td>XMM</td>
+<td>128 位</td>
+<td>4</td>
+<td>4</td>
+<td>SSE；也是 YMM/ZMM 的低 128 位</td>
+</tr>
+<tr>
+<td>YMM</td>
+<td>256 位</td>
+<td>8</td>
+<td>8（AVX2）</td>
+<td>AVX 浮点；整数运算从 AVX2 开始</td>
+</tr>
+<tr>
+<td>ZMM</td>
+<td>512 位</td>
+<td>16</td>
+<td>16</td>
+<td>AVX-512，需 CPU 与 OS 同时支持</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>宽度看寄存器，车道看元素；浮点 addps，整数 paddd，跨代先查 AVX2。</strong></p>
+</p>
+<h2>实战一：C 的 intrinsics 归约</h2>
+<p>这段代码用 <code>gcc -O2 -mavx2 simd_sum.c -o simd_sum</code> 编译，输出 <code>scalar=153.0 avx=153.0</code>：</p>
+<pre data-no-enhance="1"><code class="language-c">#include &lt;immintrin.h&gt;
+#include &lt;stdio.h&gt;
+
+_Static_assert(sizeof(float) == 4, "need binary32");
+
+static float sum_scalar(const float *a, int n) {
+    float s = 0.0f;
+    for (int i = 0; i &lt; n; ++i) s += a[i];
+    return s;
+}
+
+static float sum_avx(const float *a, int n) {
+    __m256 acc = _mm256_setzero_ps();
+    int i = 0;
+    for (; i + 8 &lt;= n; i += 8)
+        acc = _mm256_add_ps(acc, _mm256_loadu_ps(a + i));
+
+    __m128 lo = _mm256_castps256_ps128(acc);
+    __m128 hi = _mm256_extractf128_ps(acc, 1);
+    __m128 s4 = _mm_add_ps(lo, hi);
+    s4 = _mm_hadd_ps(s4, s4);
+    s4 = _mm_hadd_ps(s4, s4);
+
+    float s = _mm_cvtss_f32(s4);
+    for (; i &lt; n; ++i) s += a[i];
+    return s;
+}
+
+int main(void) {
+    float a[17];
+    for (int i = 0; i &lt; 17; ++i) a[i] = (float)(i + 1);
+    printf("scalar=%.1f avx=%.1f\n", sum_scalar(a, 17), sum_avx(a, 17));
+    return 0;
+}</code></pre>
+<ul>
+<li><code>_Static_assert</code> 在编译期确认 float 是 4 字节；换到非 binary32 平台，后面的 lane 数假设就不成立。</li>
+<li><code>_mm256_loadu_ps</code> 不要求 32 字节对齐，对应 <code>vmovups ymm</code>；<code>_mm256_add_ps</code> 对应 <code>vaddps ymm</code>；<code>_mm256_extractf128_ps</code> 对应 <code>vextractf128</code>，<code>_mm_add_ps</code> 与 <code>_mm_hadd_ps</code> 对应 <code>addps</code> 与 <code>haddps</code>。循环条件 <code>i + 8 &lt;= n</code> 保证不越界读。</li>
+<li>YMM 是两个互不相通的 128 位半区，<code>_mm256_hadd_ps</code> 只在本半区内水平相加。所以先 <code>_mm256_extractf128_ps</code> 取高半区、与低半区相加，再在 XMM 上做两次 <code>_mm_hadd_ps</code>。</li>
+<li>数组故意取 17 个元素：16 个进向量循环，a[16] 留给标量尾部。这就是“向量主循环 + 标量尾部”的最小样子。</li>
+<li>这些 intrinsic 不是文本替换：编译器理解语义，仍会做寄存器分配、指令调度和常量折叠；它比手写汇编安全，但同样依赖正确的编译选项和类型。</li>
+</ul>
+<details>
+<summary>先想 10 秒：把 <code>_mm256_hadd_ps</code> 连做两次，能直接得到 8 个数的总和吗？</summary>
+<p>不能。它只在 128 位半区内部折半相加，两个半区各算各的；必须先跨半区相加，才能得到完整归约。</p>
+</details>
+</p>
+<h2>实战二：手写 SSE 水平求和</h2>
+<p>下面用 NASM 写 8 个 float 的求和。请在本地用 <code>nasm -f elf64 simd_sum.asm -o simd_sum.o</code> 汇编，再用 <code>gcc -no-pie simd_sum.o -o simd_sum</code> 链接，运行输出 <code>sum = 36.0</code>：</p>
+<pre data-no-enhance="1"><code class="language-asm">default rel
+global main
+extern printf
+
+section .rodata
+align 16
+vals: dd 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0
+fmt:  db "sum = %.1f", 10, 0
+
+section .text
+main:
+    push rbp
+    mov  rbp, rsp
+
+    movdqu xmm0, [rel vals]
+    movdqu xmm1, [rel vals + 16]
+    addps  xmm0, xmm1
+
+    movaps xmm2, xmm0
+    shufps xmm2, xmm2, 0x4e
+    addps  xmm0, xmm2
+
+    movaps xmm2, xmm0
+    shufps xmm2, xmm2, 0xb1
+    addps  xmm0, xmm2
+
+    cvtss2sd xmm0, xmm0
+    lea  rdi, [rel fmt]
+    mov  eax, 1
+    call printf wrt ..plt
+
+    xor  eax, eax
+    pop  rbp
+    ret
+
+section .note.GNU-stack noalloc noexec nowrite progbits</code></pre>
+<ul>
+<li>汇编没有预处理器，所以没有 <code>#include</code>；<code>extern printf</code> 相当于函数声明，<code>global main</code> 把入口交给 glibc 的启动代码，因此用 gcc 链接，而不是自己写 <code>_start</code>。</li>
+<li><code>movdqu</code> 各取 16 字节，合起来是 8 个 float；<code>addps</code> 才把 4 条 lane 当作浮点相加，得到 [6, 8, 10, 12]。</li>
+<li><code>shufps</code> 的 0x4e 交换两个 64 位半区，得到 [10, 12, 6, 8]，相加为 [16, 20, 16, 20]；0xb1 交换相邻的 32 位 lane，得到 [20, 16, 20, 16]，再相加，四个 lane 都变成 36。</li>
+<li><code>cvtss2sd</code> 把低 lane 转成 double，因为 printf 的 <code>%f</code> 收的是 double；<code>mov eax, 1</code> 告诉可变参数函数“这次用了一个向量寄存器”，这是 System V ABI 的规定。</li>
+<li><code>push rbp</code> 让调用 printf 前的栈指针 16 字节对齐（进入 main 时 rsp 是 8 取模 16）；<code>call printf wrt ..plt</code> 走 PLT，<code>xor eax, eax</code> 把返回值设为 0。</li>
+</ul>
+<p>这里用 <code>shufps</code> 而不是 <code>haddps</code>：SSE2 就有 <code>shufps</code>，兼容面更宽；SSE3 的 <code>haddps</code> 写得短，但内部通常拆成更多微操作。到了 AVX，<code>vhaddps</code> 仍然只在每个 128 位半区内相加，一次指令归约不了 8 个数——这就是上面 C 代码要先提取高半区的原因。</p>
+<table>
+<thead>
+<tr>
+<th>操作</th>
+<th>intrinsic / 典型指令</th>
+<th>宽度与 lane</th>
+<th>对齐要求</th>
+<th>语义与后果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>128 位非对齐搬运</td>
+<td><code>movdqu</code> / <code>movups</code></td>
+<td>16 字节；4 lane</td>
+<td>无</td>
+<td>只搬位，不转换类型</td>
+</tr>
+<tr>
+<td>128 位对齐搬运</td>
+<td><code>movdqa</code> / <code>movaps</code></td>
+<td>16 字节；4 lane</td>
+<td>16 字节</td>
+<td>地址未对齐会触发 #GP，用户态通常表现为 SIGSEGV</td>
+</tr>
+<tr>
+<td>非对齐 float 装载</td>
+<td><code>_mm256_loadu_ps</code> / <code>vmovups ymm</code></td>
+<td>32 字节；8 个 float</td>
+<td>无</td>
+<td>原样装入 8 个 float，不检查 32 字节对齐</td>
+</tr>
+<tr>
+<td>256 位非对齐搬运</td>
+<td><code>vmovdqu ymm</code></td>
+<td>32 字节；8 lane</td>
+<td>无</td>
+<td>只搬 256 位数据，类型由后续指令决定</td>
+</tr>
+<tr>
+<td>256 位对齐搬运</td>
+<td><code>vmovdqa ymm</code></td>
+<td>32 字节；8 lane</td>
+<td>32 字节</td>
+<td>地址未对齐会触发 #GP</td>
+</tr>
+<tr>
+<td>8 路浮点加法</td>
+<td><code>_mm256_add_ps</code> / <code>vaddps ymm</code></td>
+<td>32 字节；8 个 float</td>
+<td>不适用</td>
+<td>逐 lane 做浮点加法，结果写回目标寄存器</td>
+</tr>
+<tr>
+<td>8 路 int32 加法</td>
+<td><code>_mm256_add_epi32</code> / <code>vpaddd ymm</code></td>
+<td>32 字节；8 个 int32</td>
+<td>不适用</td>
+<td>逐 lane 按模 2<sup>32</sup> 相加；需要 AVX2</td>
+</tr>
+<tr>
+<td>半区内水平加</td>
+<td><code>_mm256_hadd_ps</code> / <code>vhaddps ymm</code></td>
+<td>32 字节；8 个 float</td>
+<td>不适用</td>
+<td>两个 128 位半区各做水平加，不能一次求出 8 lane 的总和</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：搬运用 u 版本最省心，对齐版要满足地址约束；浮点看 <code>ps</code>，整数看 <code>epi32</code>，256 位整数先确认 AVX2。</p>
+</p>
+<h2>易错点：先错后对</h2>
+<ul>
+<li>把 <code>movdqu</code> 当类型转换。它只搬 16 字节；int 转 float 用 <code>cvtdq2ps</code>，float 转 int 用 <code>cvttps2dq</code>，并留意舍入与溢出。</li>
+<li>混用 <code>addps</code>、<code>paddd</code>、<code>addpd</code>。它们分别是 4 个 float、4 个 int32、2 个 double；解释错了不会报错，只会得到看似随机的位模式。</li>
+<li>对未对齐地址用 <code>movdqa</code>/<code>vmovdqa</code>。malloc 通常只保证 16 字节对齐，不能直接喂给 <code>_mm256_load_ps</code>；需要 <code>aligned_alloc(32, ...)</code> 或 C11 的 <code>_Alignas(32)</code>，否则就用 <code>loadu</code>。</li>
+<li>把 <code>_mm256_hadd_ps</code> 当完整归约。它只在 128 位半区内水平相加，必须先 <code>vextractf128</code> 取高半区、与低半区相加，再做 128 位归约。</li>
+<li>以为 <code>-O3</code> 一定向量化。指针别名、循环次数未知、浮点重排未获许可、代价模型不划算，都会让它放弃；用 <code>restrict</code> 帮别名分析，用 <code>-fopt-info-vec-optimized</code> 验证。</li>
+<li>随手开 <code>-ffast-math</code>。它可能改变 NaN、Inf、符号零和舍入结果；数值必须可复现时，收窄选项或保留标量实现。</li>
+<li>用 <code>-march=native</code> 发布二进制。构建机支持 AVX-512 不代表用户机器支持，运行时会 SIGILL；发布用明确的 <code>-mavx2</code>，或用 <code>__builtin_cpu_supports</code> 做运行时派发。</li>
+<li>只用一个累加器。加法有延迟，单条依赖链喂不饱执行单元；热循环可用 2 到 4 个独立累加器，最后再合并。</li>
+</ul>
+</p>
+<h2>再深入一点：性能不是自动的</h2>
+<p>一条 <code>vaddps</code> 的吞吐很高，但归约只有一个输出，容易卡在依赖链上：一个累加器每轮都要等上一次加法完成。拆成多个累加器，再在末尾归约，才能把执行单元喂满。另一方面，大数组求和往往受内存带宽限制，向量化只能把“算”的部分压下去；先量再优化，比盲改指令更可靠。</p>
+<p>想同时要“自动向量化”和“结果可复现”，通常只能二选一：要么允许 <code>-ffast-math</code>，要么保留标量归约、只把逐元素运算向量化。理解了这一点，你看到编译器“明明 -O3 却没向量化”时就不会意外。</p>
+</p>
+<h2>一句话记住</h2>
+<p>SIMD 不是更多核心，而是把一条指令加宽成多条 lane：<strong>宽度看寄存器，语义看数据类型，安全看对齐</strong>。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://www.intel.com/content/www/us/en/docs/intrinsics-guide/index.html" target="_blank" rel="noopener">Intel Intrinsics Guide</a>：查每条 intrinsic 对应的指令、lane 语义和 CPU 要求。</li>
+<li><a href="https://gcc.gnu.org/onlinedocs/gcc/x86-Options.html" target="_blank" rel="noopener">GCC x86 Options</a>：<code>-mavx2</code>、<code>-march</code> 等开关的官方说明。</li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/simd-basics/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/simd-basics/" title="SIMD 与向量化入门：SSE/AVX 的数据并行" target="_blank" rel="external">https://www.pingquan.vip/simd-basics/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48051/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48051/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48053/" title="汇编级性能：流水线、缓存与指令选择"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48049/" title="异常、中断与信号：从缺页到信号处理"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

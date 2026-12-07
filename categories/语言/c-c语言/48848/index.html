@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>类的新特性：=default、=delete、委托构造与 override/final 的实现 | 麒麟科技</title>
+  <meta name="description" content="面向已经会写 C++11 类语法、却还没弄清编译器背后动作的开发者；读完后，你能从标准语义、常见实现和对象布局三层解释 =default、=delete、委托构造、类内初始化与 override/final，并能写出…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="类的新特性：=default、=delete、委托构造与 override/final 的实现">
+  <meta property="og:url" content="https://www.pingquan.vip/cpp11-v2-class-default-delete/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="面向已经会写 C++11 类语法、却还没弄清编译器背后动作的开发者；读完后，你能从标准语义、常见实现和对象布局三层解释 =default、=delete、委托构造、类内初始化与 override/final，并能写出…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/cpp11-v2-class-default-delete/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-class-default-delete-diagram.png">
+  <meta property="article:published_time" content="2021-06-22T09:00:00">
+  <meta property="article:modified_time" content="2026-10-29T09:59:03">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++11">
+  <meta property="article:tag" content="default">
+  <meta property="article:tag" content="delete">
+  <meta property="article:tag" content="final">
+  <meta property="article:tag" content="override">
+  <meta property="article:tag" content="委托构造">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-class-default-delete-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-48848" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/cpp11-v2-class-default-delete/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">类的新特性：=default、=delete、委托构造与 override/final 的实现</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/cpp11-v2-class-default-delete/" target="_blank">
+            <time datetime="2021-06-22T09:00:00" itemprop="datePublished">2021-06-22</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c11/" rel="tag" target="_blank">C++11</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/default/" rel="tag" target="_blank">default</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/delete/" rel="tag" target="_blank">delete</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/final/" rel="tag" target="_blank">final</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/override/" rel="tag" target="_blank">override</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%a7%94%e6%89%98%e6%9e%84%e9%80%a0/" rel="tag" target="_blank">委托构造</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/cpp11-v2-class-default-delete/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/cpp11-v2-class-default-delete/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/cpp11-v2-class-default-delete/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>面向已经会写 C++11 类语法、却还没弄清编译器背后动作的开发者；读完后，你能从标准语义、常见实现和对象布局三层解释 =default、=delete、委托构造、类内初始化与 override/final，并能写出可验证的小例子。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>判断特殊成员函数何时被隐式生成、抑制或用 =default 恢复，并说清 trivial 是否保留。</li>
+<li>用 =delete 设计不可拷贝、不可调用的接口，解释它为何比 private 未实现更早暴露错误。</li>
+</p>
+<li>画出委托构造的调用链，判断异常时执行哪个析构函数，并识别委托环。</li>
+<li>说明类内初始值被插入到哪里、何时被初始化列表覆盖、为何 C++11 中会影响聚合身份。</li>
+<li>用 override/final 把签名错误前移，并区分“运行时分派不变”和“编译器可去虚化”。</li>
+</ul>
+<h2>先建立直觉：把“写代码”翻成“编译器动作”</h2>
+<p>类定义像一份契约：你声明接口，编译器负责补出特殊成员、检查覆盖、把类内初始值塞进构造函数，并在对象里安排基类子对象和成员。标准只规定可观察语义，例如逐成员拷贝、构造与析构的先后；它通常不规定 vptr 必须放在哪里、函数是否内联、虚调用是否被去虚化。这些属于常见实现或具体 ABI。</p>
+<p>标准库通常不重写你的类，它更像一层“编译期查询接口”。例如 <code>std::is_copy_constructible</code> 不会在对象里存一个“能否拷贝”的标志，而是让编译器判断某个构造表达式是否成立。具体实现可能用内建操作，也可能用模板技巧。</p>
+</p>
+<details>
+<summary>先想 10 秒：=default 和空函数体都能编过，为什么前者还可能保持 trivial？</summary>
+<p>空函数体是你亲手提供的定义，编译器必须把它当成用户代码；首次声明处的 =default 则是在请求编译器生成定义，并保留成为 trivial 的资格。最终是否 trivial，还要看成员、虚函数、类内初始值等条件。</p>
+</details>
+<h2>从最小例子开始</h2>
+<p>下面两个类只差默认构造函数，但语义并不相同：</p>
+</p>
+<pre><code class="language-cpp">#include &lt;type_traits&gt;
+
+struct Defaulted {
+    Defaulted() = default;
+    int x;
+};
+
+struct EmptyBody {
+    EmptyBody() {}
+    int x;
+};
+
+static_assert(std::is_trivially_default_constructible&lt;Defaulted&gt;::value, "");
+static_assert(!std::is_trivially_default_constructible&lt;EmptyBody&gt;::value, "");
+</code></pre>
+<p>两者都能定义对象，<code>x</code> 也都不会因此自动变成 0；区别在于 <code>Defaulted</code> 的默认构造可保持 trivial，而 <code>EmptyBody</code> 的定义是用户提供的，不再平凡。trivial 不等于“什么都不做”，它意味着实现可以按更简单的字节操作处理。</p>
+<p>再看删除：把拷贝构造写成 <code>Token(const Token&amp;) = delete</code>，<code>Token</code> 仍可被声明，但任何需要拷贝的表达式都会在编译期失败。这比只声明一个私有函数、不给定义更直接。</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-class-default-delete-diagram.png" alt="原理：编译器与标准库做了什么（示意图）" width="2000" height="1320" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：原理：编译器与标准库做了什么</figcaption></figure>
+<h2>原理：编译器与标准库做了什么</h2>
+<h3>=default：请求生成，不是空实现</h3>
+<p><code>=default</code> 只能用于特殊成员函数。首次声明处写它，函数隐式 inline，并可能保持 trivial；编译器仍按“逐成员拷贝/移动、调用基类与成员析构”等语义生成定义。若某成员不可拷贝，defaulted 拷贝构造会被定义为 deleted，而不是自动变成空操作。</p>
+<p>用户声明析构通常会抑制移动构造和移动赋值的隐式生成；声明拷贝会抑制移动；声明移动又常使拷贝被删除。此时显式 <code>=default</code> 能把需要的特殊成员重新交回编译器，但不能违背成员自身能力。</p>
+<p>也可以先在类内只声明，再在类外写 <code>T::T() = default;</code>。这仍是由编译器生成定义，但它不是“首次声明即默认”，标准视为 user-provided，通常不再 trivial。类外写法保留的是“生成来源”，不是 trivial 属性。</p>
+<h3>=delete：让选中的调用直接不合法</h3>
+</p>
+<p>删除函数常见的简化说法是“从重载集移除”，严格说它仍参与重载决议；一旦被选中，程序就是 ill-formed，通常立刻得到编译错误。它可以用于成员函数、显式特化、<code>operator new</code> 等，用来表达“这个接口存在但不能用”。</p>
+<p>与“私有且不实现”相比，<code>=delete</code> 的错误发生在调用点，信息更清楚。私有未实现对外部调用可能先报访问错误，对友元或成员内部调用则可能拖到链接期才暴露。</p>
+</p>
+<h3>委托构造：目标先完工，再执行委托者函数体</h3>
+<p>构造函数在 mem-initializer 中调用同类另一个构造函数，就是委托。此时初始化列表只能有这一个目标；目标构造先执行，返回后对象才被视为完整，随后才进入委托者的函数体。它复用同一块对象存储，不额外构造子对象，主要节省重复代码并避免两套初始化逻辑漂移。</p>
+</p>
+<p>若目标构造抛出异常，委托者函数体不执行，已完成的基类和成员按规则销毁，完整对象析构函数不执行；若目标成功、委托者函数体才抛出，则完整对象已经形成，析构函数会被调用。直接或间接形成委托环是 ill-formed，通常由编译器诊断，而不是运行期无限递归。</p>
+<h3>类内成员初始化：构造时补上的默认值</h3>
+<p>类内初始值（NSDMI）不是程序启动时执行的静态初始化。编译器会把它用于每个没有在初始化列表中显式初始化该成员的构造函数。显式初始化优先；被显式覆盖的 NSDMI 不会求值，连副作用也不会发生。</p>
+<p>成员仍按声明顺序初始化，而不是按初始化列表书写顺序。C++11 中，带类内初始值的类不再是聚合，默认构造也不再 trivial；C++14 放宽了聚合限制。若成员既没有 NSDMI 又没被列出，内置类型可能保持不确定值。</p>
+<h3>override/final：编译期契约与优化信息</h3>
+<p><code>override</code> 要求编译器核对：派生函数是否真的覆盖了某个基类虚函数。签名中的 const、引用限定等不匹配时，它会直接报错；如果不写 override，这种“以为覆盖、其实是新函数”的错误可能静默通过。</p>
+<p><code>final</code> 用在虚函数上禁止继续覆盖，用在类上禁止被继承。它们不改变虚调用的可观察分派规则，但给编译器更确定的类型信息。常见实现据此扩大去虚化范围；这不是标准保证，也不等于自动内联。</p>
+<h3>把机制落到内存</h3>
+<p>常见 ABI 下，多态对象内含隐藏 vptr，具体类型有一张 vtable，虚函数占槽位；标准并不强制这种布局。<code>=delete</code> 不产生运行时代码；<code>=default</code> 可能生成逐成员操作；委托只复用控制流，不增加子对象；NSDMI 是构造期间的一次写入；final 不改变对象布局，只影响继承约束与优化判断。</p>
+<p>标准库的 <code>std::is_copy_constructible</code> 一类特征在编译期求值，可能调用编译器内建，也可能是模板检测。C++11 标准里没有 <code>std::is_final</code>，它到 C++14 才加入；C++11 常见做法是直接使用编译器内建能力。</p>
+<h2>自己动手：实现一个简化版</h2>
+<p>下面的程序只实现核心机制：<code>NonCopyable</code> 删除拷贝，<code>Widget</code> 用委托构造、类内初始值、虚函数覆盖和 final 类。因为标准 <code>std::is_final</code> 属于 C++14，这里用 GCC/Clang 常见的 <code>__is_final</code> 内建做编译期检查；它展示的是实现能力，不是 C++11 标准接口。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;type_traits&gt;
+
+class NonCopyable {
+public:
+    NonCopyable() = default;
+    NonCopyable(const NonCopyable&amp;) = delete;
+    NonCopyable&amp; operator=(const NonCopyable&amp;) = delete;
+protected:
+    ~NonCopyable() = default;
+};
+
+class Base {
+public:
+    virtual ~Base() {}
+    virtual const char* identify() const { return "Base"; }
+};
+
+class Widget final : public Base, private NonCopyable {
+public:
+    Widget() : Widget(0, 10) {}
+    explicit Widget(int id) : Widget(id, 20) {}
+    Widget(int id, int size)
+        : Base(), id_(id), size_(size), alive_(true) {
+        ++live_;
+    }
+    ~Widget() override { --live_; }
+
+    const char* identify() const override { return "Widget"; }
+    int id() const { return id_; }
+    int size() const { return size_; }
+    int tag() const { return tag_; }
+    static int live() { return live_; }
+
+private:
+    int id_ = 7;
+    int size_ = 3;
+    int tag_ = 9;
+    bool alive_ = false;
+    static int live_;
+};
+
+int Widget::live_ = 0;
+
+static_assert(!std::is_copy_constructible&lt;Widget&gt;::value,
+              "Widget must be non-copyable");
+static_assert(!std::is_copy_assignable&lt;Widget&gt;::value,
+              "Widget must be non-assignable");
+static_assert(__is_final(Widget), "Widget must be final");
+
+int main() {
+    std::cout &lt;&lt; std::boolalpha;
+    {
+        Widget a;
+        Widget b(42);
+        Widget c(99, 25);
+        std::cout &lt;&lt; a.id() &lt;&lt; ',' &lt;&lt; a.size() &lt;&lt; ',' &lt;&lt; a.tag() &lt;&lt; '\n';
+        std::cout &lt;&lt; b.id() &lt;&lt; ',' &lt;&lt; b.size() &lt;&lt; ',' &lt;&lt; b.tag() &lt;&lt; '\n';
+        std::cout &lt;&lt; c.id() &lt;&lt; ',' &lt;&lt; c.size() &lt;&lt; ',' &lt;&lt; c.tag() &lt;&lt; '\n';
+
+        Base* p = &amp;c;
+        std::cout &lt;&lt; p-&gt;identify() &lt;&lt; '\n';
+
+        const bool copyable = std::is_copy_constructible&lt;Widget&gt;::value;
+        const bool isFinal = __is_final(Widget);
+        std::cout &lt;&lt; "copyable=" &lt;&lt; copyable &lt;&lt; '\n';
+        std::cout &lt;&lt; "final=" &lt;&lt; isFinal &lt;&lt; '\n';
+        std::cout &lt;&lt; "live=" &lt;&lt; Widget::live() &lt;&lt; '\n';
+    }
+    std::cout &lt;&lt; "live-after=" &lt;&lt; Widget::live() &lt;&lt; '\n';
+}
+
+// 预期输出：
+// 0,10,9
+// 42,20,9
+// 99,25,9
+// Widget
+// copyable=false
+// final=true
+// live=3
+// live-after=0
+</code></pre>
+<p>观察输出：<code>id_</code> 和 <code>size_</code> 的类内初始值被目标构造函数中的显式实参覆盖，<code>tag_</code> 没有被显式列出，因此得到 NSDMI 的 9；<code>Base*</code> 通过 vptr 最终调用 <code>Widget::identify</code>；拷贝检查和 final 检查都在编译期完成。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>=default vs 空函数体</th>
+<th>=delete vs private 未实现</th>
+<th>委托构造 vs 重复初始化</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>本质</td>
+<td>请编译器生成特殊成员定义；空函数体是用户提供的实现。</td>
+<td>把函数标记为删除；私有声明仍是一份普通声明。</td>
+<td>调用同类目标构造函数；重复初始化把同一套步骤抄进多个构造函数。</td>
+</tr>
+<tr>
+<td>语义</td>
+<td>逐成员处理，保持编译器生成语义；空体什么都不做。</td>
+<td>被选中即 ill-formed；未实现版本可能访问失败或链接失败。</td>
+<td>目标先构造，随后执行委托者函数体；重复版本各自独立执行。</td>
+</tr>
+<tr>
+<td>错误与属性</td>
+<td>首次声明处 default 可能保持 trivial；类外补写通常不再 trivial。</td>
+<td>delete 通常调用点编译报错；private 对外可能先报访问错误。</td>
+<td>委托失败按目标是否完成决定析构；重复版本容易出现逻辑漂移。</td>
+</tr>
+<tr>
+<td>维护代价</td>
+<td>集中表达意图，但仅适用于特殊成员。</td>
+<td>意图明确，仍参与重载决议。</td>
+<td>只维护一份初始化规则；委托环必须禁止。</td>
+</tr>
+</tbody>
+</table>
+<p><strong>口诀：</strong>default 交给编译器，delete 让选中调用失败，委托让目标先完工。</p>
+<h2>对比：默认、删除与委托的真实差别</h2>
+<p>这三组写法常被当成“更短的语法”，其实控制点完全不同：一个改变定义由谁生成，一个改变调用是否合法，一个改变构造函数的执行顺序。关键区别在于语义和错误时机，而不在字符数。</p>
+<h2>易错点：先错后对</h2>
+<ul>
+<li><strong>以为类外 =default 仍能保持 trivial。</strong> 类内先声明、类外补 default 是合法的，也能得到编译器生成的逐成员语义，但它已是 user-provided；想保住 trivial，应在类内首次声明处写 <code>= default</code>。</li>
+<li><strong>删除析构函数后仍声明栈对象。</strong> 自动对象离开作用域必须调用析构；析构被删除时，这一步不合法。堆对象虽然可以创建，但正常 <code>delete</code> 也会失败，通常只能作为“禁止销毁”的设计手段。</li>
+</p>
+<li><strong>让委托构造互相调用形成环。</strong> 标准直接判定为 ill-formed，常见编译器会在编译期诊断；不要指望它变成可捕获的运行期递归异常。</li>
+<li><strong>override 签名少写 const。</strong> 基类是 <code>draw() const</code>，派生写成 <code>draw() override</code> 时，编译会指出没有可覆盖的函数；不写 override 则可能悄悄多出一个重载。</li>
+<li><strong>忘记 final 类不能被继承。</strong> 任何 <code>class Derived : public Widget</code> 都会编译失败；这不是运行期拦截，也不能靠 try/catch 处理。</li>
+</ul>
+<details>
+<summary>先想 10 秒：override 拼错函数签名，为什么有时不加 override 反而更危险？</summary>
+<p>因为不加检查时，派生类可能只是新增了一个同名函数，原有虚函数仍在基类槽位里，调用会悄悄走到另一条路径。override 的价值是把“以为是覆盖”变成编译期确定的检查。</p>
+</details>
+<h2>边界与现代 C++</h2>
+<p>C++14 加入 <code>std::is_final</code>，并放宽了带类内初始值的聚合规则；C++17 又提供 <code>std::is_aggregate</code>。不要把 C++14/17 的类型特征写进 C++11 代码，也不要把 <code>__is_final</code> 这类编译器内建当成可移植接口。</p>
+<p>final 只是允许更激进的优化，标准不保证去虚化或内联；vptr/vtable 布局也属于常见 ABI，而非语言强制。现代 C++ 常写 =default、=delete 和 NSDMI，但真正管理资源的类仍要先确认“编译器生成的逐成员语义是否正确”，不能为了简洁盲目 default。</p>
+</p>
+<blockquote>
+<p><strong>一句话记住：</strong>default 请编译器补定义，delete 让选中调用在编译期失败，委托让目标构造先完工；NSDMI 是缺省补丁，override/final 是编译期契约，虚调用仍由运行时目标决定。</p>
+</blockquote>
+<h2>一句话记住</h2>
+<p>把类的新特性当成四个开关：<code>=default</code> 决定“谁来生成”，<code>=delete</code> 决定“能不能调用”，委托构造决定“先构造谁”，<code>override/final</code> 决定“编译器能不能替你检查”。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://stroustrup.com/C++11FAQ.html">Stroustrup：C++11 FAQ</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/function">cppreference：函数与删除函数</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/constructor">cppreference：构造函数与成员初始化列表</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/override">cppreference：override 说明符</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/final">cppreference：final 说明符</a></li>
+</p>
+<li><a href="https://zh.cppreference.com/w/cpp/types/is_copy_constructible">cppreference：is_copy_constructible</a></li>
+</ul>
+<p>其他参考：<a href="https://zhuanlan.zhihu.com/p/139515439" target="_blank" rel="noopener">知乎《C++11 新特性》</a>；<a href="https://github.com/YingnanHan/Analysis-of-the-Core-Features-of-Modern-C-Language/blob/main/03.05%20lambda%E8%A1%A8%E8%BE%BE%E5%BC%8F%E4%B8%AD%E7%9A%84%E7%B1%BB%E5%9E%8B%E6%8E%A8%E5%AF%BC/%E6%BA%90.cpp" target="_blank" rel="noopener">GitHub：lambda 表达式中的类型推导（源.cpp）</a>。</p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/?p=48848），并保留原文链接。</p>
+</div>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/cpp11-v2-class-default-delete/" title="类的新特性：=default、=delete、委托构造与 override/final 的实现" target="_blank" rel="external">https://www.pingquan.vip/cpp11-v2-class-default-delete/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48848/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48848/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48849/" title="统一初始化、initializer_list 与范围 for：编译器怎样展开它们"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48847/" title="nullptr 与 enum class：类型安全在编译器里如何落地"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>Shell 进程操作 | 麒麟科技</title>
+  <meta name="description" content="这篇写给已经会敲几条命令、但没系统理过 Linux 进程的自…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Shell 进程操作">
+  <meta property="og:url" content="https://www.pingquan.vip/ylx2eozt/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇写给已经会敲几条命令、但没系统理过 Linux 进程的自…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/ylx2eozt/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/ylx2eozt-diagram-1.png?v=c3045dd6">
+  <meta property="article:published_time" content="2016-12-17T09:00:00">
+  <meta property="article:modified_time" content="2026-11-15T12:30:17">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="Shell">
+  <meta property="article:tag" content="入门">
+  <meta property="article:tag" content="编程">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/ylx2eozt-diagram-1.png?v=c3045dd6">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-2873" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/ylx2eozt/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">Shell 进程操作</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/ylx2eozt/" target="_blank">
+            <time datetime="2016-12-17T09:00:00" itemprop="datePublished">2016-12-17</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/shell/" rel="tag" target="_blank">Shell</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%85%a5%e9%97%a8/" rel="tag" target="_blank">入门</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%96%e7%a8%8b/" rel="tag" target="_blank">编程</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/ylx2eozt/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/ylx2eozt/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/ylx2eozt/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇写给已经会敲几条命令、但没系统理过 Linux 进程的自学者：从「程序和进程差在哪」出发，一路看到怎么查、怎么限制、怎么结束进程，以及进程之间怎么传话，每个例子都能照着敲。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能用自己的话说清程序和进程的区别，并用 <code>ps</code>、<code>pstree</code> 查出某个进程的属主、状态和父子关系。</li>
+<li>能让程序在后台运行、拿到它的 PID，并从 <code>/proc/&lt;PID&gt;/maps</code> 读出它的内存映像。</li>
+<li>能用 <code>ulimit</code> 设资源上限、用 <code>renice</code> 调优先级、用 <code>kill</code> 发不同信号暂停或结束进程。</li>
+<li>能读懂 <code>$?</code>，判断上一条命令是正常退出还是异常退出，并解释为什么约定最后 <code>return 0</code>。</li>
+<li>能用 <code>mkfifo</code> 建一个有名管道，让两个互不相识的脚本一读一写地协作。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/ylx2eozt-diagram-1.png?v=c3045dd6" alt="先建立直觉：程序是菜谱，进程是正在下厨（示意图）" width="2000" height="1240" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：程序是菜谱，进程是正在下厨</figcaption></figure>
+</p>
+<h2>先建立直觉：程序是菜谱，进程是正在下厨</h2>
+<p><strong>程序是指令的集合</strong>，它是静态的，静静躺在硬盘上；<strong>进程是程序执行的基本单元</strong>，它是动态的。菜谱写得再厚也不会自己变成菜，只有真开火下厨，才占灶台、耗食材、出成品——进程占的「灶台」就是处理器、内存和各种 <code>I/O</code> 资源。</p>
+<p>内核还得为每个进程维护一份数据结构，记录它的属主、状态、资源占用等属性，调度器靠这份记录决定下一步让谁上 CPU。所以从「内核能管谁」这个角度看，进程<em>高于</em>程序：它比程序文件里的指令数据多出一套登记信息。</p>
+<p>反过来，一个程序也能派生多个进程，比如 Linux 下常用 <code>fork</code> 系统调用复制出子进程，让它们分工完成同一件事。从这个角度看，程序又<em>包含</em>了进程。另外，程序可以用不同语言描述：C、汇编，乃至最终编译出来的机器指令，都算程序的形态。</p>
+<details>
+<summary>先想 10 秒：为什么说进程既「高于」程序，又被程序「包含」？</summary>
+<p>两句话站在不同层面。「高于」是内核视角：进程多了那份可被调度、可被统计的属性记录；「包含」是程序视角：同一个程序文件执行时可以派生出一串进程。</p>
+</details>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>在命令行敲下一个程序名，进程就诞生了。加一个 <code>&amp;</code> 让它退到后台，shell 会告诉你它的任务号和 PID：</p>
+<pre data-no-enhance="1"><code class="language-shell">$ sleep 100 &amp;
+[1] 9298
+$ pidof sleep
+9298</code></pre>
+<p>拿到 PID 后，可以直接去 <code>/proc</code> 里翻它的底细。<code>/proc/&lt;PID&gt;/maps</code> 展示的就是这个进程的虚拟内存映像：</p>
+<pre data-no-enhance="1"><code class="language-shell">$ cat /proc/9298/maps
+08048000-0804b000 r-xp 00000000 08:01 977399   /bin/sleep
+0804b000-0804c000 rw-p 00003000 08:01 977399   /bin/sleep
+0804c000-0806d000 rw-p 0804c000 00:00 0        [heap]
+bfbd8000-bfbed000 rw-p bfbd8000 00:00 0        [stack]
+ffffe000-fffff000 r-xp 00000000 00:00 0        [vdso]</code></pre>
+<p>每一行是一段映射区间：<code>r-xp</code> 那段放程序指令，<code>rw-p</code> 那段放已初始化的数据，<code>[heap]</code> 是动态申请内存用的堆，<code>[stack]</code> 存放命令行参数和环境变量。也就是说，程序一旦被执行，指令、数据、堆、栈就已经被安排好各自的地址范围。</p>
+<p>创建进程不止「敲一下命令」这条路：可以让系统开机自动拉起（见 <code>man init</code>），可以由 <code>crond</code> 或 <code>at</code> 定时触发，也可以把命令写进 Shell 脚本，脚本执行时里面的程序同样是进程。命令行下还能用内置命令 <code>ulimit</code> 给进程设资源上限，比如最多能打开多少个文件描述符、栈有多大、虚拟内存能占多少，细节看 <code>help ulimit</code>。</p>
+<p>想看进程长什么样，主力工具是 <code>ps</code>：</p>
+<table>
+<thead>
+<tr>
+<th>命令</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ps -ef</code></td>
+<td>列出系统当前所有进程的属性</td>
+</tr>
+<tr>
+<td><code>ps -C init</code></td>
+<td>按命令名查找；输出里 <code>TTY</code> 为 <code>?</code> 表示该进程与终端无关（如 PID 1 的 init）</td>
+</tr>
+<tr>
+<td><code>ps -U falcon</code></td>
+<td>只看某个用户启动的进程</td>
+</tr>
+<tr>
+<td><code>ps -e -o "%C %c"</code></td>
+<td>自定义输出格式：CPU 使用率 + 命令名，可再接 <code>sort</code>、<code>head</code> 取前 N 名</td>
+</tr>
+<tr>
+<td><code>pstree</code></td>
+<td>打印进程调用树，一眼看清活动进程之间的亲缘关系</td>
+</tr>
+<tr>
+<td><code>top</code></td>
+<td>动态刷新进程信息；<code>-S</code> 切换为累计时间模式（不是排序选项），<code>-u</code> 只看某用户，交互中按 <code>u</code> 显示某用户全部进程、按 <code>k</code> 杀进程，<code>-n 1 -b</code> 则以批处理模式只输出一次</td>
+</tr>
+</tbody>
+</table>
+<p>把 <code>ps</code> 和排序组合起来，统计就很顺手：</p>
+<pre data-no-enhance="1"><code class="language-shell">$ ps -e -o "%C %c" | sort -u -k1 -r | head -5
+ 7.5 firefox-bin
+ 1.1 Xorg
+ 0.8 scim-panel-gtk
+$ ps -e -o "%z %c" | sort -n -k1 -r | head -5
+349588 firefox-bin
+ 96612 xfce4-terminal</code></pre>
+<p>前者取 CPU 占用最高的几个程序，后者把 <code>%z</code>（虚拟内存大小）从大到小排，取占用最大的几个。</p>
+</p>
+<h2>再往下看：这些数字是从哪来的</h2>
+<p><code>ps</code>、<code>top</code>、<code>pstree</code> 看着各显神通，其实都是同一套机制的不同包装：内核把每个进程的属性记在内存里，再通过 <code>/proc</code> 这个伪文件系统暴露出来；工具只是去读 <code>/proc/&lt;PID&gt;/</code> 下的文件，翻译成人类能看的表格。进程能排成树，是因为每个进程都记着自己的父进程是谁。</p>
+<p>内存映像也一样。<code>maps</code> 里的地址是<strong>虚拟地址</strong>：进程看到的是自己独占的一整块连续空间，由内核配合硬件把它映射到真实的物理页上。所以 <code>[stack]</code>、<code>[heap]</code> 每次都出现在差不多的地址，并不代表它们真占着那一块物理内存。想在读写进程内存之前先了解执行细节，可以翻一翻<a href="#">《Linux 命令行下程序执行的一刹那》</a>。</p>
+<p>信号的原理同样朴素：它只是内核替发送方投递给目标进程的一条很短的通知。进程可以按默认动作处理（终止、暂停或忽略），也可以自己注册处理函数改变行为。这就是为什么「发信号」和「杀进程」并不完全等价。</p>
+</p>
+<h2>对比</h2>
+<h3>无名管道与有名管道</h3>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>无名管道</th>
+<th>有名管道</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>文件系统中是否有名字</td>
+<td>没有，只有两个文件描述符</td>
+<td>有，用 <code>mkfifo</code> 建出一个文件节点</td>
+</tr>
+<tr>
+<td>双方的亲缘关系</td>
+<td>通常是父子进程，或由同一个 Shell 串起来的两个程序</td>
+<td>不需要任何亲缘关系，谁拿到路径谁就能读写</td>
+</tr>
+<tr>
+<td>数据方向</td>
+<td>一端写、另一端读，单向</td>
+<td>同样先进先出，可按需开读端或写端</td>
+</tr>
+<tr>
+<td>阻塞行为</td>
+<td>由管道的空、满决定</td>
+<td>读空管道会阻塞；写时若没人在读，同样阻塞</td>
+</tr>
+<tr>
+<td>典型用途</td>
+<td>把命令输出接给下一个命令，如 <code>ps -ef | grep init</code></td>
+<td>常驻守护程序与随时启动的控制程序之间传指令</td>
+</tr>
+</tbody>
+</table>
+<p><strong>一句口诀：</strong>无名管道靠亲缘、只在一条命令链里接力；有名管道有名字、互不相识的进程也能隔着它排队喊话。</p>
+<h3>几个常见信号</h3>
+<table>
+<thead>
+<tr>
+<th>信号</th>
+<th>默认动作</th>
+<th>能否被捕获/忽略</th>
+<th>典型场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SIGTERM</code></td>
+<td>终止进程</td>
+<td>能</td>
+<td><code>kill</code> 的默认信号，程序可先保存数据再退出</td>
+</tr>
+<tr>
+<td><code>SIGINT</code></td>
+<td>终止进程</td>
+<td>能</td>
+<td>终端里按 <code>Ctrl+C</code> 中断前台进程</td>
+</tr>
+<tr>
+<td><code>SIGKILL</code></td>
+<td>强制终止</td>
+<td>不能</td>
+<td>进程卡死时的兜底手段，即 <code>kill -9</code></td>
+</tr>
+<tr>
+<td><code>SIGSTOP</code></td>
+<td>暂停进程</td>
+<td>不能</td>
+<td>冻结进程；<code>Ctrl+Z</code> 发出的是可捕获的 <code>SIGTSTP</code></td>
+</tr>
+<tr>
+<td><code>SIGCONT</code></td>
+<td>继续运行</td>
+<td>能</td>
+<td>唤醒被暂停的进程，相当于执行 <code>bg</code></td>
+</tr>
+<tr>
+<td><code>SIGHUP</code></td>
+<td>终止进程</td>
+<td>能</td>
+<td>终端断开时内核发出，守护进程常借它重载配置</td>
+</tr>
+<tr>
+<td><code>SIGSEGV</code></td>
+<td>终止并产生 core</td>
+<td>能（通常不处理）</td>
+<td>非法内存访问，由内核向进程发出</td>
+</tr>
+</tbody>
+</table>
+<p><strong>一句口诀：</strong><code>SIGTERM</code>／<code>SIGINT</code> 是「请你体面地退」，<code>SIGKILL</code> 是「直接拖走」；<code>SIGSTOP</code> 只管停不管杀，得靠 <code>SIGCONT</code> 叫醒；编号用 <code>kill -l</code> 查，信号定义见 <code>man 7 signal</code>，不同架构的编号可能略有出入。</p>
+</p>
+<h2>实战：从管住自己到跟别的进程说话</h2>
+<h3>让同一个程序只跑一份</h3>
+<p>思路是在开头先问一句「我已经在跑了吗」。最省事的办法是拿程序名去进程表里比对：</p>
+<pre><code class="language-bash">ps -e -o "%c" | tr -d " " | grep -q ^init$   # 看当前程序是否已在执行
+[ $? -eq 0 ] &amp;&amp; exit                        # 在，就退出；$? 记录上一条命令是否成功</code></pre>
+<p>更稳的做法是落一个 PID 文件：文件不存在就直接干活，并把 <code>$$</code>（当前 shell 的 PID）写进去；文件已存在就取出里面的 PID，确认那个进程还在不在——在就退出，不在就覆盖写入。程序退出时用 <code>trap</code> 挂上信号 0，把残留文件清掉：</p>
+<pre><code class="language-bash">pidfile=/tmp/$(basename "$0").pid
+if [ -f $pidfile ]; then
+    OLDPID=$(cat $pidfile)
+    ps -e -o "%p" | tr -d " " | grep -q "^$OLDPID$"
+    [ $? -eq 0 ] &amp;&amp; exit
+fi
+echo $$ &gt; $pidfile
+# ... 代码主体
+trap "rm $pidfile" 0</code></pre>
+<h3>调优先级与结束进程</h3>
+<p>系统调度常按优先级加时间片轮转，想让某个任务先完成，就得动它的 nice 值（数值越小越优先）：</p>
+<pre data-no-enhance="1"><code class="language-shell">$ ps -e -o "%p %c %n" | grep xfs
+ 5089 xfs               0
+$ renice 1 -p 5089
+renice: 5089: setpriority: Operation not permitted
+$ sudo renice 1 -p 5089
+5089: old priority 0, new priority 1</code></pre>
+<p>普通用户改不动别人的进程，也不能把自己的优先级往上提，会看到 <code>Operation not permitted</code>；加上 <code>sudo</code> 才成功。</p>
+<p>结束进程用 <code>kill</code>，它默认发 <code>SIGTERM</code>，也可以换成别的信号；<code>kill -l</code> 能列出全部编号（<code>SIGHUP</code>、<code>SIGINT</code>、<code>SIGKILL</code>、<code>SIGSEGV</code>、<code>SIGCHLD</code>、<code>SIGSTOP</code>、<code>SIGCONT</code>……一路到 <code>SIGRTMAX</code>，常见 Linux/glibc 下共列出 62 个可用信号名（32、33 被保留））。<code>SIGSTOP</code> 能冻结进程，<code>SIGCONT</code> 再让它跑起来：</p>
+<pre data-no-enhance="1"><code class="language-shell">$ sleep 50 &amp;
+[1] 11441
+$ kill -s SIGSTOP 11441   # 暂停进程（Ctrl+Z 发的是 SIGTSTP，与 SIGSTOP 不同）
+$ jobs
+[1]+  Stopped                 sleep 50
+$ kill -s SIGCONT 11441   # 让进程继续运行（bg %1 还涉及 shell 作业控制）
+$ kill %1                 # 也能用作业号控制当前会话里的进程</code></pre>
+<p><code>kill</code> 只能靠 PID 或作业号下手；<code>pkill</code> 和 <code>killall</code> 更进一步，可以按程序名甚至用户名来匹配进程，用法见各自的手册。</p>
+<details>
+<summary>先想 10 秒：<code>kill</code> 一定能把进程杀掉吗？</summary>
+<p>不一定。它只是发信号，默认的 <code>SIGTERM</code> 可以被捕获或忽略，程序收到后还能先保存数据再退出；只有 <code>SIGKILL</code> 无法被忽略。另外 <code>kill %1</code> 里的 <code>%1</code> 是作业号，由当前 shell 负责翻译成对应的 PID。</p>
+</details>
+<h3>看它是怎么退出的</h3>
+<p>进程退出时会留下一个状态码，Shell 把它存进特殊变量 <code>$?</code>：0 表示正常，非 0 表示异常。</p>
+<pre data-no-enhance="1"><code class="language-shell">$ test1
+bash: test1: command not found
+$ echo $?
+127
+$ cat ./test.c | grep hi
+    printf("hi, myself!\n");
+$ echo $?
+0</code></pre>
+<p>命令找不到是 127；管道里一个都没匹配上则是 1。所以虽然标准没强制规定，返回 0 早已成了潜规则：正常结束就返回 0，别人才能用 <code>$?</code> 一眼确认你跑完了。写 C++ 程序时，把这件事落到最后一行：</p>
+<pre><code class="language-bash">#include &lt;cstdio&gt;
+
+int main() {
+    std::puts("hi, myself!");
+    return 0;   // 正常结束的约定值
+}</code></pre>
+<p>编译运行后输出 <code>hi, myself!</code>，紧接着 <code>echo $?</code> 会得到 <code>0</code>。如果哪天你在末尾随手 <code>return 1</code> 或 <code>return -1</code>，调用你程序的人就会盯着 <code>$?</code> 里的非 0 值反复怀疑自己的代码——他太信任你了，压根没想到你的习惯与众不同。</p>
+<h3>用管道让两个进程协同</h3>
+<p>无名管道在命令行里就是一根竖线。Shell 先做解析：把前一个进程的输出接到管道的写端，把后一个进程的输入接到读端，这个「接线」动作由重定向函数 <code>dup</code>（或 <code>fcntl</code>）完成。在 C++ 里，<code>pipe</code> 会填好一个含两个 <code>int</code> 的数组，它们就是两个文件描述符：</p>
+<pre><code class="language-bash">#include &lt;unistd.h&gt;
+#include &lt;sys/wait.h&gt;
+#include &lt;cstdio&gt;
+#include &lt;cstring&gt;
+
+int main() {
+    int fd[2];
+    if (pipe(fd) != 0) return 1;      // fd[0] 读端, fd[1] 写端
+    if (fork() == 0) {                // 子进程
+        close(fd[1]);
+        char buf[64] = {0};
+        read(fd[0], buf, sizeof(buf) - 1);
+        std::printf("child got: %s", buf);
+    } else {                          // 父进程
+        close(fd[0]);
+        const char *msg = "control=1\n";
+        write(fd[1], msg, std::strlen(msg));
+        wait(nullptr);
+    }
+    return 0;
+}</code></pre>
+<p>预期输出：<code>child got: control=1</code>。父进程写进去的字节，子进程原样读了出来——这就是「管子」的全部魔法。</p>
+<p>有名管道把入口变成文件系统里的一个节点，于是没有亲缘关系的进程也能通信：</p>
+<pre data-no-enhance="1"><code class="language-shell">$ mkfifo fifo_test          # 建一个有名管道
+$ echo "fewfefe" &gt; fifo_test
+# 这条命令会被阻塞，直到有人来读：另开一个终端
+$ cat fifo_test
+fewfefe</code></pre>
+<p>利用这份「阻塞等待」的特性，可以搭一个经典的本地控制架构：常驻程序循环读管道取控制码，读不到就静静阻塞，不会空转烧 CPU；控制程序随时往管道里写一个码。只跑 <code>echo</code> 和 <code>cat</code> 时它们并无父子关系，却照样能通过有名管道传数据。</p>
+<pre><code class="language-bash"># app.sh：应用程序，按控制码干活
+FIFO=fifo_test
+while :;
+do
+    CI=`cat $FIFO`          # CI -> Control Info
+    case $CI in
+        0) echo "The CONTROL number is ZERO, do something ..." ;;
+        1) echo "The CONTROL number is ONE, do something ..." ;;
+        *) echo "The CONTROL number not recognized, do something else..." ;;
+    esac
+done
+
+# control.sh：控制程序，只负责投递控制码
+FIFO=fifo_test
+CI=$1
+[ -z "$CI" ] &amp;&amp; echo "the control info should not be empty" &amp;&amp; exit
+echo $CI &gt; $FIFO</code></pre>
+<p>给两个脚本加上可执行权限后，在一个终端跑 <code>./app.sh</code>，在另一个终端依次执行 <code>./control.sh 1</code>、<code>./control.sh 0</code>、<code>./control.sh 4343</code>，就能看到 ONE、ZERO 和未知控制码三个分支依次打印。</p>
+<p>这个架构不只适合本地：把控制程序换成 <code>web cgi</code>，就能从浏览器远程下指令。改动只有两处——程序放进 web 的 cgi 目录，并符合 CGI 规范：开头先输出 <code>content-type: text/html</code> 加一个空行，输入参数从环境变量 <code>QUERY_STRING</code> 里取。</p>
+<pre><code class="language-bash">#!/bin/bash
+FIFO=./fifo_test
+CI=$QUERY_STRING
+[ -z "$CI" ] &amp;&amp; echo "the control info should not be empty" &amp;&amp; exit
+echo -e "content-type: text/html\n\n"
+echo $CI &gt; $FIFO</code></pre>
+<p>部署时要确认脚本能访问到 <code>fifo_test</code> 且对它可写，否则浏览器那头只会一直卡着转圈。</p>
+</p>
+<h2>易错点（先错后对）</h2>
+<p><strong>错：</strong>本机没装 <code>pidof</code> 就查不到 PID 了。<strong>对：</strong>PID 到处都是——启动命令的方括号里是它，<code>/proc</code> 下的目录名是它，<code>ps</code> 输出的第一列也是它，<code>pidof</code> 只是最省事的一种。</p>
+<p><strong>错：</strong><code>kill</code> 就是「强杀」。<strong>对：</strong>它默认只发 <code>SIGTERM</code>，程序可以捕获它、收尾完毕再退；请人走不通时，才轮到 <code>kill -9</code> 这种不留余地的做法。</p>
+<p><strong>错：</strong><code>mkfifo</code> 之后直接 <code>cat fifo_test</code> 会立刻打印内容。<strong>对：</strong>没人往里写时读端会阻塞，看起来像「卡死」，其实是管道在等人——这也正是它能当控制通道的原因。</p>
+<p><strong>错：</strong><code>renice</code> 报 <code>Operation not permitted</code> 说明命令写错了。<strong>对：</strong>多半只是权限不够：改别人的进程、或把自己的优先级往上提，都需要 <code>sudo</code>。</p>
+</p>
+<h2>再深入一点：退出码与信号的两个细节</h2>
+<p>退出状态只有 8 位有效，能被别人看到的范围是 0–255。所以 <code>return -1</code> 落到 <code>exit</code> 时，实际被截成 255；想知道真正发生了什么，别只看一个非 0 值，结合程序文档判断。</p>
+<p><code>SIGKILL</code> 和 <code>SIGSTOP</code> 之所以无法捕获，是因为它们由内核直接处理，根本不会去询问进程注册的处理函数——这也意味着进程没有任何机会做清理，强杀留下的临时文件、锁文件只能靠外面收拾。想让上游一定回收 <code>/proc</code> 下的信息，就得让进程正常退出，让父进程去 <code>wait</code> 它。</p>
+</p>
+<h2>一句话记住</h2>
+<p>程序是躺在硬盘上的菜谱，进程是占着灶台下厨的那一次执行；查它靠 <code>/proc</code>，管它靠信号和优先级，喊话靠管道。</p>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li>Bash 官方手册：<a href="https://www.gnu.org/software/bash/manual/bash.html">https://www.gnu.org/software/bash/manual/bash.html</a>（作业控制、管道、退出状态等章节）</li>
+<li><a href="#">《Linux 命令行下程序执行的一刹那》</a></li>
+</ul>
+</p>
+</p>
+</p>
+<p><br />
+<!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/ylx2eozt/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/ylx2eozt/" title="Shell 进程操作" target="_blank" rel="external">https://www.pingquan.vip/ylx2eozt/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2873/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2873/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3153/" title="PHP 文件"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4911/" title="插件加载与热更新"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

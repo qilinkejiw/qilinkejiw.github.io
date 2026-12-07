@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>引用与借用 | 麒麟科技</title>
+  <meta name="description" content="写给刚学完 Rust 变量和 Vec、一看到借用检查器报错就…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="引用与借用">
+  <meta property="og:url" content="https://www.pingquan.vip/l2uh1o2a/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="写给刚学完 Rust 变量和 Vec、一看到借用检查器报错就…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/l2uh1o2a/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/l2uh1o2a-diagram.png">
+  <meta property="article:published_time" content="2024-03-23T09:00:00">
+  <meta property="article:modified_time" content="2026-11-15T12:31:05">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="Rust">
+  <meta property="article:tag" content="入门">
+  <meta property="article:tag" content="引用">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/l2uh1o2a-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-3618" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/l2uh1o2a/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">引用与借用</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/l2uh1o2a/" target="_blank">
+            <time datetime="2024-03-23T09:00:00" itemprop="datePublished">2024-03-23</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/rust/" rel="tag" target="_blank">Rust</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%85%a5%e9%97%a8/" rel="tag" target="_blank">入门</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%bc%95%e7%94%a8/" rel="tag" target="_blank">引用</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/l2uh1o2a/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/l2uh1o2a/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/l2uh1o2a/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>写给刚学完 Rust 变量和 <code>Vec</code>、一看到借用检查器报错就停下来的读者：把“借用”想成借书证，再顺着报错里的作用域提示读，规则会变得可操作。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能写出 <code>fn f(v: &amp;Vec&lt;i32&gt;)</code> 这样的函数，调用后原变量仍然可用。</li>
+<li>能解释 <code>&amp;T</code> 与 <code>&amp;mut T</code> 的数量规则，并判断一段代码是否同时存在读借用和写借用。</li>
+<li>能根据 <code>cannot borrow ... as mutable</code> 与 <code>does not live long enough</code> 两类报错，定位借用起点和终点。</li>
+<li>能说明为什么“遍历时 push”和“返回局部变量的引用”会被编译器拒绝。</li>
+<li>能区分旧版词法作用域与今天 NLL 对“借用何时结束”的不同判断。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/l2uh1o2a-diagram.png" alt="先建立直觉：借书证不是把书送人（示意图）" width="2000" height="1320" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：借书证不是把书送人</figcaption></figure>
+</p>
+<h2>先建立直觉：借书证不是把书送人</h2>
+<p>Rust 的所有权制度有三块：<a rel="nofollow" href="http://doc.rust-lang.org/stable/book/ownership.html" target="_blank">所有权</a>、借用（也就是引用）、<a rel="nofollow" href="http://doc.rust-lang.org/stable/book/lifetimes.html" target="_blank">生存期</a>。三篇有先后：先知道“值有唯一所有者”，再学“如何临时借来用”，最后学“借多久”。生存期是借用的进阶概念。</p>
+<p>把值想成一本书。把书送人，是转移所有权；办一张借书证，是借用。借书证让你读，但不代表书归你；还证时书还在原主人手里。所有权制度正是 Rust 实现内存安全的核心，也是它最独特的设计之一。</p>
+<p>这是一套“零成本抽象”：规则在编译期检查完，运行时不会多出引用计数或垃圾回收的开销。代价是学习曲线。新手常说的“和借用检查器打架”，多半是心里的模型和 Rust 的规则不一致；熟悉规则后，冲突会明显减少。</p>
+<details>
+<summary>先想 10 秒：为什么“只读借书证”可以复印很多张，而“修改权”只能给一个人？</summary>
+<p>因为多个人同时读不会互相改变内容；一旦有人写，其他人可能读到改到一半的状态。Rust 用“多个 <code>&amp;T</code> 或一个 <code>&amp;mut T</code>”把这种冲突挡在编译期。</p>
+</details>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>先看一个能工作但不惯用的版本：函数拿走两个 <code>Vec</code>，再原样还回来，只为了算一个数。</p>
+<pre data-no-enhance="1"><code class="language-rust">fn consume(v1: Vec&lt;i32&gt;, v2: Vec&lt;i32&gt;) -&gt; (Vec&lt;i32&gt;, Vec&lt;i32&gt;, i32) {
+    (v1, v2, 42)
+}
+
+fn main() {
+    let v1 = vec![1, 2, 3];
+    let v2 = vec![4, 5, 6];
+    let (v1, v2, answer) = consume(v1, v2);
+    println!("{answer}: {} + {}", v1.len(), v2.len());
+}</code></pre>
+<p>预期输出：<code>42: 3 + 3</code>。问题不在结果，而在“借一下”被写成了“过户”：调用后原绑定被移走，函数必须把两个向量都还回来，签名越来越长。</p>
+<p>改用引用：</p>
+<pre data-no-enhance="1"><code class="language-rust">fn answer(v1: &amp;Vec&lt;i32&gt;, v2: &amp;Vec&lt;i32&gt;) -&gt; i32 {
+    v1.len() as i32 + v2.len() as i32
+}
+
+fn main() {
+    let v1 = vec![1, 2, 3];
+    let v2 = vec![4, 5, 6];
+    let a = answer(&amp;v1, &amp;v2);
+    println!("{a}: {} + {}", v1.len(), v2.len());
+}</code></pre>
+<p>预期输出：<code>6: 3 + 3</code>。参数类型 <code>&amp;Vec&lt;i32&gt;</code> 表示“借一个只读的 <code>Vec</code>”，调用时写 <code>&amp;v1</code>。函数结束时借用结束，原值不会被释放，所以后面还能用 <code>v1</code> 和 <code>v2</code>。</p>
+<p>普通引用默认只读。下面这段在函数里 <code>push</code> 会失败：</p>
+<pre data-no-enhance="1"><code class="language-rust">fn add_one(v: &amp;Vec&lt;i32&gt;) {
+    v.push(1);
+}
+
+fn main() {
+    let v = vec![1, 2, 3];
+    add_one(&amp;v);
+}</code></pre>
+<p>编译器会报类似 <code>cannot borrow *v as mutable, as it is behind a &amp; reference</code>。因为 <code>push</code> 会改变长度，必须拥有写权限；而 <code>&amp;Vec&lt;i32&gt;</code> 只给了读权限。</p>
+</p>
+<h2>再往下看：&amp;mut T 与借用规则（原理）</h2>
+<p>要改借来的值，用可变引用 <code>&amp;mut T</code>。注意原绑定本身也要是 <code>mut</code>，否则你无法把“可写”借出去。</p>
+<pre data-no-enhance="1"><code class="language-rust">fn main() {
+    let mut x = 5;
+    {
+        let y = &amp;mut x;
+        *y += 1;
+        println!("y = {y}");
+    }
+    println!("x = {x}");
+}</code></pre>
+<p>预期输出：</p>
+<pre data-no-enhance="1"><code>y = 6
+x = 6</code></pre>
+<p><code>*y += 1</code> 里的 <code>*</code> 是解引用：<code>y</code> 是“指向 <code>x</code> 的引用”，<code>*y</code> 才是 <code>x</code> 本身。花括号让 <code>y</code> 的借用提前结束，后面才能再读 <code>x</code>。</p>
+<p>两条规则：</p>
+<ul>
+<li>借用不能比所有者活得更久。</li>
+<li>同一时刻，要么有任意多个只读引用 <code>&amp;T</code>，要么只有一个可变引用 <code>&amp;mut T</code>；两者不能重叠。</li>
+</ul>
+<p>这几乎就是数据竞争的定义：两个或更多指针同时访问同一块内存，至少一个在写，而且没有同步。Rust 不等运行时报错，而是在编译期把这种组合判为非法。</p>
+</p>
+<h2>对比：&amp;T、&amp;mut T 与拥有值</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th><code>&amp;T</code>（只读借用）</th>
+<th><code>&amp;mut T</code>（可变借用）</th>
+<th>拥有所有权的 <code>T</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>能否读取</td>
+<td>能</td>
+<td>能</td>
+<td>能</td>
+</tr>
+<tr>
+<td>能否修改</td>
+<td>不能</td>
+<td>能，通过 <code>*</code> 写入</td>
+<td>能，绑定需声明为 <code>mut</code></td>
+</tr>
+<tr>
+<td>数量限制</td>
+<td>任意多个</td>
+<td>同一时刻只能一个</td>
+<td>只有一个所有者</td>
+</tr>
+<tr>
+<td>与另一种引用</td>
+<td>不能和 <code>&amp;mut</code> 重叠</td>
+<td>不能和任何借用重叠</td>
+<td>借用期间不能移动</td>
+</tr>
+<tr>
+<td>函数结束后</td>
+<td>原值仍在</td>
+<td>原值仍在</td>
+<td>可能被移动或释放</td>
+</tr>
+<tr>
+<td>典型用途</td>
+<td>查询、遍历</td>
+<td>原地修改</td>
+<td>返回新值、长期保存</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：读可共享，写必独占；借用有终点，终点早于所有者。</p>
+</p>
+<h2>实战：只读统计与原地修改</h2>
+<p>下面两个函数分别展示两种借用。Rust 示例按静态代码展示，预期输出如下。</p>
+<pre data-no-enhance="1"><code class="language-rust">fn total(values: &amp;[i32]) -&gt; i32 {
+    values.iter().sum()
+}
+
+fn double_all(values: &amp;mut Vec&lt;i32&gt;) {
+    for n in values.iter_mut() {
+        *n *= 2;
+    }
+}
+
+fn main() {
+    let mut numbers = vec![1, 2, 3];
+    println!("total before = {}", total(&amp;numbers));
+    double_all(&amp;mut numbers);
+    println!("numbers = {:?}", numbers);
+}</code></pre>
+<p>预期输出：</p>
+<pre data-no-enhance="1"><code>total before = 6
+numbers = [2, 4, 6]</code></pre>
+<p><code>total</code> 只要读，所以借 <code>&amp;[i32]</code>；<code>double_all</code> 要原地改，所以借 <code>&amp;mut Vec&lt;i32&gt;</code>。两次借用前后错开，没有重叠。<code>&amp;Vec&lt;i32&gt;</code> 也能传给 <code>&amp;[i32]</code>，这叫解引用强制转换；参数写成切片通常更通用。</p>
+</p>
+<h2>易错点（先错后对）</h2>
+<h3>1. 边遍历边修改集合</h3>
+<pre data-no-enhance="1"><code class="language-rust">fn main() {
+    let mut v = vec![1, 2, 3];
+    for i in &amp;v {
+        println!("{i}");
+        v.push(34);
+    }
+}</code></pre>
+<p>报错 <code>cannot borrow v as mutable because it is also borrowed as immutable</code>。<code>for i in &amp;v</code> 产生的只读借用要覆盖整个循环；循环里的 <code>v.push</code> 又要写借用，两者重叠。这就是“迭代器失效”风险：集合一边被遍历一边变长，迭代器可能指向已经变化的位置。</p>
+<p>把修改放到循环之后：</p>
+<pre data-no-enhance="1"><code class="language-rust">fn main() {
+    let mut v = vec![1, 2, 3];
+    for i in &amp;v {
+        println!("{i}");
+    }
+    v.push(34);
+    println!("len = {}", v.len());
+}</code></pre>
+<p>预期输出：<code>1</code>、<code>2</code>、<code>3</code>、<code>len = 4</code>。循环结束后只读借用才结束，<code>push</code> 才拿到写权限。</p>
+<h3>2. 让引用比数据活得更久</h3>
+<pre data-no-enhance="1"><code class="language-rust">fn main() {
+    let y: &amp;i32;
+    {
+        let x = 5;
+        y = &amp;x;
+    }
+    println!("{y}");
+}</code></pre>
+<p>报错 <code>x does not live long enough</code>。<code>x</code> 在内层块结束时被释放，<code>y</code> 却还要在外层使用；它会变成悬垂引用（dangling reference），指向已经失效的内存。</p>
+<p>正确做法是让数据活得至少和引用一样久：</p>
+<pre data-no-enhance="1"><code class="language-rust">fn main() {
+    let x = 5;
+    let y = &amp;x;
+    println!("{y}");
+}</code></pre>
+<p>预期输出：<code>5</code>。</p>
+</p>
+<h2>再深入一点：NLL 让借用终点更精确</h2>
+<p>旧教材还说：先声明引用 <code>y</code>，再声明值 <code>x</code>，同样会报错。今天这句话只对了一半。</p>
+<pre data-no-enhance="1"><code class="language-rust">fn main() {
+    let y: &amp;i32;
+    let x = 5;
+    y = &amp;x;
+    println!("{y}");
+}</code></pre>
+<p>预期输出：<code>5</code>。现代 Rust 使用 NLL（非词法生存期）：编译器看的是引用最后一次被使用的位置，而不是声明所在的整块作用域。上面的 <code>y</code> 在 <code>println!</code> 之后不再使用，借用不会拖到块尾，所以能通过。</p>
+<p>仍然会失败的是“引用在所有者死后还被使用”，也就是上一节的悬垂引用；返回局部变量的引用同样会被拒绝。生存期标注（如 <code>&amp;'a T</code>）不延长任何值的寿命，它只是把多个引用之间的有效期关系写给编译器看。另外，这里说的是普通引用；<code>Cell</code>、<code>RefCell</code> 等内部可变性类型是例外，但要把检查推迟到运行时。</p>
+<details>
+<summary>先想 10 秒：为什么“先声明引用”本身不再必然报错？</summary>
+<p>因为编译器关心的是引用在哪些位置还活着，而不是声明顺序。只要 <code>y</code> 的使用都发生在 <code>x</code> 仍然有效的区间内，就没有悬垂；反之，<code>x</code> 先销毁、<code>y</code> 后使用，仍然会被拒绝。</p>
+</details>
+</p>
+<h2>一句话记住</h2>
+<blockquote>
+<p>借用不夺走所有权：<code>&amp;T</code> 可以多人同时读，<code>&amp;mut T</code> 同一时刻只能一个人写；借用的终点必须早于所有者。</p>
+</blockquote>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a rel="nofollow" href="http://doc.rust-lang.org/stable/book/ownership.html" target="_blank">Rust 官方书：所有权</a></li>
+<li><a rel="nofollow" href="http://doc.rust-lang.org/stable/book/lifetimes.html" target="_blank">Rust 官方书：生存期</a></li>
+<li><a rel="nofollow" href="https://doc.rust-lang.org/book/ch04-02-references-and-borrowing.html" target="_blank">Rust 官方书：引用与借用</a></li>
+<li><a rel="nofollow" href="https://doc.rust-lang.org/reference/expressions/operator-expr.html#borrow-expressions" target="_blank">Rust Reference：借用表达式</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/l2uh1o2a/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/l2uh1o2a/" title="引用与借用" target="_blank" rel="external">https://www.pingquan.vip/l2uh1o2a/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3618/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3618/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3652/" title="Crate 与模块"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2360/" title="C++ 多线程"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

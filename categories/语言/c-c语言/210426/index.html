@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>位运算优化：掩码、位图、popcount 与分支消除 | 麒麟科技</title>
+  <meta name="description" content="从掩码、popcount、ctz 到位图与 SIMD，讲清位运算的收益、未定义行为边界与实测判断。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="位运算优化：掩码、位图、popcount 与分支消除">
+  <meta property="og:url" content="https://www.pingquan.vip/%e4%bd%8d%e8%bf%90%e7%ae%97%e4%bc%98%e5%8c%96%ef%bc%9a%e6%8e%a9%e7%a0%81%e3%80%81%e4%bd%8d%e5%9b%be%e3%80%81popcount-%e4%b8%8e%e5%88%86%e6%94%af%e6%b6%88%e9%99%a4/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="从掩码、popcount、ctz 到位图与 SIMD，讲清位运算的收益、未定义行为边界与实测判断。">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/%e4%bd%8d%e8%bf%90%e7%ae%97%e4%bc%98%e5%8c%96%ef%bc%9a%e6%8e%a9%e7%a0%81%e3%80%81%e4%bd%8d%e5%9b%be%e3%80%81popcount-%e4%b8%8e%e5%88%86%e6%94%af%e6%b6%88%e9%99%a4/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/11/cpp-perf-bitwise-map.png">
+  <meta property="article:published_time" content="2015-12-04T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T07:09:03">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="popcount">
+  <meta property="article:tag" content="位图">
+  <meta property="article:tag" content="位运算">
+  <meta property="article:tag" content="分支预测">
+  <meta property="article:tag" content="性能优化">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/11/cpp-perf-bitwise-map.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-210426" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/%e4%bd%8d%e8%bf%90%e7%ae%97%e4%bc%98%e5%8c%96%ef%bc%9a%e6%8e%a9%e7%a0%81%e3%80%81%e4%bd%8d%e5%9b%be%e3%80%81popcount-%e4%b8%8e%e5%88%86%e6%94%af%e6%b6%88%e9%99%a4/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">位运算优化：掩码、位图、popcount 与分支消除</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/%e4%bd%8d%e8%bf%90%e7%ae%97%e4%bc%98%e5%8c%96%ef%bc%9a%e6%8e%a9%e7%a0%81%e3%80%81%e4%bd%8d%e5%9b%be%e3%80%81popcount-%e4%b8%8e%e5%88%86%e6%94%af%e6%b6%88%e9%99%a4/" target="_blank">
+            <time datetime="2015-12-04T09:00:00" itemprop="datePublished">2015-12-04</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/popcount/" rel="tag" target="_blank">popcount</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e4%bd%8d%e5%9b%be/" rel="tag" target="_blank">位图</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e4%bd%8d%e8%bf%90%e7%ae%97/" rel="tag" target="_blank">位运算</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%88%86%e6%94%af%e9%a2%84%e6%b5%8b/" rel="tag" target="_blank">分支预测</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">性能优化</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/%e4%bd%8d%e8%bf%90%e7%ae%97%e4%bc%98%e5%8c%96%ef%bc%9a%e6%8e%a9%e7%a0%81%e3%80%81%e4%bd%8d%e5%9b%be%e3%80%81popcount-%e4%b8%8e%e5%88%86%e6%94%af%e6%b6%88%e9%99%a4/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/%e4%bd%8d%e8%bf%90%e7%ae%97%e4%bc%98%e5%8c%96%ef%bc%9a%e6%8e%a9%e7%a0%81%e3%80%81%e4%bd%8d%e5%9b%be%e3%80%81popcount-%e4%b8%8e%e5%88%86%e6%94%af%e6%b6%88%e9%99%a4/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/%e4%bd%8d%e8%bf%90%e7%ae%97%e4%bc%98%e5%8c%96%ef%bc%9a%e6%8e%a9%e7%a0%81%e3%80%81%e4%bd%8d%e5%9b%be%e3%80%81popcount-%e4%b8%8e%e5%88%86%e6%94%af%e6%b6%88%e9%99%a4/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>位运算优化的价值不在“看起来聪明”，而在减少分支、减少数据搬运、让编译器映射到单条硬件指令。本文从语义、指令、内存三个层面讲清哪些场景值得做，哪些只是把代码变难读。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>用掩码、<code>popcount</code>、<code>ctz</code>、位图解决集合、枚举和存在性问题。</li>
+</p>
+<li>判断一个位技巧是否安全：有无有符号移位、未定义行为、越界和别名问题。</li>
+</p>
+<li>把“可读的函数名 + 单元测试 + 内建函数”组合成可维护的优化，而不是散落的魔法常量。</li>
+<li>用 <code>objdump</code> 和基准测试验证它真的减少了分支或指令，而不是只在源码上更短。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/11/cpp-perf-bitwise-map.png" alt="位运算优化地图：掩码、popcount、位图与可读性边界" width="1600" height="1000" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先选语义，再选指令；最后用测试守住边界</figcaption></figure>
+<h2>先建立直觉：位运算是“把 64 个布尔值装进一个机器字”</h2>
+</p>
+<p>一个 <code>uint64_t</code> 有 64 个二进制位，可以表示 64 个“有/无”。这带来两类收益：一是把 64 次判断压成一次位运算；二是把大量小对象变成连续、可缓存的数据。真正的加速常来自后者——减少内存访问，而不是省掉一个 <code>if</code>。</p>
+</p>
+<h2>基础工具箱</h2>
+<table>
+<thead>
+<tr>
+<th>目的</th>
+<th>写法</th>
+<th>典型用途</th>
+<th>注意</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>取字段</td>
+<td><code>x &amp; mask</code></td>
+<td>协议头、权限位</td>
+<td>掩码必须是无符号类型</td>
+</tr>
+<tr>
+<td>置位/清位</td>
+<td><code>x |= 1u &lt;&lt; k</code>；<code>x &amp;= ~(1u &lt;&lt; k)</code></td>
+<td>标志位、状态机</td>
+<td><code>k &lt; 位宽</code> 必须成立</td>
+</tr>
+<tr>
+<td>判断 2 的幂</td>
+<td><code>x &amp;&amp; !(x &amp; (x - 1))</code></td>
+<td>环形缓冲区容量</td>
+<td>只对无符号整数使用</td>
+</tr>
+<tr>
+<td>清最低位</td>
+<td><code>x &amp; (x - 1)</code></td>
+<td>遍历集合、统计 1 的个数</td>
+<td>无符号类型避免借位语义混乱</td>
+</tr>
+<tr>
+<td>取最低位</td>
+<td><code>x &amp; -x</code></td>
+<td>树状数组、枚举集合</td>
+<td>对无符号数理解为补码取负</td>
+</tr>
+<tr>
+<td>前导零/尾零</td>
+<td><code>__builtin_clzll</code> / <code>__builtin_ctzll</code></td>
+<td>找空槽、优先级队列</td>
+<td>输入不能为 0</td>
+</tr>
+<tr>
+<td>数 1 的个数</td>
+<td><code>__builtin_popcountll</code></td>
+<td>位图基数、汉明距离</td>
+<td>编译为 <code>popcnt</code> 需目标 CPU 支持</td>
+</tr>
+</tbody>
+</table>
+<h2>从最小例子开始：统计集合交集大小</h2>
+<pre><code class="language-cpp">#include &lt;cstdint&gt;
+#include &lt;cstdio&gt;
+#include &lt;vector&gt;
+
+struct BitSet64 {
+    std::uint64_t bits = 0;
+    void add(int x) { bits |= std::uint64_t{1} &lt;&lt; x; }
+    bool has(int x) const { return (bits &gt;&gt; x) &amp; 1u; }
+};
+
+int intersect_count(const BitSet64&amp; a, const BitSet64&amp; b) {
+    return __builtin_popcountll(a.bits &amp; b.bits);
+}
+
+int main() {
+    BitSet64 a, b;
+    for (int i = 0; i &lt; 63; i += 2) a.add(i);
+    for (int i = 0; i &lt; 63; i += 3) b.add(i);
+    std::printf("intersection=%d\n", intersect_count(a, b));
+}</code></pre>
+<p>这个例子适合 0–63 的小集合。集合更大时，把位图扩展为 <code>std::vector&lt;uint64_t&gt;</code>，按 64 位分块并行统计；如果数据稀疏，位图反而浪费内存，应改用哈希集合或排序数组。位运算不是“永远更快”，它优化的是特定密度和访问模式。</p>
+<h2>分支消除：什么时候真的有用</h2>
+<p>编译器会把简单条件转成 <code>cmov</code> 或 <code>setcc</code>，不是每个三元表达式都值得手写。真正值得处理的是：条件分布接近随机、分支很贵、且两侧都能安全计算。例如在范围内夹取：</p>
+<pre><code class="language-cpp">template &lt;class T&gt;
+T clamp_branchless(T x, T lo, T hi) {
+    x = x &lt; lo ? lo : x;
+    x = x &gt; hi ? hi : x;
+    return x;
+}</code></pre>
+<p>不要把这段改成一串难懂的掩码；先看编译器是否已生成 <code>cmov</code>。<code>perf stat</code> 的 <code>branch-misses</code> 与 <code>branches</code> 只能说明“分支系统是否吃力”，还要结合输入分布。若分支几乎总走同一方向，预测器很便宜，强行无分支反而增加无用计算。</p>
+<h2>位图与 SIMD：先减少内存，再减少指令</h2>
+</p>
+<p>倒排索引、布隆过滤器、权限集合和图遍历常用位图。一个 1 亿位的集合占 12.5 MB，恰好能放进部分 LLC；改成 <code>std::unordered_set&lt;int&gt;</code> 往往膨胀数倍并产生随机访存。位图的核心收益是：<strong>查询从随机指针跳转变成连续字读取</strong>，再用 <code>popcount</code> 或 SIMD 一次处理几十位。</p>
+<pre><code class="language-cpp">std::uint64_t block_popcount(const std::uint64_t* p, std::size_t words) {
+    std::uint64_t sum = 0;
+    for (std::size_t i = 0; i &lt; words; ++i) sum += __builtin_popcountll(p[i]);
+    return sum;
+}</code></pre>
+<p>这段循环通常是内存带宽受限，而不是 <code>popcount</code> 受限。用 <code>perf stat</code> 看 IPC 与 LLC miss，用 <code>llvm-mca</code> 看循环端口压力；如果数据量小且反复查询，先考虑压缩和分块，而不是继续堆指令技巧。</p>
+</p>
+<h2>性能之外的三条硬约束</h2>
+</p>
+<ol>
+<li><strong>移位不要碰负数。</strong> 对有符号负数左移在 C++20 前属于未定义行为；统一使用 <code>std::uint32_t</code>/<code>std::uint64_t</code>。</li>
+<li><strong>移位量必须小于位宽。</strong> <code>1u &lt;&lt; 32</code> 对 32 位类型是未定义行为；模板代码里用 <code>std::countr_zero</code> 一类库设施更稳。</li>
+<li><strong>不要用位运算破坏 strict-aliasing 或对齐。</strong> 需要按字段拆分协议时，用 <code>memcpy</code> 或 <code>std::bit_cast</code>，不要随意把 <code>char*</code> 强转成宽类型。</li>
+</ol>
+<h2>实战判断：先问四个问题</h2>
+<table>
+<thead>
+<tr>
+<th>问题</th>
+<th>如果答案是“是”</th>
+<th>如果答案是“否”</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>数据密度高、集合固定吗？</td>
+<td>优先位图/位集</td>
+<td>用哈希、排序或分块</td>
+</tr>
+<tr>
+<td>热点循环受分支误预测限制吗？</td>
+<td>尝试无分支或重排条件</td>
+<td>先查缓存和依赖链</td>
+</tr>
+<tr>
+<td>编译器已有对应指令吗？</td>
+<td>直接用内建函数/标准库</td>
+<td>先确认目标指令集</td>
+</tr>
+<tr>
+<td>边界值和 0 有测试吗？</td>
+<td>可以安全上线</td>
+<td>先补 property test</td>
+</tr>
+</tbody>
+</table>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>把 <code>x &amp; -x</code> 用在有符号负数上。</strong> 对的做法是统一无符号类型，并写注释说明补码语义。</li>
+<li><strong>把 <code>popcount</code> 当成一定更快。</strong> 对的做法是看数据是否已在缓存、是否受带宽限制。</li>
+<li><strong>用位运算代替清晰的枚举。</strong> 对的做法是把技巧封装在有名字、有测试的小函数里。</li>
+<li><strong>忘了 <code>ctz(0)</code> 未定义。</strong> 对的做法是先判断 0，或用标准库的 <code>countr_zero</code> 并明确返回约定。</li>
+</ul>
+<h2>一句话记住</h2>
+<p>位运算的第一收益是减少内存与分支，第二收益才是减少指令；先保证无符号、边界和可读性，再用基准证明收益。</p>
+<h2>延伸阅读</h2>
+</p>
+<ul>
+<li><a href="https://en.cppreference.com/w/cpp/numeric/bit_cast">std::bit_cast</a>、<a href="https://en.cppreference.com/w/cpp/numeric/popcount">std::popcount</a></li>
+<li><a href="https://gcc.gnu.org/onlinedocs/gcc/Other-Builtins.html">GCC 内建函数</a>、<a href="https://llvm.org/docs/LangRef.html">LLVM IR 语言参考</a></li>
+</p>
+<li><a href="https://www.pingquan.vip/?p=50319" target="_blank" rel="noopener">用 union 位域拆分 uint64_t</a> ｜ <a href="https://www.pingquan.vip/?p=4550" target="_blank" rel="noopener">cmov 与分支</a> ｜ <a href="https://www.pingquan.vip/?p=4526" target="_blank" rel="noopener">局部性原理</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/%e4%bd%8d%e8%bf%90%e7%ae%97%e4%bc%98%e5%8c%96%ef%bc%9a%e6%8e%a9%e7%a0%81%e3%80%81%e4%bd%8d%e5%9b%be%e3%80%81popcount-%e4%b8%8e%e5%88%86%e6%94%af%e6%b6%88%e9%99%a4/），并保留本页链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/%e4%bd%8d%e8%bf%90%e7%ae%97%e4%bc%98%e5%8c%96%ef%bc%9a%e6%8e%a9%e7%a0%81%e3%80%81%e4%bd%8d%e5%9b%be%e3%80%81popcount-%e4%b8%8e%e5%88%86%e6%94%af%e6%b6%88%e9%99%a4/" title="位运算优化：掩码、位图、popcount 与分支消除" target="_blank" rel="external">https://www.pingquan.vip/%e4%bd%8d%e8%bf%90%e7%ae%97%e4%bc%98%e5%8c%96%ef%bc%9a%e6%8e%a9%e7%a0%81%e3%80%81%e4%bd%8d%e5%9b%be%e3%80%81popcount-%e4%b8%8e%e5%88%86%e6%94%af%e6%b6%88%e9%99%a4/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/210426/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/210426/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/210428/" title="核心模块与汇编：内联汇编、ABI、intrinsic 与可维护边界"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/53567/" title="现代 C++ 的零开销抽象：智能指针与移动语义"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

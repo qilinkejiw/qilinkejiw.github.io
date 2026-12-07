@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>类设计第一课：构造、析构、拷贝与移动（Rule of 0/3/5） | 麒麟科技</title>
+  <meta name="description" content="一个类只要开始管理资源，就必须回答一个问题：拷贝、移动、析构时，资源到底归谁？答错这道题，最常见的结果就是重复释放、悬空指针或悄悄泄漏。 动图：拷贝会复制资源，移动只是把所有权转交给目标对象。 编译器会自动生成什么 一个普通类通常涉及六">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="类设计第一课：构造、析构、拷贝与移动（Rule of 0/3/5）">
+  <meta property="og:url" content="https://www.pingquan.vip/class-design-rule-of-five/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="一个类只要开始管理资源，就必须回答一个问题：拷贝、移动、析构时，资源到底归谁？答错这道题，最常见的结果就是重复释放、悬空指针或悄悄泄漏。 动图：拷贝会复制资源，移动只是把所有权转交给目标对象。 编译器会自动生成什么 一个普通类通常涉及六">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/class-design-rule-of-five/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/class-design-rule-of-five-path.png">
+  <meta property="article:published_time" content="2022-06-14T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T03:59:25">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="C++进阶">
+  <meta property="article:tag" content="Rule of Five">
+  <meta property="article:tag" content="拷贝控制">
+  <meta property="article:tag" content="移动语义">
+  <meta property="article:tag" content="类与对象">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/class-design-rule-of-five-path.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-43275" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/class-design-rule-of-five/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">类设计第一课：构造、析构、拷贝与移动（Rule of 0/3/5）</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/class-design-rule-of-five/" target="_blank">
+            <time datetime="2022-06-14T09:00:00" itemprop="datePublished">2022-06-14</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c%e8%bf%9b%e9%98%b6/" rel="tag" target="_blank">C++进阶</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/rule-of-five/" rel="tag" target="_blank">Rule of Five</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%8b%b7%e8%b4%9d%e6%8e%a7%e5%88%b6/" rel="tag" target="_blank">拷贝控制</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%a7%bb%e5%8a%a8%e8%af%ad%e4%b9%89/" rel="tag" target="_blank">移动语义</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%b1%bb%e4%b8%8e%e5%af%b9%e8%b1%a1/" rel="tag" target="_blank">类与对象</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/class-design-rule-of-five/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/class-design-rule-of-five/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/class-design-rule-of-five/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <h2>学完你能做什么</h2>
+<p>你能判断一个类该不该手写析构、拷贝和移动，能读懂 Rule of 0/3/5，并写出在容器、按值返回和资源转移场景中都不容易出错的类型。</p>
+<h2>先建立直觉：资源归谁，决定特殊成员怎么长</h2>
+<p>类一旦管理堆内存、文件描述符或连接，就要回答：拷贝时是复制一份资源，还是共享？移动时资源归谁？析构时谁负责释放？答错最常见的结果是重复释放、悬空指针或悄悄泄漏。</p>
+<details>
+<summary>先想 10 秒：编译器会为每个类都生成移动构造吗？</summary>
+<p>不会。特殊成员函数只在满足条件时隐式生成；你手写了析构、拷贝或移动中的一部分，其他函数的生成规则就可能改变，甚至被删除。</p>
+</details>
+<h2>从最简单的用法开始</h2>
+<p>优先让 RAII 成员替你管理资源。下面这个类没有手写析构、拷贝构造和移动构造，<code>std::vector</code> 已经把这些语义实现正确了。</p>
+<pre><code class="language-cpp">#include &lt;cstddef&gt;
+#include &lt;iostream&gt;
+#include &lt;utility&gt;
+#include &lt;vector&gt;
+
+class Buffer {
+public:
+    explicit Buffer(std::size_t n) : data_(n) {}
+    std::size_t size() const { return data_.size(); }
+private:
+    std::vector&lt;unsigned char&gt; data_;
+};
+
+int main() {
+    Buffer a(8);
+    Buffer b = a;
+    Buffer c = std::move(a);
+    std::cout &lt;&lt; b.size() &lt;&lt; ' ' &lt;&lt; c.size() &lt;&lt; 'n';
+}
+</code></pre>
+<p>输出为 <code>8 8</code>。拷贝得到独立缓冲区，移动把 <code>vector</code> 的内部所有权转给新对象；源对象仍可安全析构。大多数类都应该先尝试这种 Rule of 0 写法。</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/class-design-rule-of-five-path.png" alt="再往下看：六个特殊成员与 Rule of 3/5（原理）（示意图）" width="1200" height="920 再往下看：六个特殊成员与 Rule of 3/5（原理）" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：再往下看：六个特殊成员与 Rule of 3/5（原理）</figcaption></figure>
+<h2>再往下看：六个特殊成员与 Rule of 3/5（原理）</h2>
+<p>一个普通类涉及默认构造、析构、拷贝构造、拷贝赋值、移动构造、移动赋值。它们不是永远都存在：例如手写析构函数后，编译器通常不再隐式声明移动操作；手写拷贝操作也会影响移动操作的生成。</p>
+<p>Rule of 3 说，如果析构、拷贝构造、拷贝赋值中必须手写一个，通常三个都要认真处理；Rule of 5 则是在 C++11 后把移动构造和移动赋值也补齐，否则资源可能被不必要地复制，或者对象根本不能高效转移。</p>
+<h2>对比：Rule 0、Rule 3、Rule 5</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>Rule of 0</th>
+<th>Rule of 3</th>
+<th>Rule of 5</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>需要手写的特殊成员</td>
+<td>无</td>
+<td>析构、拷贝构造、拷贝赋值</td>
+<td>再加移动构造、移动赋值</td>
+</tr>
+<tr>
+<td>资源管理方式</td>
+<td>交给 vector、string、unique_ptr</td>
+<td>自己管理</td>
+<td>自己管理</td>
+</tr>
+<tr>
+<td>主要风险</td>
+<td>成员本身语义不正确</td>
+<td>重复释放或泄漏</td>
+<td>移动不完整、缺少 noexcept</td>
+</tr>
+<tr>
+<td>适用场景</td>
+<td>绝大多数新代码</td>
+<td>只能拷贝的资源拥有者</td>
+<td>需要高效转移所有权的资源拥有者</td>
+</tr>
+</tbody>
+</table>
+<p><strong>口诀：</strong>能交给 RAII 就写 0，必须自己管就把 3 或 5 写完整。</p>
+<h2>实战：必须自己管理资源时</h2>
+<p>如果类直接持有裸数组，就必须把所有权写清楚。下面用删除拷贝、提供移动的方式表达“这个缓冲区不能被随意复制”：</p>
+<pre><code class="language-cpp">#include &lt;cstddef&gt;
+#include &lt;iostream&gt;
+#include &lt;utility&gt;
+
+class Buffer {
+public:
+    explicit Buffer(std::size_t n)
+        : data_(new unsigned char[n]), size_(n) {}
+
+    ~Buffer() { delete[] data_; }
+
+    Buffer(const Buffer&amp;) = delete;
+    Buffer&amp; operator=(const Buffer&amp;) = delete;
+
+    Buffer(Buffer&amp;&amp; other) noexcept
+        : data_(other.data_), size_(other.size_) {
+        other.data_ = nullptr;
+        other.size_ = 0;
+    }
+
+    Buffer&amp; operator=(Buffer&amp;&amp; other) noexcept {
+        if (this != &amp;other) {
+            delete[] data_;
+            data_ = other.data_;
+            size_ = other.size_;
+            other.data_ = nullptr;
+            other.size_ = 0;
+        }
+        return *this;
+    }
+
+    std::size_t size() const noexcept { return size_; }
+
+private:
+    unsigned char *data_{};
+    std::size_t size_{};
+};
+
+int main() {
+    Buffer a(4);
+    Buffer b(std::move(a));
+    std::cout &lt;&lt; b.size() &lt;&lt; ' ' &lt;&lt; a.size() &lt;&lt; 'n';
+}
+</code></pre>
+<p>输出为 <code>4 0</code>。移动构造把指针交给新对象，并把源对象置为空；移动赋值先释放自己的旧资源，再接管对方的资源，并检查自赋值。</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li>错误：只删除拷贝，却不提供移动。对：删除拷贝会抑制移动的隐式生成，对象通常既不可拷贝也不可移动，放进容器或按值返回等需要拷贝或移动的场景会无法编译；若允许转移所有权，就补上 noexcept 移动。</li>
+<li>错误：移动构造没有标 <code>noexcept</code>。对：<code>std::vector</code> 扩容时可能不敢使用移动，转而复制；资源只能移动时还可能带来额外限制。</li>
+<li>错误：移动赋值不检查 <code>this != &amp;other</code>。对：<code>x = std::move(x)</code> 可能先释放资源，再从已失效的成员读取。</li>
+</ul>
+<h2>再深入一点：moved-from、noexcept 与文件描述符</h2>
+<p>标准库容器和字符串通常只保证移动后的源对象处于“有效但未指定状态”。你最多可以析构、赋值，或调用不依赖具体值的方法；不要假设它一定为空，更不要继续读取业务数据。若一个类持有文件描述符，默认允许拷贝通常不对：两个对象会关闭同一个描述符，造成双重关闭，甚至误关后来复用该编号的其他资源。合理做法是删除拷贝、提供移动，或用共享所有权明确表达共同管理。</p>
+<details>
+<summary>先想 10 秒：移动后源对象还能读业务值吗？</summary>
+<p>不能依赖。标准只保证它仍然有效，可以析构或重新赋值；具体值由实现和你的移动实现决定。</p>
+</details>
+<h2>一句话记住</h2>
+<p>能交给 RAII 成员管理，就写 Rule of 0；必须自己管资源，就把 Rule of 5 的所有权语义写完整。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://en.cppreference.com/w/cpp/language/rule_of_three">cppreference：Rule of three/five/zero</a></li>
+<li><a href="https://en.cppreference.com/w/cpp/language/member_functions">cppreference：特殊成员函数</a></li>
+<li><a href="https://www.pingquan.vip/class-design-rule-of-five/" target="_blank" rel="noopener">类设计第一课：构造、析构、拷贝与移动</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：43275），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/class-design-rule-of-five/" title="类设计第一课：构造、析构、拷贝与移动（Rule of 0/3/5）" target="_blank" rel="external">https://www.pingquan.vip/class-design-rule-of-five/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43275/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43275/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/39326/" title="练习：用 C++ 写一个命令行任务管理器"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4500/" title="gcc 与 g++ 编译 C/C++：从源码到可执行文件"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

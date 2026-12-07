@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>依赖打包与许可证合规 | 麒麟科技</title>
+  <meta name="description" content="这篇写给刚把第三方 C++ 库放进项目的自学者：先分清许可证…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="依赖打包与许可证合规">
+  <meta property="og:url" content="https://www.pingquan.vip/dependency-licensing/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇写给刚把第三方 C++ 库放进项目的自学者：先分清许可证…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/dependency-licensing/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-packaging.png">
+  <meta property="article:published_time" content="2014-04-22T09:00:00">
+  <meta property="article:modified_time" content="2026-11-15T12:32:32">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="依赖">
+  <meta property="article:tag" content="打包">
+  <meta property="article:tag" content="许可证">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-packaging.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-49711" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/dependency-licensing/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">依赖打包与许可证合规</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/dependency-licensing/" target="_blank">
+            <time datetime="2014-04-22T09:00:00" itemprop="datePublished">2014-04-22</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e4%be%9d%e8%b5%96/" rel="tag" target="_blank">依赖</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%89%93%e5%8c%85/" rel="tag" target="_blank">打包</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e8%ae%b8%e5%8f%af%e8%af%81/" rel="tag" target="_blank">许可证</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/dependency-licensing/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/dependency-licensing/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/dependency-licensing/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇写给刚把第三方 C++ 库放进项目的自学者：先分清许可证的“性格”，再学会在链接和发布时履行义务。</em></p>
+<figure><img decoding="async" src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-packaging.png" alt="打包与分发" style="max-width:100%;height:auto"><figcaption>库打包、CMake 导出、包格式、应用分发与许可证合规</figcaption></figure>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>说出 MIT、BSD、Apache-2.0、LGPL、GPL 各自最关键的发布条件。</li>
+<li>判断静态链接 GPL 或 LGPL 库时，闭源程序是否仍可分发，以及还需要补充什么。</li>
+<li>建立第三方依赖清单，并在产物中保留许可证、NOTICE 和源码提供方式。</li>
+<li>在发布前检查安装包、压缩包或容器镜像，确认这些材料没有漏掉。</li>
+</ul>
+</p>
+<h2>先建立直觉：许可证像“借用规则”</h2>
+<p>你写程序时“使用”一个库，和把程序“交给别人”是两件事。大多数许可证义务在对外分发时加重：发安装包、压缩包、容器镜像、固件，甚至把可执行文件交给客户，都算把软件交出去。</p>
+<p>宽松许可证（MIT、BSD、Apache-2.0）允许你保留自己代码的闭源发布，但要求保留版权与许可声明。著佐权（copyleft，要求衍生作品继续按同一许可证开放）分强弱：LGPL 主要管库本身的修改，并允许闭源程序在满足条件时链接它；GPL 则要求整个衍生作品在分发时继续遵守 GPL。</p>
+<details>
+<summary>先想 10 秒：只在公司内部使用 GPL 工具，也要把公司代码全部公开吗？</summary>
+<p>通常不用。GPL 的义务主要在你对外分发时触发；内部使用不对外交付，一般没有向公众提供源码的义务。但只要把包含 GPL 代码的二进制交给外部客户，就要重新核对。AGPL 还额外关注网络交互，不能把这条结论机械套过去。</p>
+</details>
+<h2>从最简单的用法开始</h2>
+<p>最小做法不是先背法条，而是每引入一个依赖就登记：名称、版本、许可证、版权行、许可证文件路径。下面的程序把这份清单写成文件，方便随安装包一起发布。</p>
+<pre><code class="language-cpp">#include &lt;fstream&gt;
+#include &lt;iostream&gt;
+#include &lt;string&gt;
+#include &lt;vector&gt;
+
+struct Dependency {
+    std::string name;
+    std::string license;
+    std::string license_file;
+};
+
+int main() {
+    std::vector&lt;Dependency&gt; deps{
+        {"tiny-math", "MIT", "LICENSES/tiny-math-MIT.txt"},
+        {"json-lite", "Apache-2.0", "LICENSES/json-lite-APACHE-2.0.txt"}
+    };
+
+    std::ofstream out("THIRD_PARTY_NOTICES.txt");
+    out &lt;&lt; "THIRD_PARTY_NOTICES\n";
+    for (const auto&amp; dep : deps) {
+        out &lt;&lt; dep.name &lt;&lt; " | " &lt;&lt; dep.license
+            &lt;&lt; " | " &lt;&lt; dep.license_file &lt;&lt; "\n";
+    }
+
+    std::cout &lt;&lt; "wrote " &lt;&lt; deps.size() &lt;&lt; " entries\n";
+}
+</code></pre>
+<p>预期输出：<code>wrote 2 entries</code>。生成的文件记录了两项依赖；正式发布时，<code>LICENSES/</code> 里还要真正放入对应许可证全文。</p>
+<h2>再往下看：许可证义务从哪里来</h2>
+<h3>宽松许可：保留声明就可以</h3>
+<p>MIT 的典型义务是：在分发的副本中保留版权行和许可全文。BSD 类似，常见两条款版要求保留免责声明，三条款版还多一条“不得用作者名义为产品背书”。它们通常不要求你公开自己的源代码。</p>
+<h3>Apache-2.0：多了 NOTICE 与专利条款</h3>
+<p>Apache-2.0 也是宽松许可，但分发时要给接收者许可证副本。若库自带 NOTICE（随包提供的归属与声明文件），要保留其中的归属信息；修改过的文件要作显著说明。它还包含专利授权和商标限制。</p>
+<h3>GPL 与静态链接：组合成一个分发单元</h3>
+<p>GPL 的强著佐权来自“组合作品”规则。把 GPL 库静态链接进程序，通常会把两者合成一个分发单元；对外发这个二进制时，整体要按 GPL 授权，并提供对应源码，或使用许可证允许的书面要约。源码不必挂到公网，但必须让接收者能按规定取得。</p>
+<h3>LGPL 与静态链接：有条件地闭源</h3>
+<p>LGPL 允许闭源程序使用库，同时保证库本身及其修改仍可被替换。动态链接通常最省事；静态链接并非绝对禁止，但一般要给接收者目标文件、源码或其他可重链材料，使其能用修改后的库重新链接，并附上声明和许可证文本。不同版本细节不同，以随库文本为准。</p>
+<p>构建产物里也必须保留这些材料：安装包、压缩包、镜像中的 <code>LICENSES/</code>、NOTICE、版权行和源码获取说明不能因打包或裁剪而消失。只在源码仓库保留，不算完成交付。</p>
+<h2>对比：五类许可证的义务</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>MIT / BSD</th>
+<th>Apache-2.0</th>
+<th>LGPL</th>
+<th>GPL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>许可证定位</td>
+<td>宽松</td>
+<td>宽松，另含专利与商标条款</td>
+<td>弱著佐权</td>
+<td>强著佐权</td>
+</tr>
+<tr>
+<td>修改库本身</td>
+<td>可闭源</td>
+<td>可闭源，但要标注改动</td>
+<td>库的修改仍按 LGPL</td>
+<td>衍生作品按 GPL</td>
+</tr>
+<tr>
+<td>静态链接闭源程序</td>
+<td>通常可以</td>
+<td>通常可以</td>
+<td>有条件，需可重链材料等</td>
+<td>通常需整体按 GPL 分发</td>
+</tr>
+<tr>
+<td>随产物交付</td>
+<td>版权行与许可证文本</td>
+<td>许可证、NOTICE、改动说明</td>
+<td>LGPL 文本、声明、可重链材料</td>
+<td>GPL 文本、对应源码或有效书面要约</td>
+</tr>
+</tbody>
+</table>
+<p><strong>口诀：</strong>宽松留声明，Apache 加 NOTICE；LGPL 保重链，GPL 整件同许可。</p>
+<table>
+<thead>
+<tr>
+<th>分发形态</th>
+<th>通常是否触发分发义务</th>
+<th>发布前重点核对</th>
+<th>常见漏项</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>仅内部使用，不交付第三方</td>
+<td>一般否，但仍应遵守内部合规要求</td>
+<td>登记依赖、版本、许可证和来源，保留构建记录</td>
+<td>误以为以后对外交付时也无需补充材料</td>
+</tr>
+<tr>
+<td>交给客户的可执行文件或安装包</td>
+<td>是</td>
+<td>许可证全文、版权行、NOTICE、第三方声明、GPL 对应源码或有效书面要约、LGPL 可重链材料</td>
+<td>只在源码仓库放 LICENSE，打包时裁掉 LICENSES 或 NOTICE</td>
+</tr>
+<tr>
+<td>对外发布源码包</td>
+<td>是</td>
+<td>按各许可证提供许可证文本、NOTICE、修改说明，以及对应源码所需的构建和安装材料</td>
+<td>只提供业务代码，未同步上游许可证与归属信息</td>
+</tr>
+<tr>
+<td>对外提供容器镜像</td>
+<td>是，具体边界视镜像与访问方式而定</td>
+<td>最终镜像层中的许可证、NOTICE、版权行、源码获取方式或可重链材料</td>
+<td>材料只存在于构建阶段，最终层被删除</td>
+</tr>
+<tr>
+<td>随设备或固件出货</td>
+<td>是</td>
+<td>设备随附许可证文本、NOTICE、源码取得方式，以及适用版本要求的源码或书面要约</td>
+<td>只给一句声明，没有实际可用的源码取得路径</td>
+</tr>
+</tbody>
+</table>
+<p>先判断是否对外分发，再按交付形态逐项验收；只留在源码仓库不算完成交付。</p>
+<h2>实战：发布前的检查清单</h2>
+<ol>
+<li>列出直接和传递依赖，记录版本、许可证标识、版权行和许可证文件路径。</li>
+<li>标出 GPL、LGPL 和带 NOTICE 的 Apache 依赖，核对链接方式与分发形态。</li>
+<li>在产物中放入许可证全文、<code>THIRD_PARTY_NOTICES.txt</code>、NOTICE，以及源码获取方式或 LGPL 可重链材料。</li>
+<li>解压安装包或镜像做验收：搜索版权行，确认许可证文本和获取说明都在，再重新跑一次构建。</li>
+</ol>
+<details>
+<summary>先想 10 秒：静态链接 LGPL 库后只附一份 LGPL 文本，够吗？</summary>
+<p>通常不够。文本只是声明的一部分；还要让接收者能替换或重链该库，常见做法是提供目标文件或源码等可重链材料，并满足对应版本的通知要求。只写“我用了 LGPL”不能替代这些条件。</p>
+</details>
+<table>
+<thead>
+<tr>
+<th>材料</th>
+<th>主要作用</th>
+<th>不能替代什么</th>
+<th>核对要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>LICENSE / LICENSES</td>
+<td>提供授权条款全文</td>
+<td>不能替代 NOTICE、源码或可重链材料</td>
+<td>覆盖每个依赖，使用正确许可证版本，并出现在最终产物中</td>
+</tr>
+<tr>
+<td>版权行</td>
+<td>保留原作者归属</td>
+<td>不能替代许可证全文</td>
+<td>保留上游原有版权行，不要只写自己的版权信息</td>
+</tr>
+<tr>
+<td>NOTICE</td>
+<td>承载归属声明与额外通知</td>
+<td>不能替代 LICENSE</td>
+<td>上游提供时保留相关归属信息；修改过的文件按要求标注</td>
+</tr>
+<tr>
+<td>THIRD_PARTY_NOTICES.txt</td>
+<td>汇总依赖、许可证和文件位置</td>
+<td>不能替代许可证全文或 NOTICE</td>
+<td>名称、版本、许可证、版权行和路径可对应，并与产物一同交付</td>
+</tr>
+<tr>
+<td>对应源码 / 书面要约</td>
+<td>满足 GPL 等许可证的源码取得条件</td>
+<td>不能替代许可证文本或 NOTICE</td>
+<td>范围完整，版本匹配，取得方式对接收者实际有效</td>
+</tr>
+<tr>
+<td>可重链材料</td>
+<td>满足静态链接 LGPL 库时的替换与重链条件</td>
+<td>不能替代 LGPL 文本和通知义务</td>
+<td>按版本提供目标文件、源码等材料，确保能用修改后的库重新链接</td>
+</tr>
+</tbody>
+</table>
+<p>LICENSE 管授权，NOTICE 管归属，源码与可重链材料管可替换，彼此不能相互顶替。</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>错：</strong>代码只在自己电脑里跑，所以不用管许可证。<strong>对：</strong>内部使用通常义务较轻，但把二进制交给客户、上传镜像或随设备出货，就会触发分发义务。</li>
+<li><strong>错：</strong>MIT 只要在源码仓库根目录放 LICENSE。<strong>对：</strong>实际分发的副本或安装包也要带版权行和许可文本，不能只留在仓库。</li>
+<li><strong>错：</strong>Apache-2.0 有 LICENSE 就够了。<strong>对：</strong>若上游带 NOTICE，还要保留归属信息；改过的文件要标注。</li>
+<li><strong>错：</strong>静态链接 LGPL 就能完全闭源，什么都不用给。<strong>对：</strong>库的修改仍受 LGPL 约束，闭源应用通常还要提供可重链材料并履行通知义务。</li>
+<li><strong>错：</strong>GPL 源码必须公开到互联网。<strong>对：</strong>核心是让接收者按规定取得对应源码；公开托管是一种方式，符合许可证的书面要约也可以。</li>
+</ul>
+<h2>再深入一点：版本与边界</h2>
+<p>GPL-2.0-only、GPL-3.0-only 与 “or-later” 的义务不同；LGPL-2.1 和 LGPL-3.0 对可重链材料的要求也不完全一样。动态库、插件、进程隔离和系统库例外是否形成衍生作品，要看具体调用与分发方式，不能只凭“动态链接”四个字下结论。复杂商业产品应由法务复核；工程侧则用清单、自动化检查和产物验收把事实记录清楚。</p>
+<h2>一句话记住</h2>
+<p><strong>先分清宽松、弱著佐权、强著佐权，再把许可证文本、NOTICE、源码或可重链材料随分发产物一起交付。</strong></p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://www.gnu.org/licenses/">GNU 许可证原文与 FAQ</a>：核对 GPL、LGPL 的具体版本与条款。</li>
+<li><a href="https://spdx.org/licenses/">SPDX License List</a>：查询标准许可证标识与文本。</li>
+<li><a href="https://www.apache.org/licenses/">Apache 许可证说明</a>：核对 Apache-2.0 与 NOTICE 义务。</li>
+<li><a href="https://zh.cppreference.com/w/cpp/">cppreference 中文</a>：继续理解 C++ 的链接、构建与分发边界。</li>
+</ul>
+<p><!--wap-related--></p>
+<h2>站内相关阅读</h2>
+<ul>
+<li>上一篇：<a href="https://www.pingquan.vip/app-distribution/" target="_blank" rel="noopener">应用分发：AppImage/Flatpak、Windows DLL 集合、macOS bundle</a></li>
+<li>下一篇：<a href="https://www.pingquan.vip/release-checklist/" target="_blank" rel="noopener">发布体检单：体积、依赖、符号、调试信息、RPATH</a></li>
+</ul>
+<p><!--/wap-related--><br />
+<!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/dependency-licensing/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/dependency-licensing/" title="依赖打包与许可证合规" target="_blank" rel="external">https://www.pingquan.vip/dependency-licensing/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49711/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49711/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/15794/" title="内存变化与 __os_malloc"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/15666/" title="C++中定义对象的语法，带括号与不带括号有什么区别？"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

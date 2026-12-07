@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>Sanitizers：ASan/UBSan/TSan/MSan | 麒麟科技</title>
+  <meta name="description" content="Sanitizers：ASan/UBSan/TSan/MSa…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Sanitizers：ASan/UBSan/TSan/MSan">
+  <meta property="og:url" content="https://www.pingquan.vip/sanitizers/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="Sanitizers：ASan/UBSan/TSan/MSa…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/sanitizers/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="">
+  <meta property="article:published_time" content="2013-09-22T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T05:06:39">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="教程">
+  <meta property="article:tag" content="编程">
+  <meta name="twitter:image" content="">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-4726" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/sanitizers/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">Sanitizers：ASan/UBSan/TSan/MSan</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/sanitizers/" target="_blank">
+            <time datetime="2013-09-22T09:00:00" itemprop="datePublished">2013-09-22</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%95%99%e7%a8%8b/" rel="tag" target="_blank">教程</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%96%e7%a8%8b/" rel="tag" target="_blank">编程</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/sanitizers/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/sanitizers/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/sanitizers/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <h2>Sanitizers：ASan/UBSan/TSan/MSan</h2>
+<p>内存越界、释放后使用、数据竞争、未初始化读取——这些错误有个共同的坏脾气：<strong>它们经常不崩</strong>。程序读到了隔壁变量的值、访问了一块刚被回收又被复用的内存，结果「看起来正常」，直到上线后某天在客户机器上炸得莫名其妙。传统办法是 valgrind 慢慢跑，或者靠 code review 肉眼盯。而 Sanitizers 的思路完全不同：<strong>让编译器替你插桩，让运行时替你在每一处可疑操作旁站一个守卫</strong>。这不是「更严格的检查」，而是把不可见的错误变得可见、可定位。</p>
+</p>
+<h2 class="tutheader">一、为什么能看见「看不见」的错：影子内存与插桩</h2>
+<p>ASan、MSan 的核心叫 <strong>影子内存（shadow memory）</strong>。打个比方：把进程的地址空间想象成一排储物柜，每 8 个格子（8 字节）配一张巴掌大的「感应贴纸」，贴纸上记录这 8 个格子中<strong>哪几个是合法的、哪几个是被封锁的</strong>。程序每次读写某个地址，插桩代码先换算到贴纸（ASan 的映射大致是 <em>shadow = (addr &gt;&gt; 3) + offset</em>），一看「这格被标红了」就立刻报警。malloc/new 返回的内存两侧会被塞进不可访问的 <strong>redzone（红区）</strong>；free/delete 之后，这块内存在一段时间内被「隔离（quarantine）」并整体涂毒——所以越界一步踩红区、释放后再摸一下就触发报警。</p>
+</p>
+<p>TSan 的机制不一样，它靠的是「<strong>happens-before（先发生于）</strong>」关系。想象每个变量有一本留言本：谁在什么时刻读过、写过，都记一笔；每个线程还带一个<strong>向量时钟</strong>。当两个线程访问同一地址、其中至少一次是写、且两者之间没有任何同步（没有 mutex、没有 atomic、没有 join/条件变量建立的先后关系），TSan 就判定为<strong>数据竞争</strong>。MSan 则给每个字节配一个「是否被写过」的影子位，专抓「读了从没赋过值的对象」。</p>
+<h2 class="tutheader">二、ASan：越界与释放后使用</h2>
+<pre lang="cpp"><code class="cpp">#include &lt;cstdio&gt;
+
+int main() {
+    int* p = new int[4];
+    for (int i = 0; i &lt;= 4; ++i) {   // i==4 时越界，踩进右侧 redzone
+        p[i] = i;                    // 第 5 次写入触发 heap-buffer-overflow
+    }
+    std::printf("p[0]=%dn", p[0]);
+    delete[] p;
+
+    int* q = new int[4];
+    delete[] q;                      // 释放，内存被涂毒并隔离
+    q[0] = 42;                       // 释放后使用：heap-use-after-free
+    std::printf("q[0]=%dn", q[0]);
+    return 0;
+}
+</code></pre>
+<pre lang="shell" data-no-enhance="1"><code class="shell">g++ -std=c++17 -g -O1 -fno-omit-frame-pointer -fsanitize=address asan_demo.cpp -o asan_demo
+./asan_demo
+</code></pre>
+<p>期望输出（截取）：<em>ERROR: AddressSanitizer: heap-buffer-overflow &#8230; WRITE of size 4 &#8230; #0 main asan_demo.cpp:6</em>，随后是分配点 <em>allocated by thread T0 here &#8230; new[]</em> 的调用栈。解读要点：ASan 默认<strong>第一处错误就中止进程</strong>，因此你只会先看到越界这一条；把循环改成 <em>i &lt; 4</em> 再跑，第二段就会报 <em>heap-use-after-free</em>，并同时给你<strong>分配栈、释放栈、出错栈</strong>三份调用栈——这正是它比「段错误 + core dump」强的地方。</p>
+</p>
+<p>逐段说关键行：<em>new int[4]</em> 申请 16 字节，ASan 会在其前后各留红区做哨兵；<em>p[4]</em> 落在红区里，读到影子贴纸上的「封锁」标记即报警。<em>delete[] q</em> 后那块内存并没有还给系统，而是被 ASan 接管并涂成一个特定的毒值，所以 <em>q[0] = 42</em> 会被抓个正着。对比 C++11 之前的写法：老代码满是裸 <em>new[]/delete[]</em> 与手写长度，越界和 UAF 是家常便饭；改用 <strong>std::vector</strong>、<strong>std::unique_ptr</strong> 之后，边界由容器保证、生命周期由 RAII 保证，UAF 大量消失——但 <em>v[i]</em> 和 <em>v.data() + i</em> 仍可越界，所以 ASan 依旧不可或缺。</p>
+<h2 class="tutheader">三、UBSan：标准没定义的行为</h2>
+</p>
+<pre lang="cpp"><code class="cpp">#include &lt;cstdio&gt;
+#include &lt;climits&gt;
+
+int main() {
+    int a = INT_MAX;
+    int b = a + 1;          // 有符号溢出：UB，编译器可以做任何事
+    int c = 3 &lt;&lt; 31;        // 左移进符号位：UB，结果无法用 int 表示
+    std::printf("%d %dn", b, c);
+    return 0;
+}
+</code></pre>
+<pre lang="shell" data-no-enhance="1"><code class="shell">g++ -std=c++17 -g -O1 -fsanitize=undefined -fno-sanitize-recover=all ubsan_demo.cpp -o ubsan_demo
+./ubsan_demo
+</code></pre>
+<p>期望输出：<em>ubsan_demo.cpp:6:18: runtime error: signed integer overflow: 2147483647 + 1 cannot be represented in type &#8216;int&#8217;</em>，以及左移那行的 <em>left shift of 3 by 31 places cannot be represented</em>。这里的类比是：UB 就像<strong>闯了红灯</strong>——大多数时候没事，但「没事」不代表合法，编译器有权假设红灯从不存在，于是把你意想不到的代码优化掉。<strong>误区</strong>：UBSan 默认是 <em>recover</em>（报完继续跑），容易被忽略；加上 <em>-fno-sanitize-recover=all</em> 才能「一错即停」。另外，有符号溢出虽是 UB，但<em>无符号</em>溢出是标准明确定义的模运算，不会报错。</p>
+</p>
+<h2 class="tutheader">四、TSan：数据竞争</h2>
+<pre lang="cpp"><code class="cpp">#include &lt;thread&gt;
+#include &lt;cstdio&gt;
+
+int counter = 0;                 // 共享变量，无任何同步
+
+void worker() {
+    for (int i = 0; i &lt; 100000; ++i) {
+        ++counter;               // 非原子的读-改-写，两线程交错即竞争
+    }
+}
+
+int main() {
+    std::thread t1(worker);
+    std::thread t2(worker);
+    t1.join();
+    t2.join();
+    std::printf("counter=%dn", counter);
+    return 0;
+}
+</code></pre>
+<pre lang="shell" data-no-enhance="1"><code class="shell">g++ -std=c++17 -g -O1 -fsanitize=thread tsan_demo.cpp -o tsan_demo -pthread
+./tsan_demo
+</code></pre>
+<p>期望输出：<em>WARNING: ThreadSanitizer: data race &#8230; Write of size 4 at &#8230; #0 worker &#8230; Previous read of size 4 &#8230; #1 worker</em>，并列出两个线程的创建位置。<em>++counter</em> 实际是「读—加—写」三步，两个线程可能同时读到旧值，最终结果小于 200000（还可能每次都不同）。修法有两种：改用 <strong>std::atomic&lt;int&gt;</strong> 的 <em>fetch_add</em>，或用 <strong>std::mutex</strong> 把临界区圈起来。对比 C++11 之前：老代码用 pthread 手写锁，容易忘记加锁、加错粒度；C++11 把线程与原子操作写进标准，<strong>std::thread</strong> 也让 TSan 能准确识别线程创建点。注意 TSan <strong>不能与 ASan 同时开启</strong>，二者都要独占一大片虚拟地址空间。</p>
+<h2 class="tutheader">五、MSan：未初始化读取</h2>
+<pre lang="cpp"><code class="cpp">#include &lt;cstdio&gt;
+
+int main() {
+    int x;                    // 栈上未初始化，值不确定
+    if (x &gt; 0) {              // 读取未初始化值
+        std::printf("positiven");
+    }
+    return 0;
+}
+</code></pre>
+<pre lang="shell" data-no-enhance="1"><code class="shell">clang++ -std=c++17 -g -O1 -fsanitize=memory -fsanitize-memory-track-origins=2 
+        -fPIE -pie -stdlib=libc++ msan_demo.cpp -o msan_demo
+./msan_demo
+</code></pre>
+<p>期望输出：<em>WARNING: MemorySanitizer: use-of-uninitialized-value &#8230; #0 main</em>，并用 <em>-fsanitize-memory-track-origins=2</em> 回溯到这块内存「从未被写」的起源。MSan 的比喻很直白：它给每个字节贴一个「是否写过」的标签，只要读了没写过的字节就报警，哪怕那个字节碰巧是 0。限制很硬：<strong>只有 clang 支持</strong>，且被调用到的库（含 libc++）也必须插桩，所以要用 <em>-stdlib=libc++</em>；它同样<strong>不能与 ASan 混用</strong>。ASan 管堆越界，却管不了「堆内未初始化」，这块正好是 MSan 的战场。</p>
+</p>
+<h2 class="tutheader">六、编译链接方式、性能开销与 valgrind 取舍</h2>
+<ul class="list">
+<li><strong>编译链接</strong>：ASan 需 <em>gcc/clang -fsanitize=address</em>，默认静态链接运行时（想随程序分发可用 <em>-static-libasan</em>）；ASan 与 UBSan 可组合为 <em>-fsanitize=address,undefined</em>；TSan、MSan 各自独立，均不能与 ASan 共存。</li>
+</p>
+<li><strong>调试信息</strong>：务必加 <em>-g -O1 -fno-omit-frame-pointer</em>。用 <em>-O0</em> 通常禁止内联，不会因内联漏报，但可能改变时序，用更高的 <em>-O2</em> 会让调用栈失真。</li>
+<li><strong>性能开销（数量级）</strong>：ASan 约 2 倍时间、2–3 倍内存；UBSan 通常只增 10%–20%；TSan 约 5–15 倍时间、5–10 倍内存；MSan 约 3 倍。开启后绝不要用于生产环境。</li>
+<li><strong>与 valgrind 取舍</strong>：valgrind（memcheck）<strong>无需重新编译</strong>、无需源码，能抓堆越界、UAF 和未初始化读取，但慢 10–50 倍且看不到栈/全局区越界、无法查数据竞争。ASan 更快、能查栈与全局越界、报错信息更细，代价是必须重编。经验是：<em>日常开发和 CI 用 Sanitizers，拿到只有二进制的老程序或不方便重编时才上 valgrind</em>。</li>
+</ul>
+<h2 class="tutheader">七、常见误区与正确做法</h2>
+<ol class="list">
+<li><strong>「测试全过就没 UB」</strong>——错。UB 可能正在悄悄「正确」运行；把 ASan+UBSan 编进 CI 的调试构建，才能让它在测试期就暴露。</li>
+<li><strong>「只开 ASan 就够」</strong>——错。ASan 抓不到竞争与未初始化读取，多线程场景要单独跑 TSan，容器里可用 <em>ASAN_OPTIONS=detect_leaks=0</em> 等选项调优。</li>
+<li><strong>ASan 报错后想继续</strong>——ASan 默认首错即停是好事；UBSan 的默认 recover 反而会掩盖问题，记得 <em>-fno-sanitize-recover=all</em>。</li>
+</p>
+<li><strong>把 Sanitizers 当万能</strong>——它查的是「运行时实际走到」的路径；没跑到的分支照样漏网，覆盖率与测试数据同样重要。</li>
+<li><strong>在生产启用</strong>——开销与安全都不允许，Sanitizers 属于开发/测试阶段工具。</li>
+</ol>
+<p>推荐的工作流是：给项目准备两套构建目标——常规 Debug 构建配合 <strong>ASan+UBSan</strong>，多线程模块单独一份 <strong>TSan</strong> 构建，对未初始化问题敏感的部分再上 <strong>clang+MSan</strong>；把它们接入 CI，让每一处越界、UB、竞争、未初始化读取在合并之前就现形。配合 gdb 时，可把断点设在 <em>__asan_report_error</em> 上，在报警发生的那一瞬停下来查看现场。</p>
+</p>
+<p>🧭 <a href="https://www.pingquan.vip/%e8%b0%83%e8%af%95-%e6%80%bb%e8%a7%88/" target="_blank" rel="noopener">返回调试地图</a>：按症状查工具、按阶段选文章。</p>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">版权声明</div>
+<p>本文为本站原创整理，欢迎分享（请注明出处）。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/sanitizers/" title="Sanitizers：ASan/UBSan/TSan/MSan" target="_blank" rel="external">https://www.pingquan.vip/sanitizers/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4726/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4726/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4728/" title="竞态与死锁排查"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4724/" title="rr 记录与反向调试"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

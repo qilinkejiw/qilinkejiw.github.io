@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>Go 错误处理 | 麒麟科技</title>
+  <meta name="description" content="这篇写给能读懂 Go 基本语法、但一碰到错误处理就只会照抄 …">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Go 错误处理">
+  <meta property="og:url" content="https://www.pingquan.vip/go-error-handling/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇写给能读懂 Go 基本语法、但一碰到错误处理就只会照抄 …">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/go-error-handling/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/go-error-handling-diagram-1.png?v=de65a54e">
+  <meta property="article:published_time" content="2012-08-22T09:00:00">
+  <meta property="article:modified_time" content="2026-11-15T12:30:31">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="Go">
+  <meta property="article:tag" content="入门">
+  <meta property="article:tag" content="编程">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/go-error-handling-diagram-1.png?v=de65a54e">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-3073" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/go-error-handling/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">Go 错误处理</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/go-error-handling/" target="_blank">
+            <time datetime="2012-08-22T09:00:00" itemprop="datePublished">2012-08-22</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/go/" rel="tag" target="_blank">Go</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%85%a5%e9%97%a8/" rel="tag" target="_blank">入门</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%96%e7%a8%8b/" rel="tag" target="_blank">编程</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/go-error-handling/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/go-error-handling/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/go-error-handling/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇写给能读懂 Go 基本语法、但一碰到错误处理就只会照抄 <code>if err != nil</code> 的自学者：先建立「错误也是一种普通返回值」的直觉，再亲手写一个能携带细节的错误类型。文中每段代码都能单独运行，建议边读边敲。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能自己写出实现了 <code>error</code> 接口的类型，并说清这个接口为什么只要求 <code>Error() string</code> 一个方法。</li>
+<li>能用 <code>errors.New</code> 造出错误，并在调用处用 <code>err != nil</code> 把正常路径和出错路径分开。</li>
+<li>能解释 <code>fmt.Println(err)</code> 为什么打印出可读文字，而不是一个内存地址。</li>
+<li>能识别「拿字符串或数字当错误」的隐患，并把它改造成返回 <code>error</code>。</li>
+<li>能让错误带上被除数、除数这类上下文，并在上层用 <code>errors.Is</code> / <code>errors.As</code> 认出来。</li>
+</ul>
+</p>
+<h2>先建立直觉：错误是一张随包裹递来的纸条</h2>
+<p>点一份外卖，送来的不只是饭菜（结果），还可能附一张纸条，写着「今天少放了一样东西」（错误）。店家不会另外打电话通知你，而是把问题当成一件普通物件，和饭菜打包在同一个袋子里递过来。</p>
+<p>Go 也这样设计：函数算完结果，顺手把「有没有出事」一起交回给调用方。可每个作者写的纸条格式五花八门，调用方就不好读。于是 Go 立了一条约定——纸条上必须能写出一句人看得懂的话。这条约定就是内置的 <code>error</code> 接口。接口可以先粗略理解成「一份能力清单」：一个类型只要具备清单上列出的能力，就算属于这个接口。</p>
+</p>
+<h2>从最简单的用法开始</h2>
+<p><code>error</code> 是一个接口类型，定义只有一行：</p>
+<pre data-no-enhance="1"><code class="language-go">type error interface {
+    Error() string
+}</code></pre>
+<p>换个说法：<strong>任何类型，只要带一个 <code>Error() string</code> 方法，就自动实现了 <code>error</code></strong>。不用写任何「实现」关键字，也不用声明继承关系——方法凑齐了，能力就凑齐了。所以我们可以自己造类型来当错误用。</p>
+<p>习惯上，函数把错误放在最后一个返回值。<code>errors.New</code> 是最省事的造错误方式，它用一个字符串包出一个错误值：</p>
+<pre data-no-enhance="1"><code class="language-go">package main
+
+import (
+    "errors"
+    "fmt"
+    "math"
+)
+
+func Sqrt(f float64) (float64, error) {
+    if f &lt; 0 {
+        return 0, errors.New("math: square root of negative number")
+    }
+    return math.Sqrt(f), nil
+}
+
+func main() {
+    v, err := Sqrt(-4)
+    if err != nil {
+        fmt.Println("failed:", err)
+        return
+    }
+    fmt.Println("ok:", v)
+}</code></pre>
+<p>预期输出：</p>
+<pre data-no-enhance="1"><code class="language-go">failed: math: square root of negative number</code></pre>
+<p>传入负数时，函数认为输入非法，于是交回一个非 nil 的 <code>error</code>。把它和 <code>nil</code> 一比得到 <code>true</code>，说明确实出了事，于是打印。若改成调用 <code>Sqrt(16)</code>，走的是另一条分支，返回 <code>4</code> 和 <code>nil</code>。</p>
+<blockquote>
+<p>通用判据只有一条：<code>err != nil</code>。有人喜欢看「错误消息是不是空串」来判断成败，代码能跑，但把接口带来的好处全丢了，理由见「易错点」。</p>
+</blockquote>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/go-error-handling-diagram-1.png?v=de65a54e" alt="再往下看：nil 判断与打印背后的原理（示意图）" width="2000" height="1360" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：再往下看：nil 判断与打印背后的原理</figcaption></figure>
+</p>
+<h2>再往下看：nil 判断与打印背后的原理</h2>
+<p>接口变量在内存里像一只双格收纳盒：一格写「里面装的是哪种具体类型」，另一格写「具体值放在哪里」。变量刚声明、还没装东西时，两格都是空的，所以 <code>err == nil</code> 成立。函数返回 <code>nil</code>，两格依旧空，判空通过；返回 <code>errors.New(...)</code> 或某个结构体指针时，两格被填上内容，判空自然失败。</p>
+<p>打印时，<code>fmt</code> 对 <code>error</code> 有专门待遇：它不看这两格装了什么，而是调用对象的 <code>Error()</code> 方法，把返回的字符串显示出来——这就是 <code>fmt.Println(err)</code> 得到文字而非地址的原因。</p>
+<details>
+<summary>先想 10 秒：为什么用 <code>err == nil</code> 判断成败，而不是比较错误消息的内容？</summary>
+<p>因为 Go 把「没出错」统一表示成 nil 接口值，任何真正的错误对象都不会是 nil。比较消息则是在看内容：措辞一改、加了前缀、被包装过一层，判断立刻失效。判空只看纸条有没有递过来，稳定，而且对所有错误类型都通用。</p>
+</details>
+</p>
+<h2>对比：三种「报告错误」的路子</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th><code>errors.New</code></th>
+<th>自定义结构体实现 <code>error</code></th>
+<th>返回 string / 错误码</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>是否满足 <code>error</code> 接口</td>
+<td>满足</td>
+<td>满足</td>
+<td>不满足</td>
+</tr>
+<tr>
+<td>能否携带结构化字段</td>
+<td>不能，只有一句话</td>
+<td>能，字段随你加</td>
+<td>只能自己拼字符串或数字</td>
+</tr>
+<tr>
+<td>调用方如何判断</td>
+<td><code>err != nil</code></td>
+<td>先用 <code>errors.As</code> 取回类型，再读字段</td>
+<td>比对字符串或码值，一改动就断</td>
+</tr>
+<tr>
+<td>适合什么场合</td>
+<td>原因单一、不需要额外信息</td>
+<td>需要上下文，需要被上层识别</td>
+<td>只适合遗留代码</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>一句原因用 <code>errors.New</code>，要带数据就自定义结构体，返回字符串等于把接口的好处扔了。</strong></p>
+</p>
+<h2>实战：给除法写一个能说明细节的错误</h2>
+<p>除数为零时，只说「出错了」显然不够，还得说清是谁除以谁。下面用一个结构体保存两个操作数，并让它实现 <code>error</code>：</p>
+<pre data-no-enhance="1"><code class="language-go">package main
+
+import "fmt"
+
+type DivideError struct {
+    Dividee int
+    Divider int
+}
+
+func (de *DivideError) Error() string {
+    template := `Cannot proceed, the divider is zero.
+    dividee: %d
+    divider: 0`
+    return fmt.Sprintf(template, de.Dividee)
+}
+
+func Divide(a, b int) (int, error) {
+    if b == 0 {
+        return 0, &amp;DivideError{Dividee: a, Divider: b}
+    }
+    return a / b, nil
+}
+
+func main() {
+    if q, err := Divide(100, 10); err == nil {
+        fmt.Println("100 / 10 =", q)
+    }
+    q, err := Divide(100, 0)
+    if err != nil {
+        fmt.Println("errorMsg:", err)
+        fmt.Println("失败时的结果值:", q)
+    }
+}</code></pre>
+<p>预期输出：</p>
+<pre data-no-enhance="1"><code class="language-go">100 / 10 = 10
+errorMsg: Cannot proceed, the divider is zero.
+    dividee: 100
+    divider: 0
+失败时的结果值: 0</code></pre>
+<p>这里只用到 <code>fmt</code>：<code>Error()</code> 里用 <code>fmt.Sprintf</code> 把模板和参数拼成一句话。反引号包起来的原始字符串会原样保留换行和缩进，所以打印出来是一整块多行文字。</p>
+<p>方法定义在指针接收者上，这一点值得单独看一眼：</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>值接收者</th>
+<th>指针接收者</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>方法集合里含 <code>Error()</code> 的类型</td>
+<td><code>DivideError</code> 和 <code>*DivideError</code></td>
+<td>只有 <code>*DivideError</code></td>
+</tr>
+<tr>
+<td><code>DivideError{}</code> 能直接当 <code>error</code> 用吗</td>
+<td>能</td>
+<td>不能，编译报错</td>
+</tr>
+<tr>
+<td>返回语句怎么写</td>
+<td><code>return dData</code> 或 <code>return &amp;dData</code> 都行</td>
+<td>必须 <code>return &amp;dData</code></td>
+</tr>
+<tr>
+<td>在 <code>Error()</code> 里改字段</td>
+<td>改的是副本，调用方看不见</td>
+<td>改的是原对象，调用方看得见</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>接收者决定方法集合——指针接收者只认指针，返回时别漏 <code>&amp;</code>。</strong></p>
+</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>错</strong>：把成功写成空字符串，例如 <code>func Divide(a, b int) (int, string)</code>，成功回 <code>""</code>、失败回一句提示。这相当于自建一套没人遵守的约定，调用方只能靠文本比对，消息一改逻辑就断，也装不下结构化信息。<br /><strong>对</strong>：返回 <code>error</code>，成功给 <code>nil</code>，失败给错误值，调用方统一判 <code>err != nil</code>。</li>
+<li><strong>错</strong>：<code>Error()</code> 写在 <code>*DivideError</code> 上，返回值却写 <code>dData</code>。<code>DivideError</code> 值类型的方法集合里没有 <code>Error()</code>，它不满足 <code>error</code>，编译直接报错。<br /><strong>对</strong>：返回 <code>&amp;dData</code>；或者把接收者改成值接收者 <code>func (de DivideError) Error() string</code>，此时值和指针都能当 <code>error</code> 用。</li>
+<li><strong>错</strong>：<code>v, _ := Sqrt(-4)</code> 把错误丢掉，再拿 <code>0</code> 往下算。这是 bug 的温床。<br /><strong>对</strong>：先看 <code>err</code>，非 nil 就处理或往上抛，别让错误值静默消失。</li>
+<li><strong>错</strong>：用 <code>err.Error() == "divider is zero"</code> 判断错误种类。<br /><strong>对</strong>：用 <code>errors.Is</code> 比对预定义的错误值，或用 <code>errors.As</code> 把错误还原成 <code>*DivideError</code> 再读字段。</li>
+</ul>
+<details>
+<summary>先想 10 秒：为什么不建议拿 <code>err.Error()</code> 的文本判断错误类型？</summary>
+<p>文本属于展示层，是给人看的：改措辞、加前缀、包一层都会变。类型和字段属于结构信息，稳定可判定。<code>errors.As</code> 正是利用接口值里记录的那格「动态类型」来做还原。</p>
+</details>
+</p>
+<h2>再深入一点：错误的识别与包装</h2>
+<p>一个错误从底层往上穿过好几层调用时，通常希望两头都要：既保留原始错误，又添上「在哪一步失败的」这种上下文。做法是用 <code>fmt.Errorf</code> 配 <code>%w</code> 把原错误包起来（wrap），上层再用 <code>errors.Is</code> / <code>errors.As</code> 穿过多层包装去找它。这不是另一套机制，仍然建立在同一个 <code>error</code> 接口之上：包装后的值本身也是实现了 <code>Error()</code> 的类型，只不过额外记住了「我被谁包着」。</p>
+<table>
+<thead>
+<tr>
+<th>需求</th>
+<th>写法</th>
+<th>要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>造一个可精确比对的固定错误</td>
+<td><code>var ErrDividerZero = errors.New("divider is zero")</code></td>
+<td>这种预定义值常被称为哨兵错误</td>
+</tr>
+<tr>
+<td>加文字同时保留原错误</td>
+<td><code>fmt.Errorf("divide %d by %d: %w", a, b, err)</code></td>
+<td>只有 <code>%w</code> 会建立包装链；Go 1.20 起一条消息可含多个 <code>%w</code></td>
+</tr>
+<tr>
+<td>只加文字、断开链</td>
+<td><code>fmt.Errorf("divide failed: %v", err)</code></td>
+<td>原始错误被丢弃，上层 <code>Is</code>/<code>As</code> 穿不过这一层</td>
+</tr>
+<tr>
+<td>沿链比对错误值</td>
+<td><code>errors.Is(err, ErrDividerZero)</code></td>
+<td>逐层解开包装去找目标</td>
+</tr>
+<tr>
+<td>沿链还原具体类型</td>
+<td><code>errors.As(err, &amp;target)</code></td>
+<td><code>target</code> 要传「具体类型的指针」那种变量</td>
+</tr>
+<tr>
+<td>取给人看的文字</td>
+<td><code>err.Error()</code></td>
+<td>只用于打印和日志，不用于判断种类</td>
+</tr>
+<tr>
+<td>让自定义错误也能被穿透</td>
+<td>给结构体加 <code>Unwrap() error</code> 方法</td>
+<td>这是可选接口 <code>interface{ Unwrap() error }</code>，不是 <code>error</code> 本身的要求</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>造错用 <code>errors.New</code>，带上文用 <code>%w</code>，判值用 <code>errors.Is</code>，取类型用 <code>errors.As</code>，文字只留给人看。</strong></p>
+</p>
+<h2>一句话记住</h2>
+<p>Go 的错误就是一个「必须能自报家门（<code>Error() string</code>）」的接口值：非 nil 说明出了事，nil 说明没出事；别用字符串或错误码去顶替它。</p>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://pkg.go.dev/errors">pkg.go.dev：errors 包（<code>errors.New</code>、<code>errors.Is</code>、<code>errors.As</code>、<code>%w</code> 包装）</a></li>
+<li><a href="https://pkg.go.dev/builtin#error">pkg.go.dev：内置 <code>error</code> 接口的规范定义</a></li>
+<li><a href="https://go.dev/blog/error-handling-and-go">Go 官方博客：Error Handling and Go</a></li>
+<li><a href="https://go.dev/doc/">go.dev/doc：Go 官方文档总入口</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/error/exception">cppreference 中文：异常与错误处理（对比其他语言的思路）</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/go-error-handling/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/go-error-handling/" title="Go 错误处理" target="_blank" rel="external">https://www.pingquan.vip/go-error-handling/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3073/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3073/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3075/" title="Go 语言反射(Reflect)"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3071/" title="Go 语言接口"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

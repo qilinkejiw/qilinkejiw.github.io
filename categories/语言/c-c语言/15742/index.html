@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>动态库静态分析 | 麒麟科技</title>
+  <meta name="description" content="面向刚开始链接第三方库的 C/C++ 学习者：先分清“编译期…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="动态库静态分析">
+  <meta property="og:url" content="https://www.pingquan.vip/%e5%8a%a8%e6%80%81%e5%ba%93%e9%9d%99%e6%80%81%e7%9c%8b/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="面向刚开始链接第三方库的 C/C++ 学习者：先分清“编译期…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/%e5%8a%a8%e6%80%81%e5%ba%93%e9%9d%99%e6%80%81%e7%9c%8b/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/e58aa8e68081e5ba93e99d99e68081e79c8b-diagram.png">
+  <meta property="article:published_time" content="2018-10-18T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T04:01:00">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="C++进阶">
+  <meta property="article:tag" content="动态库">
+  <meta property="article:tag" content="工程实践">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/e58aa8e68081e5ba93e99d99e68081e79c8b-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-15742" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/%e5%8a%a8%e6%80%81%e5%ba%93%e9%9d%99%e6%80%81%e7%9c%8b/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">动态库静态分析</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/%e5%8a%a8%e6%80%81%e5%ba%93%e9%9d%99%e6%80%81%e7%9c%8b/" target="_blank">
+            <time datetime="2018-10-18T09:00:00" itemprop="datePublished">2018-10-18</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c%e8%bf%9b%e9%98%b6/" rel="tag" target="_blank">C++进阶</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%8a%a8%e6%80%81%e5%ba%93/" rel="tag" target="_blank">动态库</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%b7%a5%e7%a8%8b%e5%ae%9e%e8%b7%b5/" rel="tag" target="_blank">工程实践</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/%e5%8a%a8%e6%80%81%e5%ba%93%e9%9d%99%e6%80%81%e7%9c%8b/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/%e5%8a%a8%e6%80%81%e5%ba%93%e9%9d%99%e6%80%81%e7%9c%8b/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/%e5%8a%a8%e6%80%81%e5%ba%93%e9%9d%99%e6%80%81%e7%9c%8b/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>面向刚开始链接第三方库的 C/C++ 学习者：先分清“编译期要什么、运行期要什么”，再用一个小库动手走一遍，最后把 Windows 的 LIB/DLL 用法串起来。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能说出 <code>.h</code>、<code>.lib</code>、<code>.dll</code> 分别服务于编译、链接、运行中的哪一步。</li>
+<li>能解释静态链接和动态链接在体积、内存、升级、发布上的差别。</li>
+<li>能写出一段含 <code>LoadLibrary</code>、<code>GetProcAddress</code>、<code>FreeLibrary</code> 的显式链接代码，并处理空句柄。</li>
+<li>遇到“找不到 DLL”或 <code>unresolved external symbol</code> 时，能按文件角色定位问题。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/e58aa8e68081e5ba93e99d99e68081e79c8b-diagram.png" alt="先建立直觉：买书回家，还是只记索书号（示意图）" width="2000" height="1360" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：买书回家，还是只记索书号</figcaption></figure>
+<h2>先建立直觉：买书回家，还是只记索书号</h2>
+<p>静态库像把需要的章节整本复印，塞进你自己的程序里；动态库像图书馆只给你一张写有馆藏号和索书号的卡片，真正读的时候再去书架上取。所谓“库”，本质是别人已经编译好的一批函数和数据。</p>
+<p>Windows 的 <code>lib</code> 有两种面孔：静态 LIB 本身装着函数机器码；动态链接配套的“导入 LIB”通常很小，只记录函数名称和入口位置，真正的机器码在 DLL 里。</p>
+<details>
+<summary>先想 10 秒：同一个函数被 10 个进程使用，动态链接为何常更省内存？</summary>
+<p>静态链接会把同一份机器码复制进 10 个进程，内存和磁盘都出现 10 份；动态链接只要系统保留一份 DLL 代码，各进程只需保存跳到它的入口信息。</p>
+</details>
+<h2>从最简单的用法开始</h2>
+<p>先做一个静态库。下面三个文件分开：头文件给调用方看声明，实现文件编译成目标文件，主程序负责调用。</p>
+<p class="wap-env-note" data-smartfix-env-note="1"><strong>运行环境说明：</strong>需要 readelf/nm/objdump 等动态库分析工具与已构建的 .so 产物。 因此本文代码块以静态展示为主，不在实训台生成运行按钮。</p>
+<pre><code class="language-cpp">// mymath.h
+#pragma once
+int square(int x);
+
+// mymath.cpp
+#include "mymath.h"
+int square(int x) { return x * x; }
+
+// main.cpp
+#include &lt;iostream&gt;
+#include "mymath.h"
+int main() {
+    std::cout &lt;&lt; square(5) &lt;&lt; "n";
+    return 0;
+}</code></pre>
+<p>在本地环境执行 <code>g++ -c mymath.cpp -o mymath.o</code> 得到目标文件，再执行 <code>ar rcs libmymath.a mymath.o</code> 把它打包成库；Windows 的 VC 静态库工程编译后生成 <code>.lib</code>，思路一致。最后用 <code>g++ main.cpp -L. -lmymath -o app</code> 链接，运行 <code>./app</code> 输出：</p>
+<pre><code class="language-text">25</code></pre>
+<h2>再往下看：链接器要的是地址</h2>
+<p>编译只把每个源文件变成机器码目标文件 <code>obj</code>；调用 <code>square</code> 时，这个 <code>obj</code> 还不知道 <code>square</code> 的最终位置。链接器负责补上位置：静态链接把实现复制进 <code>exe</code>；动态链接则在 <code>exe</code> 里留下 DLL 函数的入口信息，等运行时再填。</p>
+<p>所以动态链接需要三个文件配合：<code>.h</code> 提供函数声明；导入 <code>.lib</code> 提供链接时找函数的入口信息；<code>.dll</code> 在运行时提供真实代码。静态链接则主要靠 <code>.h</code> 和静态 <code>.lib</code>。</p>
+<details>
+<summary>先想 10 秒：导入 LIB 里到底有没有函数实现？</summary>
+<p>没有。动态链接的导入 LIB 只保存被导出函数的名称和入口信息，函数机器码在 DLL 中；只有静态 LIB 才直接保存 obj 机器码集合。</p>
+</details>
+<h2>对比</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>静态库 LIB</th>
+<th>动态链接组合：导入 LIB + DLL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>文件里装什么</td>
+<td>obj 机器码集合</td>
+<td>LIB 装名称/入口索引，DLL 装实现</td>
+</tr>
+<tr>
+<td>链接时发生什么</td>
+<td>把被引用函数复制进 exe</td>
+<td>只写入定位 DLL 函数所需信息</td>
+</tr>
+<tr>
+<td>运行时依赖</td>
+<td>无</td>
+<td>必须能找到 DLL</td>
+</tr>
+<tr>
+<td>体积与共享</td>
+<td>exe 偏大，多进程各存一份</td>
+<td>exe 较小，实现通常可共享</td>
+</tr>
+<tr>
+<td>发布与升级</td>
+<td>改库后常需重发 exe</td>
+<td>多数情况只换 DLL</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：编译看头文件，链接看 LIB，运行看 DLL；导入 LIB 是地址簿，不是函数本体。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>隐式链接</th>
+<th>显式链接</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>需要文件</td>
+<td><code>.h</code> + <code>.lib</code> + <code>.dll</code></td>
+<td>只需 <code>.dll</code></td>
+</tr>
+<tr>
+<td>函数地址何时确定</td>
+<td>链接期写入入口信息，程序加载时定位</td>
+<td>运行期调用 <code>GetProcAddress</code> 查找</td>
+</tr>
+<tr>
+<td>调用方式</td>
+<td>像普通函数一样直接调用</td>
+<td>先取函数指针，强转签名后调用</td>
+</tr>
+<tr>
+<td>找不到 DLL/函数时</td>
+<td>程序启动阶段加载失败</td>
+<td>可检查 <code>NULL</code> 并自行降级处理</td>
+</tr>
+<tr>
+<td>适用场景</td>
+<td>启动即必需、接口稳定</td>
+<td>插件、可选组件、动态加载</td>
+</tr>
+<tr>
+<td>典型接入点</td>
+<td>链接器设置或 <code>#pragma comment(lib, ...)</code></td>
+<td><code>LoadLibrary</code> + <code>GetProcAddress</code> + <code>FreeLibrary</code></td>
+</tr>
+</tbody>
+</table>
+<p>口诀：必须用就隐式，可选加载就显式；显式三步——取句柄、找函数、释放库。</p>
+<h2>实战：Windows 下链接 DLL 的两种姿势</h2>
+<h3>隐式链接</h3>
+<p>适合启动时就确定要用哪个 DLL：工程链接器里加入 <code>.lib</code>，或在源代码写 <code>pragma</code>；同时把 <code>.dll</code> 放到可被找到的目录，并包含 <code>.h</code>。</p>
+<pre><code class="language-cpp">#include "DLLSample.h"
+#pragma comment(lib, "DLLSample.lib")
+
+int main() {
+    TestDLL(123);
+    return 0;
+}</code></pre>
+<p>假设 <code>DLLSample.dll</code> 中的 <code>TestDLL</code> 打印参数，本地 Windows/MSVC 编译运行后输出：<code>123</code>。</p>
+<h3>显式链接</h3>
+<p>不需要 <code>.lib</code> 和 <code>.h</code>，只要 <code>.dll</code>；运行期自己找函数地址，适合插件、可选组件。下面代码在本地 Windows/MSVC 环境编译。</p>
+<pre><code class="language-cpp">#include &lt;windows.h&gt;
+#include &lt;iostream&gt;
+
+typedef void (*DLLFunc)(int);
+
+int main() {
+    HINSTANCE h = LoadLibrary("DLLSample.dll");
+    if (h == NULL) {
+        std::cerr &lt;&lt; "load failedn";
+        return 1;
+    }
+    DLLFunc f = (DLLFunc)GetProcAddress(h, "TestDLL");
+    if (f == NULL) {
+        std::cerr &lt;&lt; "function not foundn";
+        FreeLibrary(h);
+        return 1;
+    }
+    f(123);
+    FreeLibrary(h);
+    return 0;
+}</code></pre>
+<p>预期输出仍是 <code>123</code>。</p>
+<h2>易错点</h2>
+<ul>
+<li><strong>先错：</strong>只用 <code>#include "DLLSample.h"</code> 却不链接导入 LIB，出现 <code>unresolved external symbol</code>。<strong>后对：</strong>在项目链接设置加 <code>.lib</code>，或写 <code>#pragma comment(lib, "DLLSample.lib")</code>。</li>
+<li><strong>先错：</strong><code>LoadLibrary</code> 或 <code>GetProcAddress</code> 返回 NULL 仍继续调用。<strong>后对：</strong><code>LoadLibrary</code> 失败说明没有有效句柄，应报错退出；<code>GetProcAddress</code> 失败则先 <code>FreeLibrary</code> 再退出。</li>
+<li><strong>先错：</strong>认为发布动态程序时还必须带 <code>.h</code> 和 <code>.lib</code>。<strong>后对：</strong>编译、链接完成后，发布只需要 <code>exe</code> 和 <code>dll</code>。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>API</th>
+<th>作用</th>
+<th>传入</th>
+<th>成功返回</th>
+<th>失败处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LoadLibrary</code></td>
+<td>加载 DLL 并取得模块句柄</td>
+<td>DLL 路径或名称</td>
+<td>有效 <code>HINSTANCE</code></td>
+<td>返回 <code>NULL</code>，应立即报错退出</td>
+</tr>
+<tr>
+<td><code>GetProcAddress</code></td>
+<td>按名称获取导出函数指针</td>
+<td>句柄 + 函数名字符串</td>
+<td>有效函数指针</td>
+<td>返回 <code>NULL</code>，先 <code>FreeLibrary</code> 再退出</td>
+</tr>
+<tr>
+<td><code>FreeLibrary</code></td>
+<td>释放 DLL 占用的资源</td>
+<td>已获得的模块句柄</td>
+<td>非 0 值</td>
+<td>返回 0，按业务记录或处理</td>
+</tr>
+</tbody>
+</table>
+<p>要点：拿到句柄和函数指针后都要先判 <code>NULL</code>；成功加载就必须配对一次 <code>FreeLibrary</code>。</p>
+<h2>再深入一点：Windows 怎样找到 DLL</h2>
+<p><code>LoadLibrary</code> 可传入完整路径；若不指定，隐式链接和显式链接都按 Windows 的顺序搜索：</p>
+<ol>
+<li>包含 exe 的目录</li>
+<li>当前目录</li>
+<li>Windows 系统目录</li>
+<li>16 位系统目录</li>
+<li>Windows 目录</li>
+<li>Path 环境变量中的目录</li>
+</ol>
+<p><code>HINSTANCE</code> 是 DLL 实例的句柄；<code>LoadLibrary</code> 用名称获得句柄。<code>GetProcAddress</code> 用句柄加函数名返回函数指针，因此必须强转成与真实函数一致的签名，再用函数指针调用。最后 <code>FreeLibrary</code> 释放 DLL 占用的资源。</p>
+<details>
+<summary>先想 10 秒：为什么把 DLL 放到 exe 同级目录最省心？</summary>
+<p>因为搜索顺序第一项就是 exe 所在目录，程序启动时最先能找到它，不容易被同名或旧版本 DLL 干扰。</p>
+</details>
+<h2>一句话记住</h2>
+<blockquote><p>静态库复制代码，动态库只留入口：编译缺头文件、链接缺 LIB、运行缺 DLL；拿到 NULL 先判断，用完 DLL 要释放。</p></blockquote>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/">C++ 语言与标准库参考</a></li>
+<li><a href="http://www.cppblog.com/amazon/archive/2011/07/20/95318.html">Windows 下 LIB 与 DLL 的原始说明</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：15742），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/%e5%8a%a8%e6%80%81%e5%ba%93%e9%9d%99%e6%80%81%e7%9c%8b/" title="动态库静态分析" target="_blank" rel="external">https://www.pingquan.vip/%e5%8a%a8%e6%80%81%e5%ba%93%e9%9d%99%e6%80%81%e7%9c%8b/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/15742/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/15742/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2565/" title="C++ std::log10 函数（对照 Python math.log10）"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/15694/" title="(int&amp;)a 与 (int)a 的区别"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

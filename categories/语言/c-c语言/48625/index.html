@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>constexpr 与 type traits：编译期求值和模板元编程的实现 | 麒麟科技</title>
+  <meta name="description" content="学完你能做什么 能判断一个 constexpr 调用会在编译期折叠，还是可能生成运行时代码。 能写出符合 C++11 限制的 constexpr 函数，并用 static_assert 锁定结果。 能手写 integ…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="constexpr 与 type traits：编译期求值和模板元编程的实现">
+  <meta property="og:url" content="https://www.pingquan.vip/cpp11-v2-constexpr-traits/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="学完你能做什么 能判断一个 constexpr 调用会在编译期折叠，还是可能生成运行时代码。 能写出符合 C++11 限制的 constexpr 函数，并用 static_assert 锁定结果。 能手写 integ…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/cpp11-v2-constexpr-traits/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-constexpr-traits-diagram.png">
+  <meta property="article:published_time" content="2021-06-22T09:00:00">
+  <meta property="article:modified_time" content="2026-11-09T05:58:46">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++11">
+  <meta property="article:tag" content="constexpr">
+  <meta property="article:tag" content="type_traits">
+  <meta property="article:tag" content="模板元编程">
+  <meta property="article:tag" content="编译期">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-constexpr-traits-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-48625" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/cpp11-v2-constexpr-traits/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">constexpr 与 type traits：编译期求值和模板元编程的实现</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/cpp11-v2-constexpr-traits/" target="_blank">
+            <time datetime="2021-06-22T09:00:00" itemprop="datePublished">2021-06-22</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c11/" rel="tag" target="_blank">C++11</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/constexpr/" rel="tag" target="_blank">constexpr</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/type_traits/" rel="tag" target="_blank">type_traits</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%a8%a1%e6%9d%bf%e5%85%83%e7%bc%96%e7%a8%8b/" rel="tag" target="_blank">模板元编程</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%96%e8%af%91%e6%9c%9f/" rel="tag" target="_blank">编译期</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/cpp11-v2-constexpr-traits/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/cpp11-v2-constexpr-traits/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/cpp11-v2-constexpr-traits/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>写给已经会写 C++11、但想弄懂“编译器与标准库到底做了什么”的读者：读完你能把 constexpr 的编译期求值链路和 type traits 的模板元函数机制讲清楚，并能手写一套迷你 traits。</em></p>
+<h2>学完你能做什么</h2>
+</p>
+<ul>
+<li>能判断一个 constexpr 调用会在编译期折叠，还是可能生成运行时代码。</li>
+<li>能写出符合 C++11 限制的 constexpr 函数，并用 static_assert 锁定结果。</li>
+</p>
+<li>能手写 integral_constant、is_same、conditional、enable_if、is_pointer。</li>
+</p>
+<li>能用 enable_if 让指针与非指针实参走不同重载，并说清 SFINAE 发生在哪一步。</li>
+<li>能区分语言标准规则、编译器常见实现和标准库实现策略。</li>
+</ul>
+<h2>先建立直觉：编译期的“函数调用”是一次配方演算</h2>
+<p>把 constexpr 想成“允许在翻译期执行的函数”，把 type traits 想成“吃类型、吐类型或布尔值的函数”。普通函数处理运行期的值；这两者处理编译期已经确定的信息。编译器在前端拿到语法树后，如果某个表达式的输入全是常量，就可以直接算出结果，把整棵子树替换成一个字面量。类型层面的计算则靠模板实例化：代入实参，选择主模板或偏特化，最后得到 <code>::type</code> 或 <code>::value</code>。</p>
+<p>先记住三层分工。语言标准规定“哪些表达式算常量表达式”“constexpr 函数允许长什么样”；编译器决定“在哪一步求值、是否保留函数体”；标准库决定“用偏特化、SFINAE 还是编译器内建来实现某个 trait”。后两层都可能有实现差异，不能把某家编译器的做法直接说成标准。</p>
+<h2>从最小例子开始</h2>
+<p>下面是一个 C++11 合法的 constexpr 函数。它只有一条 return，用条件运算符递归：</p>
+<pre><code class="language-cpp">constexpr int factorial(int n) {
+    return n &lt;= 1 ? 1 : n * factorial(n - 1);
+}
+
+constexpr int f5 = factorial(5);
+static_assert(f5 == 120, "5! should be 120");</code></pre>
+<p>这里有三条规则同时在起作用。第一，形参和返回类型都是字面类型，这里是 <code>int</code>；字面类型粗略说就是标量、引用，或满足 constexpr 构造、平凡析构等条件的类类型。第二，函数体满足 C++11 的限制：除一条 return 外，只允许空语句、<code>static_assert</code>、<code>typedef</code>/<code>using</code> 等少数声明，不能有局部变量、循环、if/switch 语句。第三，<code>f5</code> 的初始化器是常量表达式，所以编译器必须在翻译期算出 120；<code>constexpr</code> 变量还隐含 <code>const</code>，之后不能赋值。</p>
+<p>如果换成运行期输入，<code>int n = 5; int r = factorial(n);</code>，<code>n</code> 不是常量表达式。标准不再要求编译期求值，常见编译器会为 <code>factorial</code> 生成普通函数体，运行时压栈、递归、返回。同一个声明因此有两条路径：常量语境下折叠，运行期语境下调用。注意，“常量语境下一定折叠”是标准要求；“非必须语境下也提前折叠、且不生成函数体”是常见实现，不是标准强制。</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-constexpr-traits-diagram.png" alt="原理：编译器与标准库做了什么（示意图）" width="2000" height="1280" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：原理：编译器与标准库做了什么</figcaption></figure>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>integral_constant</th>
+<th>偏特化</th>
+<th>SFINAE / enable_if</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>解决的问题</td>
+<td>把编译期值编码进类型</td>
+<td>按类型形状或非类型参数选择实现</td>
+<td>让不满足条件的候选静默退出</td>
+</tr>
+<tr>
+<td>关键写法</td>
+<td>类模板 + static constexpr value</td>
+<td>主模板 + 更具体的偏特化</td>
+<td>主模板无 type，true 特化才有 type</td>
+</tr>
+<tr>
+<td>典型 trait</td>
+<td>true_type、false_type（C++17 的 bool_constant）</td>
+<td>is_same、is_pointer、conditional</td>
+<td>enable_if、检测惯用法</td>
+</tr>
+<tr>
+<td>条件不满足时</td>
+<td>类型仍存在，只是 value 为 false</td>
+<td>回落到主模板</td>
+<td>替换失败，候选被移除</td>
+</tr>
+<tr>
+<td>主要代价</td>
+<td>每个值一个类型，实例化增多</td>
+<td>模式匹配与实例化成本</td>
+<td>诊断变长，位置敏感</td>
+</tr>
+</tbody>
+</table>
+<h2>原理：编译器与标准库做了什么</h2>
+<p>先看 constexpr 的链路。词法/语法分析把源码变成语法树；语义分析遇到调用表达式时，会尝试常量求值。求值器为形参建立绑定，计算实参，再执行函数体，得到一个编译期值。若表达式位于必须常量的位置，例如数组长度、模板实参、<code>static_assert</code> 条件或 constexpr 变量初始化，求值失败就是编译错误；若只是普通初始化，失败则退回运行时调用。</p>
+<pre><code class="language-cpp">// 语义分析中的常量求值（伪代码）
+Value eval(Expr e) {
+    if (e is integer_literal) return e.value;
+    if (e is constexpr_call) {
+        Env env = bind(e.function.params, eval_all(e.args));
+        return eval(e.function.body, env);
+    }
+    throw NotAConstantExpression{};
+}</code></pre>
+<p>求值成功后，语法树中的调用子树可以被替换成常量，这叫常量折叠。常见实现中，若一个 constexpr 函数只在编译期被使用、没有被 odr-use（例如没有取地址、没有产生需要链接的引用），就不必生成独立的机器码；若运行期也调用，就按普通函数生成函数体。标准只要求“可用于常量表达式”，并不规定代码生成策略，所以“没有运行时代码”要写成常见实现，而不是语言规则。</p>
+<p>内存上，<code>constexpr int f5 = 120;</code> 通常直接折叠成立即数，不一定在数据段留下独立存储；只有被取地址、被绑定到引用等需要实体的情况，实现才可能需要安排存储。命名空间作用域的 const 对象通常具有内部链接；函数体是否保留则取决于是否被 odr-use 以及编译器/链接器的优化策略。具体布局仍由实现定义。static_assert 是声明，不是运行期语句；语义分析检查条件是否为常量表达式，条件为假就立即诊断。条件依赖模板参数时，检查推迟到实例化，从而在具体类型代入后给出清晰错误。C++11 要求提供诊断字符串，C++17 起可省略。</p>
+</p>
+<p>type traits 不执行函数，而是实例化类模板。最底层是 <code>integral_constant&lt;T, v&gt;</code>，它把值 <code>v</code> 编码进类型：<code>integral_constant&lt;bool, true&gt;</code> 和 <code>integral_constant&lt;bool, false&gt;</code> 是两个不同的空类，各自带一个静态 constexpr 成员 <code>value</code>；运行期对象大小至少为 1，但不携带值字段。偏特化就是对模板的一部分参数做更具体的匹配：<code>is_same</code> 主模板继承 false_type，<code>is_same&lt;A, A&gt;</code> 继承 true_type；<code>conditional</code> 主模板给 T，<code>conditional&lt;false, T, F&gt;</code> 给 F；<code>is_pointer</code> 主模板为 false，<code>is_pointer&lt;T*&gt;</code> 为 true。标准库常为带 cv 限定的指针写更多特化，也可能用编译器内建（不同实现名字不同）加速，但对外语义仍由标准规定。</p>
+<p><code>enable_if</code> 把“条件不满足”变成“这个候选不存在”。主模板没有 <code>type</code>，只有 <code>enable_if&lt;true, T&gt;</code> 才有 <code>typedef T type</code>。当它出现在函数模板的返回类型或模板参数默认值中，条件为假时替换失败；这种失败发生在立即上下文里，按 SFINAE（替换失败不是错误）规则只是把候选从重载集中移除，不报错。若写在函数体里，失败发生在实例化后的函数体中，不属于立即上下文，通常就是硬错误。</p>
+<details>
+<summary>先想 10 秒：为什么 constexpr 函数可以既编译期又运行期？</summary>
+<p>因为 constexpr 描述的是“这声明有资格参与常量求值”，不是“只能编译期执行”。同一份函数体，常量语境由求值器解释执行，运行期语境由代码生成器编译成普通函数。</p>
+</details>
+<p>代价也要说清。常量求值消耗编译时间，递归深度和求值步数常有实现上限；模板实例化会为每组实参生成类型，过度使用 traits 会拉长编译、放大错误信息；enable_if 还会让重载集和诊断变复杂。它们换来的是运行期零开销或更早的错误发现。</p>
+<h2>自己动手：实现一个简化版</h2>
+<p>下面这份程序只实现任务要求的核心：constexpr 阶乘、编译期断言、五个迷你 trait，以及用 enable_if 分流指针与非指针。它符合 C++11，不依赖 C++14/17 的 <code>make_unique</code>、<code>decltype(auto)</code>、泛型 lambda、初始化捕获或折叠表达式。用 <code>g++ -std=c++11 -Wall -Wextra -pedantic</code> 即可编译。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+namespace mini {
+
+template&lt;class T, T v&gt;
+struct integral_constant {
+    static constexpr T value = v;
+    typedef T value_type;
+    typedef integral_constant type;
+    constexpr operator value_type() const noexcept { return value; }
+    constexpr value_type operator()() const noexcept { return value; }
+};
+
+typedef integral_constant&lt;bool, true&gt; true_type;
+typedef integral_constant&lt;bool, false&gt; false_type;
+
+template&lt;class A, class B&gt;
+struct is_same : false_type {};
+
+template&lt;class A&gt;
+struct is_same&lt;A, A&gt; : true_type {};
+
+template&lt;bool B, class T, class F&gt;
+struct conditional { typedef T type; };
+
+template&lt;class T, class F&gt;
+struct conditional&lt;false, T, F&gt; { typedef F type; };
+
+template&lt;bool B, class T = void&gt;
+struct enable_if {};
+
+template&lt;class T&gt;
+struct enable_if&lt;true, T&gt; { typedef T type; };
+
+template&lt;class T&gt;
+struct is_pointer : false_type {};
+
+template&lt;class T&gt;
+struct is_pointer&lt;T*&gt; : true_type {};
+
+} // namespace mini
+
+constexpr int factorial(int n) {
+    return n &lt;= 1 ? 1 : n * factorial(n - 1);
+}
+
+static_assert(factorial(5) == 120, "5! must be 120");
+static_assert(mini::is_same&lt;int, int&gt;::value, "int is int");
+static_assert(!mini::is_same&lt;int, long&gt;::value, "int is not long");
+static_assert(mini::is_same&lt;mini::conditional&lt;true, int, double&gt;::type, int&gt;::value,
+              "conditional must pick int");
+static_assert(mini::is_same&lt;mini::conditional&lt;false, int, double&gt;::type, double&gt;::value,
+              "conditional must pick double");
+static_assert(mini::is_pointer&lt;int*&gt;::value, "int* is a pointer");
+static_assert(!mini::is_pointer&lt;int&gt;::value, "int is not a pointer");
+
+template&lt;class T&gt;
+typename mini::enable_if&lt;!mini::is_pointer&lt;T&gt;::value, int&gt;::type
+kind(T) { return 1; }
+
+template&lt;class T&gt;
+typename mini::enable_if&lt;mini::is_pointer&lt;T&gt;::value, int&gt;::type
+kind(T) { return 2; }
+
+int main() {
+    constexpr int compile_time = factorial(5);
+
+    volatile int n = 5;
+    int run_time = factorial(n);
+
+    int x = 0;
+    mini::integral_constant&lt;int, 42&gt; answer;
+
+    std::cout &lt;&lt; "factorial(5) compile-time = " &lt;&lt; compile_time &lt;&lt; '\n';
+    std::cout &lt;&lt; "factorial(n) run-time     = " &lt;&lt; run_time &lt;&lt; '\n';
+    std::cout &lt;&lt; "kind(42)   = " &lt;&lt; kind(42) &lt;&lt; '\n';
+    std::cout &lt;&lt; "kind(&amp;x)   = " &lt;&lt; kind(&amp;x) &lt;&lt; '\n';
+    std::cout &lt;&lt; "answer     = " &lt;&lt; answer() &lt;&lt; '\n';
+}</code></pre>
+<p>预期输出：</p>
+<pre><code class="language-text">factorial(5) compile-time = 120
+factorial(n) run-time     = 120
+kind(42)   = 1
+kind(&amp;x)   = 2
+answer     = 42</code></pre>
+<p>阅读顺序建议：先看 <code>integral_constant</code>，它把 true/false 变成类型；再看 <code>is_same</code> 的 <code>&lt;A, A&gt;</code> 偏特化；然后看 <code>conditional</code> 如何按 bool 选类型；最后看两个 <code>kind</code> 重载：返回类型里的 <code>enable_if</code> 让不满足条件的那一个在替换阶段消失。<code>volatile</code> 阻止了对 <code>n</code> 的常量传播，因此第二次阶乘调用走运行期路径。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>constexpr</th>
+<th>const</th>
+<th>#define</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>本质</td>
+<td>可用于常量表达式的声明</td>
+<td>初始化后只读的对象</td>
+<td>预处理阶段的文本替换</td>
+</tr>
+<tr>
+<td>初始化时机</td>
+<td>变量必须由常量表达式初始化</td>
+<td>可以运行期初始化</td>
+<td>预处理期替换，无初始化概念</td>
+</tr>
+<tr>
+<td>类型与作用域</td>
+<td>有类型，遵循 C++ 作用域</td>
+<td>有类型，遵循 C++ 作用域</td>
+<td>无类型，纯文本范围</td>
+</tr>
+<tr>
+<td>作模板实参 / 数组长度</td>
+<td>满足常量表达式即可</td>
+<td>仅当本身由常量表达式初始化且类型允许</td>
+<td>替换后可能可用，但不受类型检查</td>
+</tr>
+<tr>
+<td>预处理条件 #if</td>
+<td>不能</td>
+<td>不能</td>
+<td>可以</td>
+</tr>
+<tr>
+<td>诊断与调试</td>
+<td>有符号与类型信息</td>
+<td>有符号与类型信息</td>
+<td>展开后诊断，定位较难</td>
+</tr>
+<tr>
+<td>典型风险</td>
+<td>C++11 函数体限制多</td>
+<td>不保证编译期可用</td>
+<td>命名冲突、多次求值、无类型安全</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：常量能算就算，不能算就运行；值进类型，型靠特化，选靠替换。</p>
+<h2>对比：constexpr、const 与 #define；traits 的三种手法</h2>
+<h3>constexpr、const 与 #define</h3>
+<p><code>const</code> 的核心是“这个对象初始化后不能再改”，初始化可以发生在运行期；<code>constexpr</code> 的核心是“这个声明可以出现在常量表达式里”，变量必须由常量表达式初始化，并且隐含 const。两者不是强弱替代关系：运行期才知道的只读值只能用 const；要在编译期当模板实参、数组长度或 static_assert 条件，才需要 constexpr。</p>
+</p>
+<p><code>#define</code> 是预处理阶段的文本替换，没有类型、没有作用域、没有调试符号，也不参与重载；它能出现在 <code>#if</code> 里，constexpr 不能，因为预处理器根本不认识 C++ 声明。反过来说，宏容易产生多次求值、命名冲突和难以阅读的诊断，能用有类型的常量就不要用宏。</p>
+<h3>traits 的三种实现手法</h3>
+<p>偏特化负责“按类型形状分类”，例如 <code>is_same&lt;A, A&gt;</code>、<code>is_pointer&lt;T*&gt;</code>、<code>conditional&lt;false, T, F&gt;</code>；integral_constant 负责“把值编码成类型”，让 true 和 false 成为可被继承、可被匹配的类型；SFINAE 负责“条件不满足就不参与重载”，典型是 enable_if。三者经常组合：is_pointer 继承 true_type/false_type，enable_if 读取 is_pointer::value 来决定 type 是否存在。</p>
+</p>
+<h2>易错点：先错后对</h2>
+<h3>1. 把 C++11 constexpr 写得像普通函数</h3>
+<p>错：在函数体里声明局部变量或写 for 循环。C++11 只允许一条 return，循环和局部变量都不行。对：用递归和条件运算符表达；或者把循环留给运行期版本。C++14 才放宽为多语句、循环和局部变量。</p>
+</p>
+<h3>2. 忘了 constexpr 成员函数隐含 const</h3>
+<p>错：在 constexpr 成员函数里修改非静态成员。C++11 中 constexpr 非静态成员函数（构造函数除外）隐含 const，<code>this</code> 是 <code>const</code> 指针；需要修改状态的成员函数不能是 constexpr。C++14 取消了这条隐含 const 规则，但 C++11 代码要按 C++11 的规则写。</p>
+<h3>3. static_assert 用了运行期值</h3>
+<p>错：<code>int n = 5; static_assert(n == 5, "n");</code>。条件不是常量表达式，编译期无法判断。对：改成 <code>constexpr int n = 5;</code>，或把断言放进模板、等实例化后检查依赖类型的结果。</p>
+<h3>4. enable_if 放错位置</h3>
+</p>
+<p>错：把 <code>enable_if</code> 写在函数体里，指望条件为假时自动跳过这个重载。函数体不在替换的立即上下文中，实例化后就是硬错误。对：放在返回类型、模板参数默认值等签名位置，让失败发生在重载决策之前。</p>
+<details>
+<summary>先想 10 秒：为什么“签名位置”能触发 SFINAE？</summary>
+<p>因为编译器在形成候选函数类型时必须替换模板实参；这一步失败只会让候选无效。函数体要等候选被选中后才实例化，那时已经错过 SFINAE 的时机。</p>
+</details>
+<h3>5. 以为 C++11 有 if constexpr</h3>
+<p>C++11 没有 <code>if constexpr</code>，普通 <code>if</code> 的两个分支都会被编译。要做编译期分支，常用标签分派、重载或 enable_if；<code>if constexpr</code> 是 C++17 才加入的。</p>
+</p>
+<h2>边界与现代 C++</h2>
+<p>C++14 放宽了 constexpr：函数体可以有多条语句、局部变量、循环和多个 return；constexpr 成员函数不再隐含 const；还加入了变量模板。C++17 加入 <code>if constexpr</code>，让编译期分支可以直接写在函数体里，同时 <code>static_assert</code> 的诊断字符串可省略，标准库也普遍提供 <code>_v</code> 变量模板和 <code>std::bool_constant</code>。C++20 进一步引入 <code>consteval</code>（只能立即求值）和 <code>constinit</code>（要求静态初始化），并提供 <code>std::is_constant_evaluated</code> 来区分当前是否处于常量求值。</p>
+<p>但底层机制没有变：constexpr 仍然依赖前端的常量求值器，traits 仍然依赖模板代入、偏特化和 SFINAE。标准库可以把某些 trait 换成编译器内建，也可以用 <code>__has_builtin</code> 之类的扩展做条件编译；这些是实现策略，不是新增的语言规则。写 C++11 时要按 C++11 的限制思考，读现代标准库实现时则要知道它可能已经用了更新的语言设施。</p>
+<h2>一句话记住</h2>
+<p>constexpr 把值算在翻译期，traits 把类型算在翻译期；前者靠常量求值，后者靠模板代入与偏特化，enable_if 则把“不匹配”变成“不参与”。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://stroustrup.com/C++11FAQ.html">Stroustrup C++11 FAQ</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/constexpr">cppreference：constexpr</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/static_assert">cppreference：static_assert</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/types/integral_constant">cppreference：integral_constant</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/types/enable_if">cppreference：enable_if</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/header/type_traits">cppreference：type_traits</a></li>
+</ul>
+<p>其他参考：<a href="https://zhuanlan.zhihu.com/p/139515439" target="_blank" rel="noopener">知乎《C++11 新特性》</a>；<a href="https://github.com/YingnanHan/Analysis-of-the-Core-Features-of-Modern-C-Language/blob/main/03.05%20lambda%E8%A1%A8%E8%BE%BE%E5%BC%8F%E4%B8%AD%E7%9A%84%E7%B1%BB%E5%9E%8B%E6%8E%A8%E5%AF%BC/%E6%BA%90.cpp" target="_blank" rel="noopener">GitHub：lambda 表达式中的类型推导（源.cpp）</a>。</p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/?p=48625），并保留原文链接。</p>
+</div>
+</p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/cpp11-v2-constexpr-traits/" title="constexpr 与 type traits：编译期求值和模板元编程的实现" target="_blank" rel="external">https://www.pingquan.vip/cpp11-v2-constexpr-traits/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48625/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48625/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48847/" title="nullptr 与 enum class：类型安全在编译器里如何落地"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48624/" title="智能指针的实现：unique_ptr 的零开销与 shared_ptr 的控制块"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>/dev/shm 实战：tmpfs 容量、清理与高吞吐环形队列 | 麒麟科技</title>
+  <meta name="description" content="tmpfs 的容量、挂载选项、清理方式与高吞吐环形队列实现，含生产者消费者边界条件。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="/dev/shm 实战：tmpfs 容量、清理与高吞吐环形队列">
+  <meta property="og:url" content="https://www.pingquan.vip/dev-shm-guide/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="tmpfs 的容量、挂载选项、清理方式与高吞吐环形队列实现，含生产者消费者边界条件。">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/dev-shm-guide/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/io-06-ring.gif">
+  <meta property="article:published_time" content="2012-05-26T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T05:06:34">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="/dev/shm">
+  <meta property="article:tag" content="Linux">
+  <meta property="article:tag" content="tmpfs">
+  <meta property="article:tag" content="共享内存">
+  <meta property="article:tag" content="环形队列">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/io-06-ring.gif">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-43324" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/dev-shm-guide/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">/dev/shm 实战：tmpfs 容量、清理与高吞吐环形队列</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/dev-shm-guide/" target="_blank">
+            <time datetime="2012-05-26T09:00:00" itemprop="datePublished">2012-05-26</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/dev-shm/" rel="tag" target="_blank">/dev/shm</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/linux/" rel="tag" target="_blank">Linux</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/tmpfs/" rel="tag" target="_blank">tmpfs</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%85%b1%e4%ba%ab%e5%86%85%e5%ad%98/" rel="tag" target="_blank">共享内存</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%8e%af%e5%bd%a2%e9%98%9f%e5%88%97/" rel="tag" target="_blank">环形队列</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/dev-shm-guide/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/dev-shm-guide/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/dev-shm-guide/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p class="ioc-lead">/dev/shm 是最容易被低估的“高速中转站”：它就是一个 tmpfs，文件内容在内存里，读写不经过磁盘。但把它当磁盘用，迟早会遇到容量、清理和持久化问题；把它当成共享内存的载体，才能发挥它的价值。</p>
+<figure class="ioc-figure">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/io-06-ring.gif" alt="/dev/shm 上的生产者消费者环形队列" width="1200" height="675" loading="lazy" decoding="async"><figcaption>动图：生产者写 slot、消费者读 slot，head/tail 用原子变量推进；环形队列适合固定大小记录的跨进程传输。</figcaption></figure>
+<h2 id="tmpfs">tmpfs 是什么</h2>
+<p><code>/dev/shm</code> 通常挂载为 tmpfs。tmpfs 的文件页放在内存里，空间不足时可能换出到 swap；它不保证持久化，重启后内容消失。它适合：</p>
+<ul>
+<li>进程间共享临时数据。</li>
+<li>高吞吐的队列、缓存、索引。</li>
+<li>需要文件接口但不想落盘的中间结果。</li>
+</ul>
+<p>它不适合：</p>
+<ul>
+<li>需要跨重启保存的数据。</li>
+<li>无上限的大文件。</li>
+<li>需要 <code>mmap</code> 之外复杂文件语义的场景（某些 tmpfs 不支持全部特性）。</li>
+</ul>
+<h2 id="_1">容量与挂载选项</h2>
+<p>先看当前容量：</p>
+<pre><code class="language-bash">df -h /dev/shm
+mount | grep '/dev/shm'
+</code></pre>
+<p>默认大小通常是物理内存的一半，但不同发行版和容器配置不同。扩容可以临时 remount：</p>
+<pre><code class="language-bash">mount -o remount,size=8G /dev/shm
+</code></pre>
+<p>生产环境更推荐在 <code>/etc/fstab</code> 里明确配置，并加上安全选项：</p>
+<pre><code>tmpfs /dev/shm tmpfs defaults,nodev,nosuid,noexec,size=8G 0 0
+</code></pre>
+<p><code>noexec</code> 防止从共享内存直接执行程序，<code>nosuid</code>、<code>nodev</code> 减少攻击面。容器里要注意 <code>/dev/shm</code> 默认只有 64 MB 的情况，这会让很多共享内存程序直接失败。</p>
+<h2 id="_2">清理与排查</h2>
+<pre><code class="language-bash">ls -lh /dev/shm
+lsof +D /dev/shm
+fuser -v /dev/shm/some_queue
+</code></pre>
+<p>删除文件前先确认没有进程还映射着它。<code>rm</code> 只是删除目录项，已经打开的文件仍占空间，直到最后一个 fd/映射关闭。若怀疑泄漏，可以对比 <code>df</code> 与 <code>lsof</code> 的结果。</p>
+<h2 id="_3">环形队列设计</h2>
+<p>固定大小记录的跨进程队列，核心是三个东西：</p>
+<ul>
+<li>一块共享内存，头部放 <code>head</code>、<code>tail</code>、容量、slot 大小、magic/version。</li>
+<li>每个 slot 固定大小，按 <code>index &amp; (capacity-1)</code> 取模，容量取 2 的幂。</li>
+<li>单生产者只写 <code>head</code>，单消费者只写 <code>tail</code>，用 acquire/release 保证可见性。</li>
+</ul>
+<pre><code class="language-c">typedef struct {
+    _Atomic uint64_t head;   /* 生产者推进 */
+    _Atomic uint64_t tail;   /* 消费者推进 */
+    uint32_t capacity;       /* 必须是 2 的幂 */
+    uint32_t slot_size;
+    char slots[];
+} ring_t;
+</code></pre>
+<p>单生产者写入：</p>
+<pre><code class="language-c">uint64_t head = atomic_load_explicit(&amp;r-&gt;head, memory_order_relaxed);
+uint64_t tail = atomic_load_explicit(&amp;r-&gt;tail, memory_order_acquire);
+if (head - tail &gt;= r-&gt;capacity) {
+    /* 满：等待、丢弃或覆盖，按业务选择 */
+}
+char *slot = r-&gt;slots + (head &amp; (r-&gt;capacity - 1)) * r-&gt;slot_size;
+memcpy(slot, data, len);
+atomic_store_explicit(&amp;r-&gt;head, head + 1, memory_order_release);
+</code></pre>
+<p>单消费者读取：</p>
+<pre><code class="language-c">uint64_t tail = atomic_load_explicit(&amp;r-&gt;tail, memory_order_relaxed);
+uint64_t head = atomic_load_explicit(&amp;r-&gt;head, memory_order_acquire);
+if (tail == head) {
+    /* 空 */
+}
+char *slot = r-&gt;slots + (tail &amp; (r-&gt;capacity - 1)) * r-&gt;slot_size;
+memcpy(out, slot, len);
+atomic_store_explicit(&amp;r-&gt;tail, tail + 1, memory_order_release);
+</code></pre>
+<div class="ioc-callout ioc-tip"><strong>为什么用 acquire/release：</strong>生产者先写 slot 内容，再发布 head；消费者先看到 head，再读 slot。release/acquire 建立这个先后关系，避免读到半截数据。</div>
+<h2 id="_4">多生产者/多消费者怎么办</h2>
+<p>上面的无锁版本只适用于单生产者单消费者。多生产者需要 CAS 抢位置，或者用进程共享 mutex；多消费者同理。不要把一个 SPSC 队列直接改成 MPSC 而不加同步，否则会出现覆盖和丢记录。</p>
+<h2 id="_5">性能与边界</h2>
+<ul>
+<li><strong>容量</strong>：按峰值积压量估算，不要只按平均速率。</li>
+<li><strong>slot 大小</strong>：固定大小简单，但浪费空间；变长记录需要额外的长度字段和边界检查。</li>
+<li><strong>对齐</strong>：把 head/tail 放在不同缓存行，避免生产者和消费者互相拖慢。</li>
+<li><strong>满/空策略</strong>：阻塞、返回错误、丢弃最旧、覆盖，必须由业务定义。</li>
+<li><strong>崩溃恢复</strong>：进程崩溃后 head/tail 可能不一致，启动时要校验 magic、version 和指针范围。</li>
+<li><strong>安全</strong>：共享内存默认同机可访问，敏感数据要配合权限和清理。</li>
+</ul>
+<h2 id="_6">小结</h2>
+<ul>
+<li><code>/dev/shm</code> 是 tmpfs，快但不持久，容量和清理必须纳入设计。</li>
+<li>固定大小记录 + 环形队列，是跨进程高吞吐传输的常用组合。</li>
+<li>SPSC 可以用 acquire/release 做无锁；多生产者/多消费者要额外同步。</li>
+<li>容器环境先检查 <code>/dev/shm</code> 大小，别等到运行时才发现只有 64 MB。</li>
+</ul>
+<p><strong>练习：</strong> 用 <code>/dev/shm</code> 实现一个 1024 个 slot、每 slot 256 字节的 SPSC 队列，生产者写 100 万条、消费者校验内容和顺序，统计吞吐与 CPU 占用。</p>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">版权声明</div>
+<p>本文为本站原创整理，欢迎分享（请注明出处）。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/dev-shm-guide/" title="/dev/shm 实战：tmpfs 容量、清理与高吞吐环形队列" target="_blank" rel="external">https://www.pingquan.vip/dev-shm-guide/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43324/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43324/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43326/" title="内存读写优化：顺序访问、预取、对齐、NUMA 与 false sharing"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43322/" title="共享内存三件套：mmap、/dev/shm 与 shm_open"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

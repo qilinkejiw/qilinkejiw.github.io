@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>CPU Cache 深入：层级、相联度、缓存行与 MPKI | 麒麟科技</title>
+  <meta name="description" content="从 L1/L2/L3、缓存行、相联度、冲突未命中到 MPKI 和平均访存停顿，补全缓存优化的知识体系。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="CPU Cache 深入：层级、相联度、缓存行与 MPKI">
+  <meta property="og:url" content="https://www.pingquan.vip/cpu-cache-%e6%b7%b1%e5%85%a5%ef%bc%9a%e5%b1%82%e7%ba%a7%e3%80%81%e7%9b%b8%e8%81%94%e5%ba%a6%e3%80%81%e7%bc%93%e5%ad%98%e8%a1%8c%e4%b8%8e-mpki/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="从 L1/L2/L3、缓存行、相联度、冲突未命中到 MPKI 和平均访存停顿，补全缓存优化的知识体系。">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/cpu-cache-%e6%b7%b1%e5%85%a5%ef%bc%9a%e5%b1%82%e7%ba%a7%e3%80%81%e7%9b%b8%e8%81%94%e5%ba%a6%e3%80%81%e7%bc%93%e5%ad%98%e8%a1%8c%e4%b8%8e-mpki/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/11/cpp-perf-cache-hierarchy.png">
+  <meta property="article:published_time" content="2024-02-26T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T07:09:03">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="Cachegrind">
+  <meta property="article:tag" content="CPU Cache">
+  <meta property="article:tag" content="MPKI">
+  <meta property="article:tag" content="性能优化">
+  <meta property="article:tag" content="缓存行">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/11/cpp-perf-cache-hierarchy.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-210430" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/cpu-cache-%e6%b7%b1%e5%85%a5%ef%bc%9a%e5%b1%82%e7%ba%a7%e3%80%81%e7%9b%b8%e8%81%94%e5%ba%a6%e3%80%81%e7%bc%93%e5%ad%98%e8%a1%8c%e4%b8%8e-mpki/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">CPU Cache 深入：层级、相联度、缓存行与 MPKI</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/cpu-cache-%e6%b7%b1%e5%85%a5%ef%bc%9a%e5%b1%82%e7%ba%a7%e3%80%81%e7%9b%b8%e8%81%94%e5%ba%a6%e3%80%81%e7%bc%93%e5%ad%98%e8%a1%8c%e4%b8%8e-mpki/" target="_blank">
+            <time datetime="2024-02-26T09:00:00" itemprop="datePublished">2024-02-26</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/cachegrind/" rel="tag" target="_blank">Cachegrind</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/cpu-cache/" rel="tag" target="_blank">CPU Cache</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/mpki/" rel="tag" target="_blank">MPKI</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">性能优化</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%93%e5%ad%98%e8%a1%8c/" rel="tag" target="_blank">缓存行</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/cpu-cache-%e6%b7%b1%e5%85%a5%ef%bc%9a%e5%b1%82%e7%ba%a7%e3%80%81%e7%9b%b8%e8%81%94%e5%ba%a6%e3%80%81%e7%bc%93%e5%ad%98%e8%a1%8c%e4%b8%8e-mpki/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/cpu-cache-%e6%b7%b1%e5%85%a5%ef%bc%9a%e5%b1%82%e7%ba%a7%e3%80%81%e7%9b%b8%e8%81%94%e5%ba%a6%e3%80%81%e7%bc%93%e5%ad%98%e8%a1%8c%e4%b8%8e-mpki/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/cpu-cache-%e6%b7%b1%e5%85%a5%ef%bc%9a%e5%b1%82%e7%ba%a7%e3%80%81%e7%9b%b8%e8%81%94%e5%ba%a6%e3%80%81%e7%bc%93%e5%ad%98%e8%a1%8c%e4%b8%8e-mpki/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>讲“缓存友好”容易停在“相邻访问更快”。真正能解释性能差异的，是层级、缓存行、相联度、替换策略、TLB、预取器和工作集共同作用。本文把这条链补完整。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>解释 L1/L2/L3/DRAM 的容量、延迟与共享范围，不再只背“64 字节”。</li>
+<li>区分容量未命中、冲突未命中、伪共享和 TLB 未命中，知道它们对应不同改法。</li>
+<li>用 <code>perf stat</code>、Cachegrind、<code>llvm-mca</code> 选择“带宽、命中率、停顿、指令”中的一个主指标。</li>
+<li>设计能复现问题的基准：固定数据规模、透明大页、绑核和频率策略。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/11/cpp-perf-cache-hierarchy.png" alt="CPU Cache 层级、64 字节缓存行与 MPKI 指标" width="1600" height="1000" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：容量越小越快；命中率不是唯一指标，平均访存停顿才直接拖慢 IPC</figcaption></figure>
+<h2>先建立直觉：缓存是“带索引的抽屉”，不是无限大的口袋</h2>
+<p>缓存把内存地址切分成三部分：<strong>块内偏移</strong>、<strong>组索引</strong>、<strong>标记</strong>。一个地址先按组索引找到抽屉，再比较标记判断是不是自己要的缓存行。若该组已满，就按替换策略淘汰一行。相联度就是“一个组能放几行”：直接映射只有 1 行，组相联有 K 行，全相联理论上可放任意行。</p>
+</p>
+<p>这解释了一个常见现象：程序总数据量远小于 L3，却仍然大量未命中——因为热点地址集中映射到少数组，互相驱逐，叫<strong>冲突未命中</strong>。解决办法不是简单“把数组缩小”，而是调整步长、填充、分块或改变布局。</p>
+<h2>层级与共享：同一份数据，不同核看到的价格不同</h2>
+<table>
+<thead>
+<tr>
+<th>层级</th>
+<th>典型容量</th>
+<th>典型延迟</th>
+<th>共享范围</th>
+<th>主要风险</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>L1D</td>
+<td>32–64 KiB/核</td>
+<td>约 4–5 周期</td>
+<td>单核</td>
+<td>容量小，冲突与伪共享敏感</td>
+</tr>
+<tr>
+<td>L2</td>
+<td>256 KiB–2 MiB/核</td>
+<td>约 10–20 周期</td>
+<td>通常单核</td>
+<td>工作集超过后迅速退化</td>
+</tr>
+<tr>
+<td>L3/LLC</td>
+<td>数 MB–数十 MB/片</td>
+<td>约 30–70 周期</td>
+<td>多核共享</td>
+<td>核间争用、NUMA 远程、替换干扰</td>
+</tr>
+<tr>
+<td>DRAM</td>
+<td>GB 级</td>
+<td>约 80–300 周期</td>
+<td>全系统</td>
+<td>带宽、行激活、NUMA 距离</td>
+</tr>
+</tbody>
+</table>
+<p>这些数字是数量级，不是承诺。频率、预取器、内存通道、虚拟化都会改变结果。做优化时记录机器型号和频率策略，比背一个“内存 100 周期”更有用。</p>
+<h2>缓存行：64 字节只是常见值</h2>
+</p>
+<p>x86-64 常见 64 字节缓存行，ARM 也有 64 或 128 字节的实现。一次加载 <code>int</code> 会把整行搬进缓存；相邻元素因此可能“顺带命中”。但缓存行也带来两个反作用：</p>
+<ul>
+<li><strong>伪共享：</strong>两个线程写同一行里的不同变量，缓存一致性协议仍要来回转移整行。</li>
+</p>
+<li><strong>过度搬运：</strong>顺序扫描会预取整行，随机指针跳转则可能只用一个字段，带宽被浪费。</li>
+</ul>
+<pre><code class="language-cpp">#include &lt;atomic&gt;
+#include &lt;cstdint&gt;
+
+struct Counter {
+    std::atomic&lt;std::uint64_t&gt; value{0};
+    char pad[64 - sizeof(std::atomic&lt;std::uint64_t&gt;)]; // 仅示意，实际需按平台对齐
+};
+
+// 两个线程分别更新不同 Counter，避免落在同一缓存行
+</code></pre>
+<p>手写填充不要假设 <code>64</code> 永远正确；用 <code>alignas(std::hardware_destructive_interference_size)</code>（编译器支持时）或平台宏，并用基准确认对象真的分到了不同行。</p>
+<h2>三个指标：命中率、MPKI、平均停顿</h2>
+<p><strong>命中率</strong>是命中次数/访问次数，适合描述局部性；<strong>MPKI</strong> 是每千条指令的未命中数，便于跨程序比较；<strong>平均访存停顿</strong>才直接决定 IPC 损失。一个程序命中率 99%，但剩下 1% 全是跨 NUMA 的远程访问，仍然可能很慢。</p>
+<pre><code class="language-bash">perf stat -e cycles,instructions,cache-references,cache-misses,LLC-loads,LLC-load-misses ./app
+valgrind --tool=cachegrind --cache-sim=yes ./app
+cg_annotate cachegrind.out.* | head -40</code></pre>
+<p>注意 <code>cache-references</code>/<code>cache-misses</code> 在不同 CPU 上可能映射到不同层级；先查 <code>perf list</code>。Cachegrind 是模拟器，适合比较代码改动的相对差异，不代表真实墙钟。</p>
+</p>
+<h2>容量、冲突、TLB：三种不同的“miss”</h2>
+<table>
+<thead>
+<tr>
+<th>类型</th>
+<th>典型现象</th>
+<th>验证</th>
+<th>对策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>容量未命中</td>
+<td>工作集变大后整体线性退化</td>
+<td>改变数据规模画曲线</td>
+<td>分块、压缩、缩减工作集</td>
+</tr>
+<tr>
+<td>冲突未命中</td>
+<td>数据量不大但特定步长突然变慢</td>
+<td>改步长/填充后复测</td>
+<td>重排、padding、改变索引</td>
+</tr>
+<tr>
+<td>伪共享</td>
+<td>多线程扩展性差，单线程正常</td>
+<td>分离对象/对齐后复测</td>
+<td>按线程分区、填充、批量合并</td>
+</tr>
+<tr>
+<td>TLB 未命中</td>
+<td>大工作集随机访问，页表遍历多</td>
+<td><code>perf stat</code> 的 dTLB 事件、<code>smaps</code></td>
+<td>大页、减少页数、改善局部性</td>
+</tr>
+</tbody>
+</table>
+<h2>一个可复现的步长实验</h2>
+<pre><code class="language-cpp">#include &lt;chrono&gt;
+#include &lt;cstdio&gt;
+#include &lt;vector&gt;
+
+int main() {
+    constexpr std::size_t N = 64u &lt;&lt; 20; // 64M 个 int，约 256 MB
+    std::vector&lt;int&gt; a(N, 1);
+    for (std::size_t stride : {1, 4, 16, 64, 256, 1024}) {
+        volatile long long sum = 0;
+        auto t0 = std::chrono::steady_clock::now();
+        for (std::size_t i = 0; i &lt; N; i += stride) sum += a[i];
+        auto t1 = std::chrono::steady_clock::now();
+        std::printf("stride=%zu ms=%lld sum=%lld\n", stride,
+            (long long)std::chrono::duration_cast&lt;std::chrono::milliseconds&gt;(t1-t0).count(), sum);
+    }
+}</code></pre>
+<p>固定数组大小，逐个改变步长。步长为 1 时顺序访问有预取收益；步长增大后，每条缓存行只用一个元素，带宽利用率下降；再叠加 4 KiB/2 MiB 页边界，可能看到额外的 TLB 效应。不要用这个实验去推“所有程序都应该顺序访问”，它只证明当前访问模式与当前机器的关系。</p>
+<h2>优化动作的优先级</h2>
+<ol>
+<li><strong>先减总访问量：</strong>算法、压缩、缓存结果、避免重复扫描。</li>
+<li><strong>再改布局：</strong>热字段聚在一起，冷字段分离，按访问顺序排列。</li>
+<li><strong>再做分块：</strong>让工作集落进 L2/L3，减少跨层往返。</li>
+<li><strong>再处理共享：</strong>按线程分区、对齐、批量更新，避免伪共享。</li>
+<li><strong>最后才考虑预取、大页和手工指令：</strong>它们放大已有局部性，不能替代布局设计。</li>
+</ol>
+<h2>易错点（先错后对）</h2>
+</p>
+<ul>
+<li><strong>把 64 字节写死到所有平台。</strong> 对的做法是用平台宏或 <code>hardware_destructive_interference_size</code>。</li>
+</p>
+<li><strong>只看命中率。</strong> 对的做法是同时看 MPKI、平均停顿和真实墙钟。</li>
+</p>
+<li><strong>在虚拟机上得出确定结论。</strong> 对的做法是记录虚拟化、容器限额和 CPU 频率，并做多轮复测。</li>
+<li><strong>用随机数据测顺序算法。</strong> 对的做法是分别测顺序、随机、真实分布三类输入。</li>
+</ul>
+<h2>一句话记住</h2>
+<p>缓存优化不是“把数据放近”，而是让<strong>访问量更少、访问更连续、共享更少、翻译更便宜</strong>；这四件事要用四个不同指标验证。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html">Intel 软件开发手册</a>、<a href="https://developer.arm.com/documentation">Arm 开发者文档</a></li>
+<li><a href="https://valgrind.org/docs/manual/cg-manual.html">Cachegrind 手册</a>、<a href="https://perf.wiki.kernel.org/index.php/Tutorial">perf 教程</a></li>
+<li><a href="https://www.pingquan.vip/?p=4526" target="_blank" rel="noopener">局部性原理</a> ｜ <a href="https://www.pingquan.vip/?p=4523" target="_blank" rel="noopener">伪共享</a> ｜ <a href="https://www.pingquan.vip/?p=5051" target="_blank" rel="noopener">内存对齐</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/cpu-cache-%e6%b7%b1%e5%85%a5%ef%bc%9a%e5%b1%82%e7%ba%a7%e3%80%81%e7%9b%b8%e8%81%94%e5%ba%a6%e3%80%81%e7%bc%93%e5%ad%98%e8%a1%8c%e4%b8%8e-mpki/），并保留本页链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/cpu-cache-%e6%b7%b1%e5%85%a5%ef%bc%9a%e5%b1%82%e7%ba%a7%e3%80%81%e7%9b%b8%e8%81%94%e5%ba%a6%e3%80%81%e7%bc%93%e5%ad%98%e8%a1%8c%e4%b8%8e-mpki/" title="CPU Cache 深入：层级、相联度、缓存行与 MPKI" target="_blank" rel="external">https://www.pingquan.vip/cpu-cache-%e6%b7%b1%e5%85%a5%ef%bc%9a%e5%b1%82%e7%ba%a7%e3%80%81%e7%9b%b8%e8%81%94%e5%ba%a6%e3%80%81%e7%bc%93%e5%ad%98%e8%a1%8c%e4%b8%8e-mpki/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/210430/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/210430/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/210432/" title="缓存预取：软件预取、硬件预取与提前量实测"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/54195/" title="C++ 线程安全：数据竞争、锁与原子操作"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

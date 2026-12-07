@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>锁争用与 futex：从等待测量到临界区拆分 | 麒麟科技</title>
+  <meta name="description" content="从 futex 与等待时间测量出发，讲清临界区缩短、分片、读写锁、RCU 与批量合并的适用边界。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="锁争用与 futex：从等待测量到临界区拆分">
+  <meta property="og:url" content="https://www.pingquan.vip/%e9%94%81%e4%ba%89%e7%94%a8%e4%b8%8e-futex%ef%bc%9a%e4%bb%8e%e7%ad%89%e5%be%85%e6%b5%8b%e9%87%8f%e5%88%b0%e4%b8%b4%e7%95%8c%e5%8c%ba%e6%8b%86%e5%88%86/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="从 futex 与等待时间测量出发，讲清临界区缩短、分片、读写锁、RCU 与批量合并的适用边界。">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/%e9%94%81%e4%ba%89%e7%94%a8%e4%b8%8e-futex%ef%bc%9a%e4%bb%8e%e7%ad%89%e5%be%85%e6%b5%8b%e9%87%8f%e5%88%b0%e4%b8%b4%e7%95%8c%e5%8c%ba%e6%8b%86%e5%88%86/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/11/cpp-perf-lock-contention.png">
+  <meta property="article:published_time" content="2012-07-23T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T07:27:29">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="futex">
+  <meta property="article:tag" content="P99">
+  <meta property="article:tag" content="互斥锁">
+  <meta property="article:tag" content="分片">
+  <meta property="article:tag" content="锁争用">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/11/cpp-perf-lock-contention.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-210440" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/%e9%94%81%e4%ba%89%e7%94%a8%e4%b8%8e-futex%ef%bc%9a%e4%bb%8e%e7%ad%89%e5%be%85%e6%b5%8b%e9%87%8f%e5%88%b0%e4%b8%b4%e7%95%8c%e5%8c%ba%e6%8b%86%e5%88%86/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">锁争用与 futex：从等待测量到临界区拆分</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/%e9%94%81%e4%ba%89%e7%94%a8%e4%b8%8e-futex%ef%bc%9a%e4%bb%8e%e7%ad%89%e5%be%85%e6%b5%8b%e9%87%8f%e5%88%b0%e4%b8%b4%e7%95%8c%e5%8c%ba%e6%8b%86%e5%88%86/" target="_blank">
+            <time datetime="2012-07-23T09:00:00" itemprop="datePublished">2012-07-23</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/futex/" rel="tag" target="_blank">futex</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/p99/" rel="tag" target="_blank">P99</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e4%ba%92%e6%96%a5%e9%94%81/" rel="tag" target="_blank">互斥锁</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%88%86%e7%89%87/" rel="tag" target="_blank">分片</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e9%94%81%e4%ba%89%e7%94%a8/" rel="tag" target="_blank">锁争用</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/%e9%94%81%e4%ba%89%e7%94%a8%e4%b8%8e-futex%ef%bc%9a%e4%bb%8e%e7%ad%89%e5%be%85%e6%b5%8b%e9%87%8f%e5%88%b0%e4%b8%b4%e7%95%8c%e5%8c%ba%e6%8b%86%e5%88%86/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/%e9%94%81%e4%ba%89%e7%94%a8%e4%b8%8e-futex%ef%bc%9a%e4%bb%8e%e7%ad%89%e5%be%85%e6%b5%8b%e9%87%8f%e5%88%b0%e4%b8%b4%e7%95%8c%e5%8c%ba%e6%8b%86%e5%88%86/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/%e9%94%81%e4%ba%89%e7%94%a8%e4%b8%8e-futex%ef%bc%9a%e4%bb%8e%e7%ad%89%e5%be%85%e6%b5%8b%e9%87%8f%e5%88%b0%e4%b8%b4%e7%95%8c%e5%8c%ba%e6%8b%86%e5%88%86/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>锁优化的第一步不是换锁，而是判断时间到底花在“临界区计算”还是“排队等待”。本文从争用测量、futex 路径、临界区拆分和锁选型四方面补全并发性能知识。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>用 <code>perf</code>、strace、系统指标区分“锁保护的计算”与“锁等待”。</li>
+<li>理解自旋锁、互斥锁、读写锁、条件变量在争用下的不同行为。</li>
+</p>
+<li>用分片、批量提交、无锁读路径和临界区缩短降低争用。</li>
+<li>知道什么时候“换更快的锁”是伪优化，什么时候必须改数据所有权。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/11/cpp-perf-lock-contention.png" alt="锁争用时间线与临界区拆分" width="1600" height="1000" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先测等待，再决定缩短临界区、分片还是换同步协议</figcaption></figure>
+<h2>先建立直觉：锁的成本分三段</h2>
+</p>
+<p>一次加锁大致包含：<strong>获取路径</strong>（原子操作、缓存行转移）、<strong>临界区</strong>（业务代码）、<strong>释放与唤醒</strong>（可能进入内核）。无争用时，成本主要是两次原子操作；有争用时，线程可能自旋、阻塞、被调度器唤醒，尾延迟会急剧上升。</p>
+<p>因此“把 mutex 换成自旋锁”有时只是把阻塞改成空转。若临界区很长、争用很高，自旋会浪费 CPU 并拖慢持有者；若临界区极短且线程数不多，自旋可能减少上下文切换。选择取决于临界区长度、争用程度和调度环境。</p>
+</p>
+<h2>测量：先看等待，不看锁的类型</h2>
+<pre><code class="language-bash">perf record -g -- ./app
+perf report --stdio | grep -E 'futex|lock|mutex|spin' | head -20
+strace -f -c -e trace=futex ./app
+perf stat -e cycles,instructions,cache-misses,context-switches ./app
+pidstat -w -t -p $(pgrep -n app) 1 10</code></pre>
+<p><code>futex</code> 占比高通常说明线程进入了内核等待；<code>context-switches</code> 高说明调度频繁；<code>cache-misses</code> 高可能是锁所在缓存行在核间来回转移。三者要一起看：只看到 <code>futex</code> 就断定“锁太慢”不够，可能只是工作线程在等 IO 或条件变量。</p>
+<h2>临界区：缩短的是“持有时间”，不是“代码行数”</h2>
+<pre><code class="language-cpp">// 差：持锁做分配、格式化、日志
+{
+    std::lock_guard&lt;std::mutex&gt; lk(mu_);
+    auto s = std::to_string(key) + ":" + payload; // 可能分配
+    map_[s] = value;
+    logger.Write(s);                              // 可能 IO
+}
+
+// 好：锁外准备，锁内只做必要的共享状态更新
+auto s = std::to_string(key) + ":" + payload;
+{
+    std::lock_guard&lt;std::mutex&gt; lk(mu_);
+    map_[s] = value;
+}
+logger.Write(s);</code></pre>
+<p>缩短临界区的常见动作：把分配、拷贝、格式化、日志、RPC 移出锁；用局部快照减少锁内遍历；把“读-改-写”拆成批量提交；用 <code>try_lock</code> 做非关键路径的降级。不要为了缩短临界区破坏原子性。</p>
+<h2>分片：把一把大锁拆成多把小锁</h2>
+<p>哈希表、计数器、缓存常可按 key 或线程分片。每个分片一把锁，争用从“所有线程抢一把”变成“同分片线程抢一把”。分片数不是越多越好：分片过多会增加内存、缓存未命中和遍历成本；分片过少仍然争用。用真实 key 分布和线程数测。</p>
+<pre><code class="language-cpp">struct Shard {
+    std::mutex mu;
+    std::unordered_map&lt;Key, Value&gt; table;
+};
+std::array&lt;Shard, 64&gt; shards;
+
+Shard&amp; shard_for(const Key&amp; k) {
+    return shards[std::hash&lt;Key&gt;{}(k) % shards.size()];
+}</code></pre>
+<p>分片还要考虑“热点 key”：一个 key 再热也只能落在一个分片。此时可以按读路径做无锁快照，或把热点值单独缓存；不要指望增加分片解决单 key 争用。</p>
+<h2>读写锁：读多写少不等于一定更快</h2>
+<p>读写锁允许多个读者并行，但读者也要做原子计数，写者还要等待所有读者退出；在读临界区极短、写很少的场景，普通互斥锁有时更快。判断标准是实测吞吐、P99 和缓存行转移，而不是“读多就用读写锁”。RCU 适合读极多、写极少且能接受旧版本延迟释放的场景，但回收协议更复杂。</p>
+</p>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>优先方案</th>
+<th>风险</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>临界区短、争用低</td>
+<td>普通 mutex</td>
+<td>不要过度自旋</td>
+</tr>
+<tr>
+<td>临界区短、争用中高</td>
+<td>分片/批量/无锁读</td>
+<td>热点 key、ABA、回收</td>
+</tr>
+<tr>
+<td>读多写少、可延迟回收</td>
+<td>RCU/epoch</td>
+<td>宽限期、内存峰值</td>
+</tr>
+<tr>
+<td>需要条件等待</td>
+<td>mutex + condition_variable</td>
+<td>虚假唤醒、丢失唤醒</td>
+</tr>
+<tr>
+<td>极短计数</td>
+<td>atomic + 批量合并</td>
+<td>缓存行争用、复合操作</td>
+</tr>
+</tbody>
+</table>
+<h2>批量与合并：把“每次同步”变成“周期性同步”</h2>
+<p>计数器不必每次 <code>fetch_add</code> 都抢同一缓存行。可以每线程本地累加，周期性地合并到全局；日志可以线程本地缓冲，批量刷入；引用计数可以用“本地批次 + 延迟归还”。代价是可见性延迟和崩溃时丢失未提交数据，必须由业务语义决定是否可接受。</p>
+</p>
+<h2>一个排查闭环</h2>
+<ol>
+<li>固定线程数、绑核和输入，记录吞吐与 P99。</li>
+</p>
+<li>用 <code>perf</code> 找 <code>futex</code>/锁符号，用 <code>strace -c</code> 看等待次数。</li>
+<li>判断临界区是否包含分配、IO、日志或长循环。</li>
+<li>先做“缩短临界区”与“减少共享”两个实验；再考虑分片、读写锁、无锁。</li>
+<li>回归 TSan/压力测试，确认正确性和尾延迟没有恶化。</li>
+</ol>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>只看平均吞吐。</strong> 对的做法是同时看 P99、上下文切换和 CPU 空转。</li>
+<li><strong>把锁内日志当小事。</strong> 对的做法是把 IO/格式化移出临界区，或异步化。</li>
+<li><strong>分片后忘记热点 key。</strong> 对的做法是统计 key 分布，针对热点单独设计。</li>
+</p>
+<li><strong>用自旋锁替代一切。</strong> 对的做法是根据临界区长度和争用程度选择阻塞或自旋。</li>
+</ul>
+<h2>一句话记住</h2>
+<p>锁优化先问“在等什么”，再问“临界区里有什么”；缩短持有时间、减少共享和分片，通常比换锁类型更有效。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://man7.org/linux/man-pages/man2/futex.2.html">futex(2)</a>、<a href="https://en.cppreference.com/w/cpp/thread/mutex">std::mutex</a></li>
+<li><a href="https://docs.kernel.org/locking/">Linux locking 文档</a>、<a href="https://github.com/facebook/folly/tree/main/folly/synchronization">Folly 同步设施</a></li>
+</p>
+<li><a href="https://www.pingquan.vip/?p=5020" target="_blank" rel="noopener">C++ 锁全景</a> ｜ <a href="https://www.pingquan.vip/?p=4942" target="_blank" rel="noopener">RCU</a> ｜ <a href="https://www.pingquan.vip/?p=4540" target="_blank" rel="noopener">惊群</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/%e9%94%81%e4%ba%89%e7%94%a8%e4%b8%8e-futex%ef%bc%9a%e4%bb%8e%e7%ad%89%e5%be%85%e6%b5%8b%e9%87%8f%e5%88%b0%e4%b8%b4%e7%95%8c%e5%8c%ba%e6%8b%86%e5%88%86/），并保留本页链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/%e9%94%81%e4%ba%89%e7%94%a8%e4%b8%8e-futex%ef%bc%9a%e4%bb%8e%e7%ad%89%e5%be%85%e6%b5%8b%e9%87%8f%e5%88%b0%e4%b8%b4%e7%95%8c%e5%8c%ba%e6%8b%86%e5%88%86/" title="锁争用与 futex：从等待测量到临界区拆分" target="_blank" rel="external">https://www.pingquan.vip/%e9%94%81%e4%ba%89%e7%94%a8%e4%b8%8e-futex%ef%bc%9a%e4%bb%8e%e7%ad%89%e5%be%85%e6%b5%8b%e9%87%8f%e5%88%b0%e4%b8%b4%e7%95%8c%e5%8c%ba%e6%8b%86%e5%88%86/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/210440/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/210440/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/15680/" title="explicit 与构造函数隐式转换"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49876/" title="可扩展性与系统体系结构：让程序随核数与内存层级一起变快"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

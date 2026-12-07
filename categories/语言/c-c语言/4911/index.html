@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>插件加载与热更新 | 麒麟科技</title>
+  <meta name="description" content="这篇讲解适合已经会写 C++ 类与函数、但还没拆过 .so/…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="插件加载与热更新">
+  <meta property="og:url" content="https://www.pingquan.vip/plugin-loading/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇讲解适合已经会写 C++ 类与函数、但还没拆过 .so/…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/plugin-loading/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/plugin-loading-diagram.png">
+  <meta property="article:published_time" content="2016-12-16T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T04:02:39">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="C++进阶">
+  <meta property="article:tag" content="插件">
+  <meta property="article:tag" content="模板与泛型">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/plugin-loading-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-4911" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/plugin-loading/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">插件加载与热更新</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/plugin-loading/" target="_blank">
+            <time datetime="2016-12-16T09:00:00" itemprop="datePublished">2016-12-16</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c%e8%bf%9b%e9%98%b6/" rel="tag" target="_blank">C++进阶</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%8f%92%e4%bb%b6/" rel="tag" target="_blank">插件</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%a8%a1%e6%9d%bf%e4%b8%8e%e6%b3%9b%e5%9e%8b/" rel="tag" target="_blank">模板与泛型</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/plugin-loading/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/plugin-loading/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/plugin-loading/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇讲解适合已经会写 C++ 类与函数、但还没拆过 <code>.so</code>/<code>.dll</code> 的读者：跟着两个可编译的小例子走一遍，比只背 API 更扎实。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>用 <code>dlopen</code>/<code>dlsym</code>/<code>dlclose</code> 加载一个自编共享库，并正确处理错误与版本。</li>
+<li>用 <code>extern "C"</code> 加工厂函数，让 C++ 插件跨模块创建、使用、销毁对象。</li>
+<li>说出 Windows 与 Linux 动态加载 API 的对应关系。</li>
+<li>解释热更新为什么必须“先装新的、再拆旧的”，并避开常见悬空指针和符号冲突。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/plugin-loading-diagram.png" alt="先建立直觉：程序怎么在运行中认识新代码（示意图）" width="2000" height="1320" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：程序怎么在运行中认识新代码</figcaption></figure>
+<h2>先建立直觉：程序怎么在运行中认识新代码</h2>
+<p>程序想使用一段外部代码，有三种方式：把电线直接焊死在墙上，相当于<strong>静态链接</strong>；用标准插座把灯插上去，相当于<strong>动态链接</strong>；运行途中才像插 U 盘一样接入某个设备，并且当场读懂它能干什么，相当于<strong>运行时动态加载</strong>。<code>dlopen</code> 做的就是最后这件事。“热更新”则像灯还亮着时换灯泡：做得到，但手一抖就会短路。</p>
+<table>
+<thead>
+<tr>
+<th>编译/链接选项</th>
+<th>作用</th>
+<th>典型用法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-fPIC</code></td>
+<td>生成位置无关代码，指令不绑定绝对地址，可映射到任意基址</td>
+<td><code>g++ -O2 -fPIC -shared plugin.cpp -o libplugin.so</code></td>
+</tr>
+<tr>
+<td><code>-shared</code></td>
+<td>把目标文件链接成共享库（<code>.so</code>），而不是可执行文件</td>
+<td><code>g++ -O2 -fPIC -shared plugin.cpp -o libplugin.so</code></td>
+</tr>
+<tr>
+<td><code>-ldl</code></td>
+<td>链接 <code>libdl</code> 以使用 <code>dlopen/dlsym/dlclose</code>（glibc 2.34 起可省略）</td>
+<td><code>g++ -O2 host.cpp -o host -ldl</code></td>
+</tr>
+<tr>
+<td><code>-fvisibility=hidden</code></td>
+<td>默认隐藏符号，只导出标记为 <code>default</code> 的入口，减少符号冲突</td>
+<td><code>g++ -fvisibility=hidden -shared plugin.cpp -o libplugin.so</code></td>
+</tr>
+<tr>
+<td><code>-Wl,-rpath,'$ORIGIN/../lib'</code></td>
+<td>把运行时搜索路径写成相对二进制自身目录的布局，适合绿色安装包</td>
+<td><code>g++ host.cpp -o host -Wl,-rpath,'$ORIGIN/../lib'</code></td>
+</tr>
+<tr>
+<td><code>-Wl,-soname,libplugin.so.3</code></td>
+<td>设置 SONAME，让不同主版本并存、按需解析</td>
+<td><code>g++ -shared -Wl,-soname,libplugin.so.3 -o libplugin.so.3.1 plugin.cpp</code></td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<code>-fPIC</code> 保可重定位，<code>-shared</code> 出库，<code>-fvisibility=hidden</code> 收口符号，<code>$ORIGIN</code> 相对化路径。</p>
+<h2>从最简单的用法开始</h2>
+<p>先做一个只导出加法函数的插件，再让宿主程序在运行时找到它。</p>
+<p class="wap-env-note" data-smartfix-env-note="1"><strong>运行环境说明：</strong>插件热更新需要 dlopen 与本地动态库产物，站内实训台只做单文件编译。 因此本文代码块以静态展示为主，不在实训台生成运行按钮。</p>
+<pre><code class="language-cpp">// plugin_calc.cpp：g++ -O2 -fPIC -shared plugin_calc.cpp -o libcalc.so
+#include &lt;cstdio&gt;
+static int g_calls = 0;
+extern "C" int calc_abi_version() { return 2; }
+extern "C" int calc_add(int a, int b) { ++g_calls; return a + b; }
+extern "C" int calc_calls() { return g_calls; }</code></pre>
+<pre><code class="language-cpp">// host.cpp：g++ -O2 host.cpp -o host（glibc 2.34 起 -ldl 可省）
+#include &lt;dlfcn.h&gt;
+#include &lt;cstdio&gt;
+int main() {
+    dlerror();                                 // 先清掉历史错误状态
+    void* h = dlopen("./libcalc.so", RTLD_NOW | RTLD_LOCAL);
+    if (!h) { std::fprintf(stderr, "dlopen: %sn", dlerror()); return 1; }
+    using AddFn = int(*)(int, int);
+    using VerFn = int(*)();
+    auto add = reinterpret_cast&lt;AddFn&gt;(dlsym(h, "calc_add"));
+    auto ver = reinterpret_cast&lt;VerFn&gt;(dlsym(h, "calc_abi_version"));
+    const char* err = dlerror();               // 不能只看指针是否为 null
+    if (!add || !ver || err) {
+        std::fprintf(stderr, "dlsym: %sn", err ? err : "(符号为空)");
+        dlclose(h); return 2;
+    }
+    std::printf("calc_add(2,3)=%d, abi=%dn", add(2, 3), ver());
+    dlclose(h);
+}</code></pre>
+<pre><code class="language-shell">$ g++ -O2 -fPIC -shared plugin_calc.cpp -o libcalc.so
+$ g++ -O2 host.cpp -o host
+$ ./host
+calc_add(2,3)=5, abi=2
+$ nm -D --defined-only libcalc.so   # 查看实际导出的动态符号</code></pre>
+<p><code>-fPIC</code> 生成位置无关代码，让指令不绑定绝对地址，才能被映射到任意基址；<code>-shared</code> 产出共享库；<code>extern "C"</code> 阻止 C++ 名字修饰，否则 <code>calc_add</code> 会变成不可猜的修饰名。<code>RTLD_NOW</code> 表示装载时立刻完成重定位，缺符号当场报错；<code>RTLD_LOCAL</code> 表示符号不进入全局命名空间。<code>dlerror</code> 是“自上次调用以来是否出错”的粘性状态，所以用前先清一次，取符号后要靠它判断。</p>
+<h2>再往下看：链接被推迟到运行时的原理</h2>
+<p>一个 <code>.so</code> 或 <code>.dll</code> 本质上是“机器码 + 几张表”：动态符号表记录对外名字，重定位表记录“这里还缺地址，运行时再填”，依赖表记录还依赖哪些库。<code>dlopen</code> 时，动态链接器把文件 <code>mmap</code> 进进程地址空间，按段摆好代码段和数据段，再执行重定位：所有引用外部符号的槽位通过全局偏移表填上真实地址。可以把库想象成未装订的书，正文写满“参见第 X 页”，装载就是把批注换成真实页码。</p>
+<details>
+<summary>先想 10 秒：dlsym 为什么必须给字符串名字，而不是编译期地址？</summary>
+<p>因为宿主编译时还不知道插件会被放在哪个地址，甚至不知道它是否存在；名字先写进符号表，运行时按名查出真实地址，这就是“链接被推迟”。</p>
+</details>
+<p>关键点在于：<strong>C++ 标准对 <code>dlopen</code> 只字未提</strong>。它是 POSIX 和 Windows 各自的平台约定。所以插件接口必须收敛到 C ABI，用 <code>extern "C"</code>，因为 C++ 的符号名、对象布局、异常机制都是编译器私有实现，跨模块不一定一致。</p>
+<h2>对比：Linux 与 Windows 的动态加载</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>Linux / POSIX</th>
+<th>Windows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>打开库</td>
+<td><code>dlopen</code></td>
+<td><code>LoadLibraryA</code></td>
+</tr>
+<tr>
+<td>按名取符号</td>
+<td><code>dlsym</code></td>
+<td><code>GetProcAddress</code></td>
+</tr>
+<tr>
+<td>卸载</td>
+<td><code>dlclose</code></td>
+<td><code>FreeLibrary</code></td>
+</tr>
+<tr>
+<td>错误状态</td>
+<td><code>dlerror</code> 粘性，先清再用</td>
+<td><code>GetLastError</code>，先清零再判断</td>
+</tr>
+<tr>
+<td>导出符号</td>
+<td><code>extern "C"</code> + 可见性控制</td>
+<td><code>__declspec(dllexport)</code> 或 <code>.def</code></td>
+</tr>
+<tr>
+<td>名字风险</td>
+<td>C++ 修饰名不可猜</td>
+<td>32 位 <code>__stdcall</code> 会改导出名</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：Linux 看 <code>dlerror</code>，Windows 看 <code>GetLastError</code>；两边都要把名字从 C ABI 收口，别猜修饰名。</p>
+<h3>Windows 最小对应物</h3>
+<pre><code class="language-cpp">// winplugin.cpp：cl /LD winplugin.cpp /Fe:winplugin.dll
+#include &lt;windows.h&gt;
+extern "C" __declspec(dllexport) int calc_add(int a, int b) { return a + b; }</code></pre>
+<pre><code class="language-cpp">// winhost.cpp：cl winhost.cpp，在本地 Windows 环境运行
+#include &lt;windows.h&gt;
+#include &lt;cstdio&gt;
+int main() {
+    HMODULE h = LoadLibraryA("winplugin.dll");
+    if (!h) { std::printf("LoadLibrary 失败: %lun", GetLastError()); return 1; }
+    SetLastError(ERROR_SUCCESS);  // 区分“找不到”和其他错误
+    auto add = reinterpret_cast&lt;int(*)(int,int)&gt;(GetProcAddress(h, "calc_add"));
+    if (!add) { std::printf("GetProcAddress 失败: %lun", GetLastError()); FreeLibrary(h); return 2; }
+    std::printf("calc_add(2,3)=%dn", add(2, 3));
+    FreeLibrary(h);
+}</code></pre>
+<p>本机 Windows 编译运行，预期输出为 <code>calc_add(2,3)=5</code>。</p>
+<h2>实战：用工厂函数安全地创建对象</h2>
+<p>真实插件通常要返回一个“能力对象”。C 边界不能直接跨模块传 C++ 对象，标准做法是：<strong>抽象基类做接口，创建和销毁都留在插件内部</strong>。</p>
+<pre><code class="language-cpp">// plugin_api.h：宿主与插件共享的唯一契约
+#pragma once
+#define PLUGIN_ABI_VERSION 3
+class IPlugin {
+public:
+    virtual ~IPlugin() {}
+    virtual const char* name() const = 0;
+    virtual int compute(int x) const = 0;
+};
+extern "C" IPlugin* plugin_create();
+extern "C" void     plugin_destroy(IPlugin* p);
+extern "C" int      plugin_abi_version();</code></pre>
+<pre><code class="language-cpp">// plugin_impl.cpp：g++ -O2 -fPIC -shared -fvisibility=hidden plugin_impl.cpp -o libplugin.so
+#include "plugin_api.h"
+namespace {
+struct SquarePlugin : IPlugin {
+    const char* name() const override { return "square"; }
+    int compute(int x) const override { return x * x; }
+};
+}
+extern "C" __attribute__((visibility("default"))) int plugin_abi_version() { return PLUGIN_ABI_VERSION; }
+extern "C" __attribute__((visibility("default"))) IPlugin* plugin_create() { return new SquarePlugin(); }
+extern "C" __attribute__((visibility("default"))) void plugin_destroy(IPlugin* p) { delete p; }</code></pre>
+<pre><code class="language-cpp">// host2.cpp：g++ -O2 host2.cpp -o host2 -ldl
+#include "plugin_api.h"
+#include &lt;dlfcn.h&gt;
+#include &lt;cstdio&gt;
+#include &lt;memory&gt;
+int main() {
+    using DlHandle = std::unique_ptr&lt;void, void(*)(void*)&gt;;
+    DlHandle h(dlopen("./libplugin.so", RTLD_NOW | RTLD_LOCAL), [](void* p) { if (p) dlclose(p); });
+    if (!h) { std::fprintf(stderr, "dlopen: %sn", dlerror()); return 1; }
+    auto ver = reinterpret_cast&lt;int(*)()&gt;(dlsym(h.get(), "plugin_abi_version"));
+    auto create = reinterpret_cast&lt;IPlugin*(*)()&gt;(dlsym(h.get(), "plugin_create"));
+    auto destroy = reinterpret_cast&lt;void(*)(IPlugin*)&gt;(dlsym(h.get(), "plugin_destroy"));
+    if (!ver || !create || !destroy) { std::fprintf(stderr, "缺符号n"); return 2; }
+    if (ver() != PLUGIN_ABI_VERSION) { std::fprintf(stderr, "ABI 不匹配n"); return 3; }
+    IPlugin* p = create();
+    std::printf("插件 %s: compute(7)=%dn", p-&gt;name(), p-&gt;compute(7));
+    destroy(p);   // 先销毁对象，再让句柄析构去 dlclose
+    return 0;
+}</code></pre>
+<p>运行预期输出为 <code>插件 square: compute(7)=49</code>。四件事必须记住：接口要有虚析构；不能跨模块 <code>delete</code>；顺序永远是 <code>create → 使用 → destroy → dlclose</code>；<code>-fvisibility=hidden</code> 默认隐藏符号，只暴露标记为 <code>default</code> 的入口。</p>
+<details>
+<summary>先想 10 秒：宿主拿到 IPlugin* 后，为什么不能自己写 delete p？</summary>
+<p>因为这个对象由插件模块内的 new 创建，宿主与插件可能使用不同的堆或运行时；跨模块 delete 会把内存交还给错误的管理器。正确做法是调用插件导出的 plugin_destroy，让“谁 new 谁 delete”发生在同一模块。</p>
+</details>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>错</strong>：先 <code>dlclose</code> 再调用插件对象。<strong>对</strong>：先停回调、<code>destroy</code> 对象，最后 <code>dlclose</code>。</li>
+<li><strong>错</strong>：只看 <code>dlsym</code> 返回值判断失败。<strong>对</strong>：同时查 <code>dlerror</code>，因为符号地址本身也可能合法地是空。</li>
+<li><strong>错</strong>：把 <code>LD_LIBRARY_PATH</code> 当线上配置。<strong>对</strong>：用 <code>rpath</code>/<code>$ORIGIN</code> 或打包目录布局。</li>
+<li><strong>错</strong>：图省事用 <code>RTLD_GLOBAL</code>。<strong>对</strong>：默认 <code>RTLD_LOCAL</code>，防止同名符号互相“插队”。</li>
+<li><strong>错</strong>：跨模块传 STL 容器或抛 C++ 异常。<strong>对</strong>：C 边界只传 POD 和错误码，把 ABI 收窄。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>平台</th>
+<th>运行时搜索顺序</th>
+<th>是否含当前目录</th>
+<th>加固要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Linux</td>
+<td>无 <code>DT_RUNPATH</code>：<code>DT_RPATH</code> -&gt; <code>LD_LIBRARY_PATH</code> -&gt; <code>/etc/ld.so.cache</code> -&gt; 系统库目录；有 <code>DT_RUNPATH</code>：<code>LD_LIBRARY_PATH</code> -&gt; <code>DT_RUNPATH</code> -&gt; <code>/etc/ld.so.cache</code> -&gt; 系统库目录</td>
+<td>否</td>
+<td>优先用 <code>-Wl,-rpath,'$ORIGIN/../lib'</code>；注意 <code>RPATH</code> 会传给深层依赖、<code>RUNPATH</code> 不会</td>
+</tr>
+<tr>
+<td>Windows</td>
+<td>exe 目录 -&gt; System32 -&gt; 当前目录 -&gt; PATH</td>
+<td>是</td>
+<td>用 <code>SetDefaultDllDirectories</code> 或 <code>LoadLibraryEx</code> + <code>LOAD_LIBRARY_SEARCH_DEFAULT_DIRS</code> 防 DLL 劫持</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：Linux 用 <code>$ORIGIN</code> 做绿色布局，Windows 收紧搜索目录防同目录 DLL 劫持。</p>
+<h2>再深入一点：依赖、版本与热更新</h2>
+<p>插件自己的依赖记录在 ELF 的 <code>DT_NEEDED</code> 里。Linux 搜索顺序分两种情况：无 <code>DT_RUNPATH</code> 时是 <code>DT_RPATH</code> → <code>LD_LIBRARY_PATH</code> → <code>/etc/ld.so.cache</code> → 系统库目录；有 <code>DT_RUNPATH</code> 时是 <code>LD_LIBRARY_PATH</code> → <code>DT_RUNPATH</code> → <code>/etc/ld.so.cache</code> → 系统库目录。注意 <code>RUNPATH</code> 不会传递给更深层依赖，<code>RPATH</code> 会；<code>-Wl,-rpath,'$ORIGIN/../lib'</code> 让 <code>$ORIGIN</code> 表示二进制自身目录，适合做绿色安装包。Windows 则按 exe 目录、System32、当前目录、PATH 搜索；因为包含当前目录，容易被同目录恶意 DLL 劫持，稳妥做法是 <code>SetDefaultDllDirectories</code> 或 <code>LoadLibraryEx</code> 配合 <code>LOAD_LIBRARY_SEARCH_DEFAULT_DIRS</code> 收紧范围。</p>
+<p>版本校验要当成第一道闸门：整数 ABI 版本不一致立即拒绝加载；可用 <code>-Wl,-soname,libplugin.so.3</code> 让不同主版本并存，或借助 GNU 符号版本让新旧符号共存；再导出构建时间、编译器版本等诊断信息。能力查询通常优于版本猜测，结构体第一个字段放 <code>size</code> 也能让宿主和插件按布局自描述地协商。</p>
+<p>热更新最大的幻觉是“<code>dlclose</code> 一定会卸载”。引用计数、<code>RTLD_NODELETE</code>、线程局部存储或 <code>atexit</code> 都可能让代码段留下；即使真的解除映射，只要还有回调、线程返回地址或缓存的 vtable 指向旧代码，下一次调用就是悬空访问。工程上应使用<strong>版本目录 + 双缓冲</strong>：先 <code>dlopen</code> 新版，迁移旧实例状态，原子切换函数指针，等全部在途请求结束后再 <code>dlclose</code> 旧句柄。</p>
+<h2>一句话记住</h2>
+<p><code>extern "C"</code> 守边界，先查版本再调用；谁 <code>new</code> 谁 <code>delete</code>，先装新的再拆旧的。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/">cppreference 中文 C++ 参考</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：4911），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/plugin-loading/" title="插件加载与热更新" target="_blank" rel="external">https://www.pingquan.vip/plugin-loading/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4911/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4911/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2873/" title="Shell 进程操作"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/9921/" title="注释"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

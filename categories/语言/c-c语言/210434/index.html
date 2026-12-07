@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>大页与 NUMA：TLB、首次触页与跨节点访问 | 麒麟科技</title>
+  <meta name="description" content="从 TLB 覆盖范围、透明大页、首次触页到 NUMA 绑核与跨节点访问，给出一套固定环境的验证流程。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="大页与 NUMA：TLB、首次触页与跨节点访问">
+  <meta property="og:url" content="https://www.pingquan.vip/%e5%a4%a7%e9%a1%b5%e4%b8%8e-numa%ef%bc%9atlb%e3%80%81%e9%a6%96%e6%ac%a1%e8%a7%a6%e9%a1%b5%e4%b8%8e%e8%b7%a8%e8%8a%82%e7%82%b9%e8%ae%bf%e9%97%ae/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="从 TLB 覆盖范围、透明大页、首次触页到 NUMA 绑核与跨节点访问，给出一套固定环境的验证流程。">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/%e5%a4%a7%e9%a1%b5%e4%b8%8e-numa%ef%bc%9atlb%e3%80%81%e9%a6%96%e6%ac%a1%e8%a7%a6%e9%a1%b5%e4%b8%8e%e8%b7%a8%e8%8a%82%e7%82%b9%e8%ae%bf%e9%97%ae/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/11/cpp-perf-hugepage-numa.png">
+  <meta property="article:published_time" content="2024-02-26T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T07:27:29">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="numa">
+  <meta property="article:tag" content="numactl">
+  <meta property="article:tag" content="THP">
+  <meta property="article:tag" content="TLB">
+  <meta property="article:tag" content="大页">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/11/cpp-perf-hugepage-numa.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-210434" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/%e5%a4%a7%e9%a1%b5%e4%b8%8e-numa%ef%bc%9atlb%e3%80%81%e9%a6%96%e6%ac%a1%e8%a7%a6%e9%a1%b5%e4%b8%8e%e8%b7%a8%e8%8a%82%e7%82%b9%e8%ae%bf%e9%97%ae/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">大页与 NUMA：TLB、首次触页与跨节点访问</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/%e5%a4%a7%e9%a1%b5%e4%b8%8e-numa%ef%bc%9atlb%e3%80%81%e9%a6%96%e6%ac%a1%e8%a7%a6%e9%a1%b5%e4%b8%8e%e8%b7%a8%e8%8a%82%e7%82%b9%e8%ae%bf%e9%97%ae/" target="_blank">
+            <time datetime="2024-02-26T09:00:00" itemprop="datePublished">2024-02-26</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/numa/" rel="tag" target="_blank">numa</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/numactl/" rel="tag" target="_blank">numactl</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/thp/" rel="tag" target="_blank">THP</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/tlb/" rel="tag" target="_blank">TLB</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%a4%a7%e9%a1%b5/" rel="tag" target="_blank">大页</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/%e5%a4%a7%e9%a1%b5%e4%b8%8e-numa%ef%bc%9atlb%e3%80%81%e9%a6%96%e6%ac%a1%e8%a7%a6%e9%a1%b5%e4%b8%8e%e8%b7%a8%e8%8a%82%e7%82%b9%e8%ae%bf%e9%97%ae/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/%e5%a4%a7%e9%a1%b5%e4%b8%8e-numa%ef%bc%9atlb%e3%80%81%e9%a6%96%e6%ac%a1%e8%a7%a6%e9%a1%b5%e4%b8%8e%e8%b7%a8%e8%8a%82%e7%82%b9%e8%ae%bf%e9%97%ae/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/%e5%a4%a7%e9%a1%b5%e4%b8%8e-numa%ef%bc%9atlb%e3%80%81%e9%a6%96%e6%ac%a1%e8%a7%a6%e9%a1%b5%e4%b8%8e%e8%b7%a8%e8%8a%82%e7%82%b9%e8%ae%bf%e9%97%ae/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>当工作集超过 LLC，地址翻译和内存位置开始变成主角。大页减少 TLB 与页表压力；NUMA 决定内存访问是本地还是跨节点。两者都不该靠“开个开关”解决，而要先看清工作集、首次触页和线程放置。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+</p>
+<ul>
+<li>解释 4 KiB 页与 2 MiB 大页在 TLB 覆盖范围上的数量级差异。</li>
+</p>
+<li>区分 major fault、minor fault，理解 <code>MADV_HUGEPAGE</code> 只是建议。</li>
+<li>用 <code>numastat</code>、<code>smaps</code>、<code>numactl</code> 判断是否存在跨节点访问。</li>
+</p>
+<li>设计固定环境的 A/B：同一数据、同一绑核、同一页策略，避免“偶尔快”。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/11/cpp-perf-hugepage-numa.png" alt="大页、TLB、首次触页与 NUMA 跨节点访问" width="1600" height="1000" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：页表覆盖率决定 TLB 压力；NUMA 决定内存距离；两者要在同一绑核策略下验证</figcaption></figure>
+<h2>先建立直觉：TLB 是“地址翻译的缓存”</h2>
+<p>虚拟地址到物理地址的映射存放在页表里。每次访问都走完整页表太慢，CPU 用 TLB 缓存最近的映射。TLB 项数有限：4 KiB 页时覆盖 1 GiB 需要 262,144 个页；2 MiB 大页只需 512 个。工作集很大且随机访问时，TLB 未命中会导致页表遍历，拖慢的就不只是数据加载。</p>
+<h2>大页：少翻译，不等于零成本</h2>
+<table>
+<thead>
+<tr>
+<th>方式</th>
+<th>优点</th>
+<th>代价/限制</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>THP（透明大页）</td>
+<td>内核自动合并，通常 2 MiB；改动小</td>
+<td>合并有延迟与碎片门槛；首次触页可能变慢；内存占用可能上升</td>
+</tr>
+<tr>
+<td>显式 hugetlb</td>
+<td>页大小与预留可控，适合数据库/大缓存</td>
+<td>需要预留、权限和容量规划；不足时分配失败</td>
+</tr>
+<tr>
+<td><code>madvise(MADV_HUGEPAGE)</code></td>
+<td>只对指定区间建议使用大页</td>
+<td>是建议不是命令；是否生效取决于内核与碎片</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-cpp">#include &lt;sys/mman.h&gt;
+
+void* p = mmap(nullptr, size, PROT_READ | PROT_WRITE,
+               MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+if (p != MAP_FAILED) {
+    madvise(p, size, MADV_HUGEPAGE); // 建议该区间使用透明大页
+    // 首次写入会触发实际页分配；此时决定物理页位置
+}</code></pre>
+<p>不要只看 <code>AnonHugePages</code> 是否大于 0。还要看 <code>smaps</code> 的 <code>THPeligible</code>、<code>Rss</code>、<code>Pss</code> 和缺页计数。THP 可能让 RSS 变大，因为一个 2 MiB 页被部分使用时仍占整页；在内存紧张场景要评估这一点。</p>
+</p>
+<h2>NUMA：第一次写入往往决定内存在哪</h2>
+<p>多路服务器里，CPU 访问本地节点内存更快，跨节点要走互连。Linux 常见策略是 first-touch：页通常分配给首次写入它的线程所在节点。若主线程初始化了全部大数组，随后工作线程跑在另一个节点，就会长期远程访问。</p>
+</p>
+<pre><code class="language-bash">numactl --hardware
+numastat -p &lt;pid&gt;
+grep -E 'Numa|AnonHuge|Rss|Pss' /proc/&lt;pid&gt;/smaps | head -40
+numactl --cpunodebind=0 --membind=0 ./app
+numactl --interleave=all ./app</code></pre>
+<p><code>--membind</code> 强制内存只来自指定节点，适合可预测的服务；<code>--interleave</code> 把页轮流分配到各节点，适合带宽型、访问均匀的负载；<code>--preferred</code> 给出偏好但允许回退。策略选错会把“本地化”变成“容量不足”或“跨节点抖动”。</p>
+<h2>线程放置：别让线程和数据各住一头</h2>
+<p>常见错误是只把线程绑到 CPU 0–7，却让内存在节点 1 上分配；或者初始化线程到处跑，页散落在所有节点。正确顺序是：</p>
+<ol>
+<li>确定线程与内存的拓扑：哪些核属于哪个节点，哪些核共享 LLC。</li>
+<li>让初始化线程与工作线程使用同一节点策略，或按分区并行首次触页。</li>
+<li>绑定线程后复测 <code>numastat</code> 的 <code>local_node</code> / <code>other_node</code> 比例。</li>
+<li>再做 THP/大页实验，保持其他变量不变。</li>
+</ol>
+<h2>一个可复现的绑核实验</h2>
+</p>
+<pre><code class="language-bash"># 基线：不绑核，记录远程访问比例
+./app --seconds=10
+numastat -p $(pgrep -n app)
+
+# A：线程与内存同节点
+numactl --cpunodebind=0 --membind=0 ./app --seconds=10
+
+# B：线程本地、内存交错（观察带宽与尾延迟）
+numactl --cpunodebind=0 --interleave=all ./app --seconds=10</code></pre>
+<p>比较吞吐、P99、<code>other_node</code> 比例、LLC miss 和内存带宽。若 A 比基线快很多，说明基线存在明显的远程访问；若 B 在带宽型负载上更好，说明跨节点分摊了通道压力。不要用一次运行决定长期策略。</p>
+</p>
+<h2>何时不该用大页</h2>
+<ul>
+<li>工作集很小，TLB 根本不是瓶颈；大页只会增加内存占用与首次触页成本。</li>
+<li>大量短生命周期、碎片化的小对象；强制大页可能加重碎片和回收压力。</li>
+<li>容器/数据库已经自行管理内存，盲目 THP 可能和其分配策略冲突。</li>
+<li>延迟极敏感的进程在首次触页时不能接受抖动；应预热并固定页策略。</li>
+</ul>
+<h2>易错点（先错后对）</h2>
+<ol>
+<li><strong>只看 THP 开关。</strong> 对的做法是看实际覆盖、缺页、RSS 和访问延迟。</li>
+<li><strong>把 <code>numactl</code> 当万能加速。</strong> 对的做法是先确认线程与数据是否同节点，再选择绑定或交错。</li>
+<li><strong>忽略容器限额。</strong> 对的做法是记录 cgroup 的 CPU/memory 限制；容器里的 NUMA 视图可能不完整。</li>
+<li><strong>首次触页放在计时区间内。</strong> 对的做法是区分冷启动与稳态，分别报告。</li>
+</ol>
+<h2>一句话记住</h2>
+<p>大页解决“翻译太贵”，NUMA 解决“内存太远”；先让线程和数据住在一起，再决定是否用大页。</p>
+<h2>延伸阅读</h2>
+</p>
+<ul>
+<li><a href="https://docs.kernel.org/admin-guide/mm/transhuge.html">Linux Transparent Huge Pages</a>、<a href="https://docs.kernel.org/admin-guide/mm/numa_memory_policy.html">NUMA 文档</a></li>
+<li><a href="https://man7.org/linux/man-pages/man8/numactl.8.html">numactl(8)</a>、<a href="https://man7.org/linux/man-pages/man2/madvise.2.html">madvise(2)</a></li>
+<li><a href="https://www.pingquan.vip/?p=210430" target="_blank" rel="noopener">Cache 深入</a> ｜ <a href="https://www.pingquan.vip/?p=4518" target="_blank" rel="noopener">CPU 亲和性</a> ｜ <a href="https://www.pingquan.vip/?p=49876" target="_blank" rel="noopener">可扩展性与系统体系结构</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/%e5%a4%a7%e9%a1%b5%e4%b8%8e-numa%ef%bc%9atlb%e3%80%81%e9%a6%96%e6%ac%a1%e8%a7%a6%e9%a1%b5%e4%b8%8e%e8%b7%a8%e8%8a%82%e7%82%b9%e8%ae%bf%e9%97%ae/），并保留本页链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/%e5%a4%a7%e9%a1%b5%e4%b8%8e-numa%ef%bc%9atlb%e3%80%81%e9%a6%96%e6%ac%a1%e8%a7%a6%e9%a1%b5%e4%b8%8e%e8%b7%a8%e8%8a%82%e7%82%b9%e8%ae%bf%e9%97%ae/" title="大页与 NUMA：TLB、首次触页与跨节点访问" target="_blank" rel="external">https://www.pingquan.vip/%e5%a4%a7%e9%a1%b5%e4%b8%8e-numa%ef%bc%9atlb%e3%80%81%e9%a6%96%e6%ac%a1%e8%a7%a6%e9%a1%b5%e4%b8%8e%e8%b7%a8%e8%8a%82%e7%82%b9%e8%ae%bf%e9%97%ae/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/210434/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/210434/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/210436/" title="内存碎片：内部碎片、外部碎片与分配器对策"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/210432/" title="缓存预取：软件预取、硬件预取与提前量实测"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>返回值优化、RVO 与复制消除 | 麒麟科技</title>
+  <meta name="description" content="面向刚学完类与构造函数的读者：用一个能打印“构造/拷贝/移动…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="返回值优化、RVO 与复制消除">
+  <meta property="og:url" content="https://www.pingquan.vip/cpp-adv-rvo-copy-elision/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="面向刚学完类与构造函数的读者：用一个能打印“构造/拷贝/移动…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/cpp-adv-rvo-copy-elision/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-adv-rvo-copy-elision-diagram.png">
+  <meta property="article:published_time" content="2020-01-08T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T03:59:04">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="RVO">
+  <meta property="article:tag" content="复制消除">
+  <meta property="article:tag" content="性能">
+  <meta property="article:tag" content="移动语义">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-adv-rvo-copy-elision-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-50427" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/cpp-adv-rvo-copy-elision/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">返回值优化、RVO 与复制消除</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/cpp-adv-rvo-copy-elision/" target="_blank">
+            <time datetime="2020-01-08T09:00:00" itemprop="datePublished">2020-01-08</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/rvo/" rel="tag" target="_blank">RVO</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%a4%8d%e5%88%b6%e6%b6%88%e9%99%a4/" rel="tag" target="_blank">复制消除</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%80%a7%e8%83%bd/" rel="tag" target="_blank">性能</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%a7%bb%e5%8a%a8%e8%af%ad%e4%b9%89/" rel="tag" target="_blank">移动语义</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/cpp-adv-rvo-copy-elision/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/cpp-adv-rvo-copy-elision/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/cpp-adv-rvo-copy-elision/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>面向刚学完类与构造函数的读者：用一个能打印“构造/拷贝/移动”的例子，把“返回大对象贵不贵”变成可验证的规则。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能区分 RVO、NRVO 与 C++17 强制复制消除，并说出哪一个由标准保证。</li>
+<li>能根据构造/拷贝/移动的计数输出，判断是否发生了额外对象。</li>
+<li>能解释为什么删除了拷贝/移动构造的类型仍可能从 <code>return T{};</code> 返回。</li>
+<li>能识别让 NRVO 失效的常见写法，并改成更稳妥的返回方式。</li>
+</ul>
+</p>
+<h2>先建立直觉：return 一个对象，像把家具直接做进新家</h2>
+<p>普通拷贝像先在工厂做好桌子，再装车、搬进客厅；桌子越大，搬运越贵。RVO/NRVO 则让工人在客厅里按尺寸直接打造，省掉中间那张桌子和两次搬运。</p>
+<p>对应到 C++：函数返回大对象时，编译器可能让对象直接在调用方预留的存储中构造。C++17 进一步规定：<code>return Big{};</code> 这种“还没有名字的返回值”必须直接构造到目标位置，不能先造临时对象再拷贝。</p>
+<details>
+<summary>先想 10 秒：<code>Big b = make();</code> 中，<code>make()</code> 返回的临时对象会不会先存在，再被搬进 <code>b</code>？</summary>
+<p>在 C++17 下不会。返回表达式是 prvalue（纯右值，表示尚未落地的值），它直接初始化 <code>b</code> 的存储，不调用拷贝/移动构造。注意：这条保证针对无名返回值，不自动扩展到 <code>Big local; return local;</code>。</p>
+</details>
+</p>
+<h2>从最简单的用法开始</h2>
+<p><code>Big</code> 在每种操作时打印一行，输出会直接告诉你发生了几次对象操作。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+struct Big {
+    int data[4]{};
+    Big() { std::cout &lt;&lt; "构造n"; }
+    Big(const Big&amp;) { std::cout &lt;&lt; "拷贝n"; }
+    Big(Big&amp;&amp;) noexcept { std::cout &lt;&lt; "移动n"; }
+    ~Big() { std::cout &lt;&lt; "析构n"; }
+};
+
+Big make() {
+    return Big{};          // 无名返回值
+}
+
+int main() {
+    Big b = make();        // 直接构造到 b 的存储
+    std::cout &lt;&lt; b.data[0] &lt;&lt; 'n';
+}
+</code></pre>
+<blockquote>
+<p>预期输出：<code>构造</code>、<code>0</code>、<code>析构</code>，各占一行，没有“拷贝”或“移动”。</p>
+</blockquote>
+<p>这说明 <code>Big{}</code> 没有变成独立临时对象，而是在 <code>b</code> 的位置直接出生。RVO 常指返回值优化；NRVO 专指具名返回值优化，即 <code>return local;</code>。前者在 C++17 对无名返回值是强制规则，后者仍只是允许优化。</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-adv-rvo-copy-elision-diagram.png" alt="再往下看：编译器把“三次对象”变成“一次对象”（原理）（示意图）" width="2000" height="1280" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：再往下看：编译器把“三次对象”变成“一次对象”（原理）</figcaption></figure>
+</p>
+<h2>再往下看：编译器把“三次对象”变成“一次对象”（原理）</h2>
+<ul>
+<li>编译器看到：<code>return Big{};</code> 的操作数是 prvalue，不需要先物化（真正创建出临时对象），初始化目标就是构造位置。</li>
+<li>运行时发生：常见实现会让调用方把结果对象地址作为隐藏参数传给函数，函数在该地址上构造。隐藏指针是常见实现，不是必须依赖的标准条文。</li>
+<li>标准保证：C++17 起，用 prvalue 初始化同类型对象时，复制消除是强制的；<code>return local;</code> 的 NRVO 则是可选的。</li>
+</ul>
+<details>
+<summary>先想 10 秒：如果某个类型的拷贝构造和移动构造都被 <code>delete</code>，<code>return T{};</code> 还能编译吗？</summary>
+<p>在 C++17 下可以。因为 prvalue 直接初始化目标对象，语言规则根本不要求调用拷贝/移动构造。但换成 <code>T local; return local;</code> 就不行：NRVO 即使实际发生，标准仍要求拷贝/移动构造可访问，否则程序 ill-formed（不合法）。</p>
+</details>
+<pre><code class="language-cpp">struct NoCopy {
+    NoCopy() = default;
+    NoCopy(const NoCopy&amp;) = delete;
+    NoCopy(NoCopy&amp;&amp;) = delete;
+};
+
+NoCopy make() {
+    return NoCopy{};       // C++17：可以编译
+}
+
+int main() {
+    NoCopy x = make();     // 不调用拷贝/移动
+    (void)x;
+}
+</code></pre>
+<blockquote>
+<p>预期结果：C++17 下编译通过，程序无输出；C++14 下通常编译失败。</p>
+</blockquote>
+<p>这段代码说明强制消除不是“编译器碰巧省了一次调用”，而是语言层面的初始化规则。</p>
+</p>
+<h2>对比：拷贝、RVO、NRVO 与强制消除</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>普通拷贝</th>
+<th>RVO（无名返回值）</th>
+<th>NRVO（具名局部变量）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>典型写法</td>
+<td><code>Big b = a;</code></td>
+<td><code>return Big{};</code></td>
+<td><code>Big local; return local;</code></td>
+</tr>
+<tr>
+<td>C++17 保证</td>
+<td>无特殊保证</td>
+<td>强制直接构造</td>
+<td>允许但不保证</td>
+</tr>
+<tr>
+<td>拷贝/移动构造</td>
+<td>调用拷贝</td>
+<td>不调用，且可 delete</td>
+<td>消除时不调用；否则通常移动</td>
+</tr>
+<tr>
+<td>构造函数可 delete</td>
+<td>不可以</td>
+<td>可以</td>
+<td>不可以，仍需可访问</td>
+</tr>
+<tr>
+<td>主要风险</td>
+<td>大对象复制</td>
+<td>误以为所有返回都免费</td>
+<td>把 NRVO 当契约</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：无名返回值信标准，具名局部变量看编译器。</p>
+</p>
+<h2>实战：把“返回大对象”写对</h2>
+<p>优先返回新构造的值，而不是先造具名局部变量。例如把 <code>return Big{};</code> 留给工厂函数；如果必须先填充数据，写成 <code>Big local; ...; return local;</code>，并接受“可能移动”的成本。</p>
+<p>编译器实施 NRVO 时，<code>local</code> 直接构造在结果对象处，零拷贝；未实施时通常移动。因此移动构造应可访问，并尽量 <code>noexcept</code>（承诺不抛异常）。</p>
+<p><code>return std::move(local);</code> 看似帮忙，实则破坏 NRVO 候选条件，通常只会强制一次移动。返回成员 <code>return obj.member;</code> 也通常按拷贝处理，因为成员访问不满足“具名局部对象”的条件；确实要移出时才写 <code>return std::move(obj.member);</code>。条件表达式 <code>return cond ? a : b;</code> 同样难以 NRVO，写成两个 <code>if</code> 分支各自 <code>return</code> 更稳。</p>
+</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li>错：<code>return local;</code> 一定零拷贝。对：NRVO 是可选优化，可能需要移动；要标准保证就返回 prvalue。</li>
+<li>错：<code>return std::move(local);</code> 更快。对：它通常阻止 NRVO，直接返回名字更好。</li>
+<li>错：<code>Big b = make();</code> 一定先有临时对象。对：C++17 起无名返回值直接初始化 <code>b</code>；但 <code>Big b = a;</code> 仍是普通拷贝。</li>
+<li>错：只盯性能。对：先保证生命周期、所有权和异常安全；能用类型系统表达的约束，优先于运行期约定。</li>
+<li>错：把某个编译器的行为当成标准保证。对：强制消除与可选 NRVO 要分开看，开关输出不能反推语言规则。</li>
+</ul>
+</p>
+<h2>再深入一点：NRVO 的边界与取舍</h2>
+<p>函数参数、成员、条件表达式和强制移动都可能让 NRVO 不成立，此时通常发生移动。移动虽常比拷贝便宜，却并非免费：指针交换、源对象置空和析构仍有成本。对象极大且调用方已有缓冲区时，输出参数 <code>void fill(Big&amp; out)</code> 或复用容器可能更合适；需要多态生命周期时，返回 <code>std::unique_ptr&lt;Big&gt;</code> 也很自然。</p>
+<p>消除会改变可观察行为：拷贝构造里的日志、计数和副作用不能当作程序逻辑。标准允许，有时要求不调用它们。</p>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>推荐写法</th>
+<th>关键理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>返回全新对象</td>
+<td><code>return Big{arg1, arg2};</code></td>
+<td>C++17 保证就地构造，甚至不要求类型可拷贝或可移动。</td>
+</tr>
+<tr>
+<td>返回已有局部变量</td>
+<td><code>return local;</code></td>
+<td>NRVO 可能生效；未生效时通常移动，移动构造应可访问且尽量 <code>noexcept</code>。</td>
+</tr>
+<tr>
+<td>返回局部对象的成员</td>
+<td><code>return std::move(obj.member);</code></td>
+<td>成员访问通常不满足 NRVO 条件；移动后不要再依赖该成员。</td>
+</tr>
+<tr>
+<td>条件返回两个对象之一</td>
+<td>改写成两个 <code>if</code> 分支各自 <code>return</code></td>
+<td>条件表达式整体不是具名局部对象，通常无法 NRVO。</td>
+</tr>
+<tr>
+<td>调用方已有大缓冲区</td>
+<td><code>void fill(Big&amp; out);</code></td>
+<td>避免新建结果对象；接口要先讲清所有权和错误处理。</td>
+</tr>
+</tbody>
+</table>
+<p>速查：能返回 prvalue 就别先造具名对象；必须返回具名对象时，让移动构造可用且便宜。</p>
+</p>
+<h2>一句话记住</h2>
+<p>先问它解决什么问题，再记它怎么用；对返回值则是：无名返回值由 C++17 保证就地构造，具名局部变量只获得“可能就地构造”的机会。</p>
+</p>
+<h2>延伸阅读</h2>
+<p><a href="https://zh.cppreference.com/w/cpp">cppreference 中文</a>；重点看<a href="https://zh.cppreference.com/w/cpp/language/copy_elision">复制消除</a>与<a href="https://zh.cppreference.com/w/cpp/language/value_category">值类别</a>。</p>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：50427），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/cpp-adv-rvo-copy-elision/" title="返回值优化、RVO 与复制消除" target="_blank" rel="external">https://www.pingquan.vip/cpp-adv-rvo-copy-elision/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/50427/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/50427/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/15812/" title="联合体与匿名联合体"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/15782/" title="C/C++ 常见问题索引：内存、链接与并发"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

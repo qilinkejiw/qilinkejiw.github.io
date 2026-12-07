@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>gdbserver 远程调试 | 麒麟科技</title>
+  <meta name="description" content="gdbserver 远程调试 很多崩溃只发生在”…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="gdbserver 远程调试">
+  <meta property="og:url" content="https://www.pingquan.vip/gdbserver/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="gdbserver 远程调试 很多崩溃只发生在”…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/gdbserver/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="">
+  <meta property="article:published_time" content="2022-12-17T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T05:06:40">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="编程">
+  <meta property="article:tag" content="调试">
+  <meta name="twitter:image" content="">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-4722" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/gdbserver/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">gdbserver 远程调试</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/gdbserver/" target="_blank">
+            <time datetime="2022-12-17T09:00:00" itemprop="datePublished">2022-12-17</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%96%e7%a8%8b/" rel="tag" target="_blank">编程</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e8%b0%83%e8%af%95/" rel="tag" target="_blank">调试</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/gdbserver/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/gdbserver/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/gdbserver/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      </p>
+<h2>gdbserver 远程调试</h2>
+<p>很多崩溃只发生在&#8221;那一台机器&#8221;上：嵌入式开发板跑的是 ARM 指令，主机是 x86；生产容器里没装 gdb，也不允许你装；交叉编译出来的二进制甚至根本没法在本机执行。这时候如果还想着&#8221;把 gdb 复制过去&#8221;，往往发现开发板内存装不下、文件系统只读、gdb 依赖的 Python 也没有。<strong>gdbserver 解决的正是这件事：把&#8221;调试&#8221;拆成两半，重的留在主机，轻的上目标机。</strong></p>
+</p>
+<h2 class="tutheader">一、原理先行：调试器为什么能拆开</h2>
+<p>gdb 能调试进程，靠的是操作系统的 <em>ptrace</em> 系统调用：读寄存器、读写目标进程内存、在指令地址处改写一个 <code>0xCC</code> 字节（即 <em>int3</em>）来设断点。这些动作都发生在&#8221;被调试进程所在的那台机器上&#8221;。所以只要目标机上有一个小程序，替 gdb 完成这些 ptrace 操作，主机上的 gdb 就只需要通过一根管子下命令、收数据即可。这个小程序就是 gdbserver，它们之间的对话协议叫 <em>RSP（Remote Serial Protocol）</em>。</p>
+<p>打个比方：gdb 是坐在办公室的总工程师，gdbserver 是工地上拿着对讲机的施工员。工程师说&#8221;在 12 号桩位打个标记&#8221;，施工员去现场动手，再回话&#8221;打好了，现在这里是空值&#8221;。对讲机传的是简短报文，图纸（符号文件、源码）完全不需要运到工地——<strong>这正是&#8221;符号文件放在主机&#8221;的含义</strong>：调试信息是给人看的对照表，只有主机上的 gdb 用它把地址翻译成&#8221;avg.cpp 第 12 行、变量 i = 4&#8243;，目标机上只要能跑程序就够了。</p>
+<p>再强调一点：调试信息并不改变程序语义，C++ 标准也不规定它的格式，Linux 下是 DWARF，GCC/Clang 用 <em>-g</em> 生成。所以跨平台调试的前提是：主机上的符号文件和目标机上跑的二进制必须是<strong>同一次编译</strong>的产物。</p>
+</p>
+<h2 class="tutheader">二、示例一：一个会越界的传感器程序</h2>
+<pre lang="cpp"><code class="cpp">#include &lt;cstdio&gt;
+
+struct Sample {
+    int    id;
+    double value;
+};
+
+double average(const Sample* s, int n) {
+    double sum = 0.0;
+    for (int i = 0; i &lt;= n; ++i) {     // 边界写错：应改成 i &lt; n
+        sum += s[i].value;
+    }
+    return sum / n;
+}
+
+int main() {
+    const int n = 4;
+    Sample* buf = new Sample[n];
+    for (int i = 0; i &lt; n; ++i) {
+        buf[i].id = i + 1;
+        buf[i].value = 1.5 * (i + 1);
+    }
+    std::printf("n = %dn", n);
+    double avg = average(buf, n);
+    std::printf("average = %.3fn", avg);
+    delete[] buf;
+    return 0;
+}
+</code></pre>
+<p>逐段解释：<strong>struct Sample</strong> 在内存里是按 <em>int + 8 字节对齐的 double</em> 排布的，一个对象通常占 16 字节（4 字节 id 后跟 4 字节填充），这一点在 gdb 里用 <em>print sizeof(Sample)</em> 可以直接验证。<strong>average</strong> 的参数 <em>s</em> 是指针，函数里只拿到首地址，长度 <em>n</em> 由调用方给——C++ 的数组传参&#8221;退化&#8221;成指针，编译器不再帮你检查边界，这正是越界 bug 的温床。<strong>for 循环写成 i &lt;= n</strong>，当 i 等于 n 时会读 <em>s[n]</em>，而这块内存是 <em>new Sample[n]</em> 分配的堆区，属于典型的堆越界读，可能读到垃圾值，也可能触发 SIGSEGV。<strong>delete[]</strong> 必须与 new[] 配对，用 delete 会导致未定义行为——这与 C 里 malloc/free 配对是同一个道理。</p>
+</p>
+<h2 class="tutheader">三、部署：目标机跑 gdbserver，主机 target remote</h2>
+<p>先在目标机上装并启动 gdbserver。<em>:2345</em> 表示监听所有网卡的 2345 端口，后面跟要调试的程序及其参数：</p>
+<pre lang="shell" data-no-enhance="1"><code class="shell"># 目标机（开发板 / 容器内），带 -g -O0 编译
+$ g++ -g -O0 -o sensor sensor.cpp
+$ gdbserver :2345 ./sensor
+Process ./sensor created; pid = 3120
+Listening on port 2345
+</code></pre>
+<p>看到 <em>Listening on port 2345</em> 就说明它已挂在端口上等待，此时程序是&#8221;暂停在第一行&#8221;的状态，还没有真正跑起来。接着回到主机，用带符号的同一份二进制连上去：</p>
+<pre lang="shell" data-no-enhance="1"><code class="shell"># 主机（开发机），gdb 加载的是带符号的 sensor
+$ gdb ./sensor
+(gdb) target remote 192.168.1.50:2345
+Remote debugging using 192.168.1.50:2345
+0x0000aaaaaaaa in _start ()
+(gdb) break sensor.cpp:11
+(gdb) continue
+Program received signal SIGSEGV, Segmentation fault.
+(gdb) bt
+#0  average (s=0x..., n=4) at sensor.cpp:11
+#1  main () at sensor.cpp:22
+(gdb) print i
+$1 = 4
+</code></pre>
+<p>如何解读：<em>target remote</em> 一执行，gdb 就把断点和命令发给了对面的 gdbserver，程序停在 <em>_start</em>（动态链接器的入口）。继续运行后收到 SIGSEGV，<em>bt</em> 显示的栈帧里 <em>sensor.cpp:11</em> 正是第 11 行的 s[i] 访问，<em>print i</em> 得到 4，一次就坐实了&#8221;读到第 5 个元素&#8221;这个越界。注意：<strong>用 target remote 时不能再执行 run</strong>，因为程序的创建权在 gdbserver 手上；要让 gdb 能反复 run，得改用 <em>target extended-remote</em>，并让 gdbserver 以 <em>&#8211;multi</em> 模式启动。</p>
+</p>
+<h2 class="tutheader">四、示例二：函数指针表里漏了实现</h2>
+<pre lang="cpp"><code class="cpp">#include &lt;cstdio&gt;
+#include &lt;cstring&gt;
+
+typedef void (*Handler)(const char* arg);   // C++98 的函数指针类型
+
+static void on_start(const char* arg) { std::printf("start: %sn", arg); }
+static void on_stop(const char* arg)  { std::printf("stop: %sn", arg); }
+
+struct Command {
+    const char* name;
+    Handler     run;
+};
+
+int main() {
+    Command table[] = {
+        {"start", on_start},
+        {"stop",  on_stop},
+        {"dump",  0},            // 占位：忘记了 dump 的实现
+    };
+    const char* line = "dump state";
+    char name[16] = {0};
+    std::sscanf(line, "%15s", name);
+
+    for (int i = 0; i &lt; 3; ++i) {
+        if (std::strcmp(table[i].name, name) == 0) {
+            table[i].run(line + std::strlen(name) + 1);  // run = 0 时崩溃
+            break;
+        }
+    }
+    return 0;
+}
+</code></pre>
+<p>关键点：<strong>typedef</strong> 定义了一个&#8221;接受 const char*、返回 void&#8221;的函数指针类型，函数名 <em>on_start</em> 会隐式转换成函数地址填进表里；<em>std::sscanf</em> 用 <em>%15s</em> 限制宽度是为了防止向 16 字节的 name 溢出（这正是 C++ 里要警惕的缓冲区风险）。当输入是 <em>dump</em> 时，<em>table[i].run</em> 是 0，调用它等同于&#8221;跳转到地址 0&#8243;，必然 SIGSEGV。这种 bug 在本机也许能靠运气躲过，但服务在生产机器上崩了怎么办？直接用 attach 模式：</p>
+<pre lang="shell" data-no-enhance="1"><code class="shell"># 目标机上，进程已经在跑（守护程序），用 --attach 挂上去
+$ gdbserver :2345 --attach $(pidof daemon)
+Attached; pid = 4096
+Listening on port 2345
+</code></pre>
+<p>attach 的前提是 gdbserver 有权限对被调试进程执行 ptrace。Linux 上如果直接挂不上，多半是 <em>yama</em> 限制：查看 <em>/proc/sys/kernel/yama/ptrace_scope</em>，值为 1 时只允许父进程 attach，需要 root 临时改成 0；这一点在容器里尤其常见。</p>
+<p>顺便对比一下 C++11 之前的写法：上面用 <em>typedef</em> 和取地址运算，C++11 可以写得更清楚——</p>
+<pre lang="cpp"><code class="cpp">using Handler = void (*)(const char*);   // 类型别名，比 typedef 更好读
+Command table[] = {
+    {"start", on_start},
+    {"stop",  on_stop},
+    {"dump",  nullptr},          // 占位：用 nullptr 而不是 0/NULL
+};
+const char* arg = line + std::strlen(name) + 1;
+for (auto&amp; c : table) {                // 范围 for，不用手写 sizeof/sizeof
+    if (std::strcmp(c.name, name) == 0) {
+        if (c.run != nullptr) {          // 调用前检查空指针
+            (c.run)(arg);
+        }
+    }
+}
+</code></pre>
+<p><em>auto&amp;</em> 是引用绑定，避免拷贝；<em>nullptr</em> 有独立的指针类型，不像 <em>NULL</em> 可能被解析成整数 0，能提前暴露&#8221;把空指针当数字用&#8221;的错误。</p>
+</p>
+<h2 class="tutheader">五、符号文件留在主机：split debug 与 sysroot</h2>
+<p>目标机磁盘紧张时，可以把调试信息&#8221;拆&#8221;出来单独存放到主机：</p>
+<pre lang="shell" data-no-enhance="1"><code class="shell">$ objcopy --only-keep-debug sensor sensor.debug   # 抽出调试信息
+$ strip --strip-debug sensor                      # 瘦身目标机版本
+$ objcopy --add-gnu-debuglink=sensor.debug sensor # 记录线索
+</code></pre>
+<p>把 <em>sensor</em> 放到目标机、<em>sensor.debug</em> 放到主机 <em>/opt/symbols/</em> 下，然后在 gdb 里告诉它去哪找：</p>
+<pre lang="shell"><code class="shell">(gdb) set debug-file-directory /opt/symbols
+(gdb) set sysroot /opt/arm-rootfs          # 目标机的根文件系统副本（含动态库）
+(gdb) set solib-search-path /opt/arm-rootfs/lib
+(gdb) set substitute-path /build/ci/proj /home/me/proj   # 路径对不上时重映射
+</code></pre>
+<p><em>set sysroot</em> 解决&#8221;符号文件在主机、动态库在目标机&#8221;的错位：gdb 用目标机上库的地址，去这份本地副本里查符号。<em>set debug-file-directory</em> 还会按二进制的 <strong>build-id</strong> 去找同名 <em>.debug</em> 文件，所以养成归档带 build-id 符号包的习惯，就能在事后还原任意一次发布的现场。</p>
+</p>
+<h2 class="tutheader">六、VS Code：miDebuggerServerAddress</h2>
+<p>VS Code 里不手敲 gdb 命令，而是让插件代劳，连接地址写在 <em>launch.json</em> 的 <em>miDebuggerServerAddress</em>：</p>
+<pre lang="shell"><code class="shell">{
+  "name": "Remote gdbserver",
+  "type": "cppdbg",
+  "request": "launch",
+  "program": "${workspaceFolder}/build/sensor",   // 主机上带符号的版本
+  "miDebuggerPath": "/usr/bin/gdb",
+  "miDebuggerServerAddress": "192.168.1.50:2345",
+  "cwd": "${workspaceFolder}",
+  "setupCommands": [
+    { "text": "-enable-pretty-printing" },
+    { "text": "set sysroot /opt/arm-rootfs" }
+  ]
+}
+</code></pre>
+<p>注意三处易错点：<strong>program 填的是主机上的路径</strong>（目标机上的路径 gdb 读不到，也不需要读）；<em>miDebuggerServerAddress</em> 要和 gdbserver 监听的地址端口一致；写 <em>launch</em> 请求时仍要先在目标机把 gdbserver 起好，VS Code 只负责&#8221;连&#8221;，不负责&#8221;起&#8221;。</p>
+</p>
+<h2 class="tutheader">七、嵌入式与容器场景</h2>
+<p><strong>嵌入式</strong>：主机上要用交叉 gdb，常见就是 <em>gdb-multiarch</em>；启动后先 <em>set architecture aarch64</em> 再 <em>target remote</em>。有些老开发板只有串口，可把地址写成 <em>/dev/ttyUSB0</em> 并配好波特率。<strong>容器</strong>：把 gdbserver 起在容器里，用 <em>-p 2345:2345</em> 映射端口，主机连 <em>127.0.0.1:2345</em>；但如果容器没有 ptrace 权限，attach 会失败，需要：</p>
+<pre lang="shell" data-no-enhance="1"><code class="shell">$ docker run -it --rm -p 2345:2345 
+    --cap-add=SYS_PTRACE --security-opt seccomp=unconfined myapp:1.0
+$ gdbserver :2345 ./sensor
+</code></pre>
+<p><em>&#8211;cap-add=SYS_PTRACE</em> 给的是 ptrace 能力，<em>seccomp=unconfined</em> 是解除默认系统调用过滤，两者缺一，ptrace 就常常被拦。</p>
+</p>
+<h2 class="tutheader">八、常见误区与坑</h2>
+<ul class="list">
+<li>把 <em>target remote</em> 当成普通 gdb 用，敲 <em>run</em> 报错：默认模式不支持重新启动程序，用 <em>target extended-remote</em> 配合 <em>gdbserver &#8211;multi</em>。</li>
+<li>目标机二进制被 strip、主机也没有符号：gdb 只能显示地址和汇编。正确做法是保留一份带符号（或 <em>.debug</em>）的同源版本。</li>
+<li>用 <em>-O2</em> 调试：变量被优化进寄存器甚至删除，gdb 显示 <em>&lt;optimized out&gt;</em>。远程调试建议 <em>-O0 -g</em>。</li>
+<li>主机二进制与目标机版本不一致：会出现 build-id 不匹配或行号对不上，务必用同一次编译的产物。</li>
+<li>断点打在尚未加载的动态库里：加上 <em>set breakpoint pending on</em>。</li>
+<li>源文件路径不同：用 <em>set substitute-path</em> 重映射，而不是照着提示改代码。</li>
+<li>在生产机上长期开着 gdbserver：端口无认证，等于把进程控制权公开。调试完立即停掉。</li>
+</ul>
+<p>小结：gdbserver 把&#8221;重&#8221;的调试器留在主机、把&#8221;轻&#8221;的探针放到目标机，靠 RSP 协议通信，用 <em>target remote</em>（或 VS Code 的 <em>miDebuggerServerAddress</em>）把两端接起来；符号文件始终留在主机，通过 <em>sysroot</em>、<em>debug-file-directory</em> 定位；在嵌入式和容器里，只要解决&#8221;交叉工具链&#8221;和&#8221;ptrace 权限&#8221;这两件事，远程调试就和本机调试一样顺手。</p>
+</p>
+<p>🧭 <a href="https://www.pingquan.vip/%e8%b0%83%e8%af%95-%e6%80%bb%e8%a7%88/" target="_blank" rel="noopener">返回调试地图</a>：按症状查工具、按阶段选文章。</p>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">版权声明</div>
+<p>本文为本站原创整理，欢迎分享（请注明出处）。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/gdbserver/" title="gdbserver 远程调试" target="_blank" rel="external">https://www.pingquan.vip/gdbserver/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4722/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4722/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/10513/" title="GDB 调试常用命令速查：从启动到多线程"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4720/" title="gdb 图形前端：cgdb、DDD 与 IDE"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

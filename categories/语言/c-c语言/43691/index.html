@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>编译器优化：让构建参数稳定地产生收益 | 麒麟科技</title>
+  <meta name="description" content="这篇讲解面向会用 C++ 写出正确代码、却对“改构建参数能带…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="编译器优化：让构建参数稳定地产生收益">
+  <meta property="og:url" content="https://www.pingquan.vip/cpp-perf-guide-compiler/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇讲解面向会用 C++ 写出正确代码、却对“改构建参数能带…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/cpp-perf-guide-compiler/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-perf-guide-compiler-diagram.png">
+  <meta property="article:published_time" content="2015-12-04T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T07:09:11">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="C++ 性能优化">
+  <meta property="article:tag" content="CPU">
+  <meta property="article:tag" content="GCC">
+  <meta property="article:tag" content="编译优化">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-perf-guide-compiler-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-43691" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/cpp-perf-guide-compiler/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">编译器优化：让构建参数稳定地产生收益</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/cpp-perf-guide-compiler/" target="_blank">
+            <time datetime="2015-12-04T09:00:00" itemprop="datePublished">2015-12-04</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c-%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">C++ 性能优化</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/cpu/" rel="tag" target="_blank">CPU</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/gcc/" rel="tag" target="_blank">GCC</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%96%e8%af%91%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">编译优化</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/cpp-perf-guide-compiler/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/cpp-perf-guide-compiler/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/cpp-perf-guide-compiler/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇讲解面向会用 C++ 写出正确代码、却对“改构建参数能带来多少性能”心里没底的开发者：先建立“编译器只能做等价变换”的直觉，再用最小实验验证每个选项。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>说清源码、常规编译选项、PGO、BOLT 四类优化各自在哪一阶段生效。</li>
+<li>用 <code>-O2</code> 建立基线，并一次只改一个选项做 A/B 验证。</li>
+<li>解释编译器为什么不能替你换算法，也不能理解业务语义。</li>
+<li>用 <code>perf</code> 判断瓶颈类型，再决定是否值得继续调编译参数。</li>
+<li>为发布版保留可分析的栈和符号文件，同时控制代码体积。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-perf-guide-compiler-diagram.png" alt="先建立直觉：优化是一条不改变产品规格的流水线（示意图）" width="2000" height="1040" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：优化是一条不改变产品规格的流水线</figcaption></figure>
+</p>
+<h2>先建立直觉：优化是一条不改变产品规格的流水线</h2>
+<p>把编译优化想成工厂里的小幅流程改造：工人可以合并相邻工序、把常用工具放在手边、临时叫人来搭把手，但出厂产品必须和原规格一致。编译器也一样，它可以内联小函数、重排指令、向量化循环，却不能让程序结果变样。</p>
+<p>这也划出边界：编译器不能改变可观测行为，所以不能随便“换一种更快算法”；它不知道你的业务里哪些分支真正高频，所以反馈优化才需要真实训练数据。理解这个边界，很多选项为什么有效、为什么会回退就清楚了。</p>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>先看一个最小例子，感受“同一个源码、不同构建方式”会得到不同产物：</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+int main() {
+#ifdef __OPTIMIZE__
+    std::cout &lt;&lt; "build=optimizedn";
+#else
+    std::cout &lt;&lt; "build=debugn";
+#endif
+    return 0;
+}
+</code></pre>
+<p>页面直接运行时通常未开优化，预期输出是 <code>build=debug</code>；本地用 <code>g++ opt.cpp -O2 -o opt2</code> 编译则输出 <code>build=optimized</code>。也就是说，<code>-O2</code> 是启动一组优化变换的总开关，不是单个魔法函数。</p>
+</p>
+<h2>再往下看：优化选项的本质是选择 pass</h2>
+<p>以 LLVM 为例，编译器先把源代码转成中间表示（IR），再做一系列“分析并变换”的小步骤，最后生成机器码。每个小步骤常被称为一个 pass；<code>-O2</code> 这类选项，本质是在选择“跑哪些 pass、跑几遍”。</p>
+<p>因此同一段代码在不同选项下可能变快，也可能因为代码膨胀而变慢。只有先理解这条链路，你才不会把某个选项当成无条件有效的开关。</p>
+<details>
+<summary>先想 10 秒：编译器为什么不直接替我换成更快算法？</summary>
+<p>因为优化必须保持可观测行为。换算法可能改变结果精度、元素顺序或边界表现，编译器又不知道真实输入分布，擅自替换会破坏正确性。</p>
+</details>
+</p>
+<h2>对比：四类优化手段</h2>
+<table>
+<thead>
+<tr>
+<th>对象</th>
+<th>工作阶段</th>
+<th>收益来源</th>
+<th>主要风险</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>源码</td>
+<td>写代码时</td>
+<td>改算法、数据布局、减少别名</td>
+<td>改动大，需要回归</td>
+</tr>
+<tr>
+<td><code>-O2</code> / <code>-O3</code> / <code>-march</code></td>
+<td>编译期</td>
+<td>内联、向量化、指令选择</td>
+<td>代码膨胀、平台不兼容</td>
+</tr>
+<tr>
+<td><a href="https://www.pingquan.vip/?p=4575" target="_blank" rel="noopener">FDO / AutoFDO</a></td>
+<td>训练与编译</td>
+<td>按真实分支与调用频率布局</td>
+<td>训练数据不能代表生产</td>
+</tr>
+<tr>
+<td><a href="https://www.pingquan.vip/?p=4577" target="_blank" rel="noopener">BOLT</a></td>
+<td>链接后</td>
+<td>重排函数与基本块</td>
+<td>构建链复杂，需保留符号</td>
+</tr>
+<tr>
+<td><a href="https://www.pingquan.vip/?p=4583" target="_blank" rel="noopener">LLVM IR 与优化管线</a></td>
+<td>静态分析</td>
+<td>定位优化为何没生效</td>
+<td>学习成本高</td>
+</tr>
+</tbody>
+</table>
+<blockquote><p>口诀：源码定算法，选项做等价，数据定布局，链接再重排。</p></blockquote>
+<details>
+<summary>先想 10 秒：<code>-O3</code> 一定比 <code>-O2</code> 快吗？</summary>
+<p>不一定。更激进的内联与展开会让热代码体积增大，一旦超出指令缓存（i-cache）容量，缓存未命中的代价可能大于省下的指令数；不同 CPU、不同负载下结论甚至相反。</p>
+</details>
+<table>
+<thead>
+<tr>
+<th>选项</th>
+<th>作用</th>
+<th>适用场景</th>
+<th>注意点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-O2</code></td>
+<td>启用一组主流的等价变换 pass</td>
+<td>默认性能基线</td>
+<td>不是无条件更快，仍需测量</td>
+</tr>
+<tr>
+<td><code>-O3</code></td>
+<td>更激进的内联、循环展开与向量化</td>
+<td>可接受体积增大的热点密集代码</td>
+<td>可能代码膨胀并击穿 i-cache</td>
+</tr>
+<tr>
+<td><code>-Os</code></td>
+<td>优先缩小代码体积</td>
+<td>存储受限或对缓存敏感的发布版</td>
+<td>可能牺牲部分峰值速度</td>
+</tr>
+<tr>
+<td><code>-march=native</code></td>
+<td>按本机 CPU 指令集生成机器码</td>
+<td>确定部署在同构机器上</td>
+<td>换到不同 CPU 可能无法运行</td>
+</tr>
+<tr>
+<td><code>-fno-omit-frame-pointer</code></td>
+<td>保留栈帧指针，便于采样与回溯</td>
+<td><code>perf</code> 采样、BOLT 分析</td>
+<td>发布版可另存符号，再精简二进制</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：基线用 O2，体积看 Os，同构再 native，采样留帧。</p>
+</p>
+<h2>实战：把选项调优做成小步实验</h2>
+<ul>
+<li>固定编译器版本与目标 CPU；<code>-march=native</code> 只用于确定部署在同构机器上的场景。</li>
+<li>先用 <code>-O2</code> 建立基线，再逐项增加选项，每次只动一个。</li>
+<li>同时关注代码体积与 i-cache：<code>-O3</code> 并不总是更快。</li>
+<li>调试或采性能数据时用 <code>-fno-omit-frame-pointer</code> 保留可分析的栈；发布版另存符号文件。</li>
+<li>PGO 训练集必须覆盖真实分支，否则会把冷路径排到热路径前面。</li>
+<li>把“构建参数 + 数据 + 结论”写进复盘，不把偶然收益当成通用规律。</li>
+</ul>
+<p>当热点来自算法复杂度、锁争用、频繁分配或 I/O 时，编译选项的收益通常很小；先用 <a href="https://www.pingquan.vip/?p=4613" target="_blank" rel="noopener">perf</a> 确认瓶颈类型，再决定是否进入这一组。</p>
+</p>
+<h2>易错点：先看反例，再看正解</h2>
+<ul>
+<li><strong>错：</strong>把所有优化选项一次全部打开。<strong>对：</strong>保留基线，每次只改变一个变量，否则无法归因。</li>
+<li><strong>错：</strong>发布时直接删掉符号文件。<strong>对：</strong>发布二进制可以精简，但另存符号文件，供 <code>perf</code> 或 BOLT 使用。</li>
+<li><strong>错：</strong>用一次性的演示数据做 PGO 训练。<strong>对：</strong>训练流量要接近生产，冷热分支分布失真会让布局反向优化。</li>
+<li><strong>错：</strong>认为 <code>-march=native</code> 在任何服务器上都安全。<strong>对：</strong>它按本机 CPU 生成指令，目标机器不同时可能无法运行。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>FDO / AutoFDO</th>
+<th>BOLT</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>工作阶段</td>
+<td>训练后重新编译</td>
+<td>链接完成后处理二进制</td>
+</tr>
+<tr>
+<td>输入</td>
+<td>探针或采样得到的执行频率</td>
+<td>真实执行轨迹，如 <code>perf</code> 采样</td>
+</tr>
+<tr>
+<td>优化内容</td>
+<td>按热分支与调用频率指导布局、内联</td>
+<td>重排函数与基本块，让热路径连续</td>
+</tr>
+<tr>
+<td>构建链要求</td>
+<td>需要训练阶段与反馈文件</td>
+<td>需要保留符号或调试信息，再运行 BOLT</td>
+</tr>
+<tr>
+<td>关键风险</td>
+<td>训练数据不能代表生产负载</td>
+<td>构建链复杂，采样偏差也会误导布局</td>
+</tr>
+</tbody>
+</table>
+<p>要点：FDO 在编译前注入真实频率，BOLT 在链接后回放真实轨迹。</p>
+</p>
+<h2>再深入一点：PGO 与链接后优化</h2>
+<p>FDO / AutoFDO 先让程序带着探针或采样信息跑真实负载，再把“哪个分支更热、哪个函数调用更频繁”反馈给编译器，用来做布局。BOLT 则在链接完成后继续处理二进制，重排函数和基本块，让热路径在地址空间里更连续。两者都依赖真实执行轨迹，也都会让构建链更复杂。</p>
+</p>
+<h2>一句话记住</h2>
+<p>编译优化是不改业务逻辑的等价变换：先确认瓶颈，再小步实验，任何选项都只信测量数据，不信“开得越多越快”。</p>
+</p>
+<h2>延伸阅读</h2>
+<p>权威参考：<a href="https://zh.cppreference.com/w/cpp/">C++ 参考</a>。</p>
+<p>原系列：<a href="https://www.pingquan.vip/?p=43691" target="_blank" rel="noopener">编译器优化</a> ｜ <a href="https://www.pingquan.vip/?p=4605" target="_blank" rel="noopener">上一篇</a> ｜ <a href="https://www.pingquan.vip/?p=43139" target="_blank" rel="noopener">知识地图</a>。</p>
+<p>按主题扩展，不堆砌链接：</p>
+<ol>
+<li><a href="https://www.pingquan.vip/?p=4583" target="_blank" rel="noopener">LLVM 优化管线与 IR 基础</a>：知道 <code>-O2</code> 到底做了什么。</li>
+<li><a href="https://www.pingquan.vip/?p=4581" target="_blank" rel="noopener">-O2/-O3 与编译选项实践</a>：学会用少量实验筛选选项。</li>
+<li><a href="https://www.pingquan.vip/?p=4575" target="_blank" rel="noopener">FDO 与 AutoFDO</a>：用真实执行轨迹指导布局。</li>
+<li><a href="https://www.pingquan.vip/?p=4577" target="_blank" rel="noopener">BOLT</a>：在链接后进一步重排二进制。</li>
+<li><a href="https://www.pingquan.vip/?p=4601" target="_blank" rel="noopener">编译优化阅读清单</a>：按主题扩展。</li>
+</ol>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：43691），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/cpp-perf-guide-compiler/" title="编译器优化：让构建参数稳定地产生收益" target="_blank" rel="external">https://www.pingquan.vip/cpp-perf-guide-compiler/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43691/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43691/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49869/" title="构造与析构：对象生命周期里的隐藏成本"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4583/" title="LLVM 优化管线与 IR 基础"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

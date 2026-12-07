@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>无锁编程 · CAS 与 GCC 原子操作（上）：__sync / __atomic 与比较交换 | 麒麟科技</title>
+  <meta name="description" content="核心结论 先确认三件事：原子宽度、内存序、是否需要链接 li…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="无锁编程 · CAS 与 GCC 原子操作（上）：__sync / __atomic 与比较交换">
+  <meta property="og:url" content="https://www.pingquan.vip/%e6%97%a0%e9%94%81%e7%bc%96%e7%a8%8b-cas-gcc%e5%8e%9f%e5%ad%90%e6%93%8d%e4%bd%9c/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="核心结论 先确认三件事：原子宽度、内存序、是否需要链接 li…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/%e6%97%a0%e9%94%81%e7%bc%96%e7%a8%8b-cas-gcc%e5%8e%9f%e5%ad%90%e6%93%8d%e4%bd%9c/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/e697a0e99481e7bc96e7a88b-cas-gcce58e9fe5ad90e6938de4bd9c-diagram.png">
+  <meta property="article:published_time" content="2024-08-17T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T07:09:13">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="CAS">
+  <meta property="article:tag" content="内存优化">
+  <meta property="article:tag" content="内存序">
+  <meta property="article:tag" content="原子操作">
+  <meta property="article:tag" content="性能优化">
+  <meta property="article:tag" content="数据结构">
+  <meta property="article:tag" content="无锁编程">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/e697a0e99481e7bc96e7a88b-cas-gcce58e9fe5ad90e6938de4bd9c-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-5014" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/%e6%97%a0%e9%94%81%e7%bc%96%e7%a8%8b-cas-gcc%e5%8e%9f%e5%ad%90%e6%93%8d%e4%bd%9c/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">无锁编程 · CAS 与 GCC 原子操作（上）：__sync / __atomic 与比较交换</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/%e6%97%a0%e9%94%81%e7%bc%96%e7%a8%8b-cas-gcc%e5%8e%9f%e5%ad%90%e6%93%8d%e4%bd%9c/" target="_blank">
+            <time datetime="2024-08-17T09:00:00" itemprop="datePublished">2024-08-17</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/cas/" rel="tag" target="_blank">CAS</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%86%85%e5%ad%98%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">内存优化</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%86%85%e5%ad%98%e5%ba%8f/" rel="tag" target="_blank">内存序</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%8e%9f%e5%ad%90%e6%93%8d%e4%bd%9c/" rel="tag" target="_blank">原子操作</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">性能优化</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%95%b0%e6%8d%ae%e7%bb%93%e6%9e%84/" rel="tag" target="_blank">数据结构</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%97%a0%e9%94%81%e7%bc%96%e7%a8%8b/" rel="tag" target="_blank">无锁编程</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/%e6%97%a0%e9%94%81%e7%bc%96%e7%a8%8b-cas-gcc%e5%8e%9f%e5%ad%90%e6%93%8d%e4%bd%9c/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/%e6%97%a0%e9%94%81%e7%bc%96%e7%a8%8b-cas-gcc%e5%8e%9f%e5%ad%90%e6%93%8d%e4%bd%9c/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/%e6%97%a0%e9%94%81%e7%bc%96%e7%a8%8b-cas-gcc%e5%8e%9f%e5%ad%90%e6%93%8d%e4%bd%9c/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <div class="cppc-key" style="margin:0 0 18px;padding:14px 18px;border-left:4px solid #2563eb;background:#f3f7ff;border-radius:10px"><strong style="display:block;margin-bottom:6px">核心结论</strong></p>
+<ul style="margin:0;padding-left:1.2em">
+<li>先确认三件事：<strong>原子宽度</strong>、<strong>内存序</strong>、是否需要链接 <code>libatomic</code>。</li>
+<li>GCC 有两代内建：旧 <code>__sync_*</code> 默认接近全屏障，但没有内存序参数；新 <code>__atomic_*</code> 显式接收 <code>__ATOMIC_*</code>，新代码应优先使用。</li>
+<li><code>compare_exchange_weak</code> 允许“伪失败”，必须写进循环；<code>strong</code> 不伪失败，通常更省心。</li>
+<li>跨平台代码不要假设“原子变量一定无锁”，也不要把 x86 的强内存模型当成所有平台的行为。</li>
+</ul>
+</div>
+<p><em>面向会用 C++ 线程、却容易把原子性、内存序和锁自由度混在一起的读者。上篇先讲清 GCC 两代原子内建和 CAS 的工程边界；下篇再进入 <code>std::atomic</code> 全接口与 C++11 六种内存序。</em></p>
+<figure class="wp-block-image size-large"><img decoding="async" src="https://www.pingquan.vip/wp-content/uploads/2026/09/e697a0e99481e7bc96e7a88b-cas-gcce58e9fe5ad90e6938de4bd9c-diagram.png" alt="GCC 原子操作决策图"/><figcaption>GCC 原子操作的关键判断：宽度、内存序、锁自由。</figcaption></figure>
+<h2>一、先把“原子”拆成三个问题</h2>
+<p>很多同学看到 <code>std::atomic</code> 或 <code>__atomic</code>，脑子里只有“不会改一半”。这不够。工程上至少要区分三件事：</p>
+<figure class="wp-block-table">
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>问的是</th>
+<th>出错时的现象</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>原子性</strong></td>
+<td>一次 load/store/RMW 是否不可分割</td>
+<td>其他线程看到“写了一半”的值</td>
+</tr>
+<tr>
+<td><strong>内存序</strong></td>
+<td>多个地址的读写以什么顺序被其他线程看到</td>
+<td>逻辑正确，但可见顺序不对</td>
+</tr>
+<tr>
+<td><strong>lock-free</strong></td>
+<td>是否可能退化为内部锁、是否保证系统整体推进</td>
+<td>高争用下阻塞、优先级反转</td>
+</tr>
+</tbody>
+</table>
+</figure>
+<p><strong>原子性</strong>是从线程视角看不到“半成品”。它不是“物理上瞬间完成”：CPU 仍可能把一条复杂指令拆成微操作，甚至内部也有流水线；但只要观察不到中间状态，就可以称为原子。</p>
+<p><strong>数据竞争</strong>指两个线程并发访问同一对象、至少一个执行写操作且没有同步；当所有并发访问都遵循原子规则时，就不构成数据竞争。<code>volatile</code> 只强迫重新读取，不提供线程间同步，也不能替代原子操作。</p>
+<p>许多原子接口由 CAS 等硬件指令实现，但<strong>硬件指令不等于更快</strong>。高竞争下 CAS 反复失败、缓存行在核间弹跳，可能比互斥锁更慢，必须实测。</p>
+<h2>二、为什么需要 CAS：把“读、改、写”装成一步</h2>
+<p>普通 <code>++count</code> 在语义上是三步：读出旧值、加一、写回。多线程交错时可能丢失更新。CAS（compare-and-swap）提供这样一条规则：<strong>只有当 <code>*p</code> 还等于 <code>expected</code> 时，才原子地写入 <code>desired</code>；否则只读取当前值并报告失败。</strong></p>
+<pre><code class="language-cpp">// 语义模型：下面的伪代码不是线程安全的
+bool cas(T* p, T expected, T desired) {
+    T old = *p;          // 这一步必须与比较/写入合成一个原子操作
+    if (old == expected) {
+        *p = desired;
+        return true;     // 交换成功
+    }
+    return false;        // 失败：*p 已被其他线程改掉
+}</code></pre>
+<p>真正的 CAS 不允许“读完、比较完、写入前”被其他线程插入。它可以作为无锁栈、无锁队列、自旋锁、引用计数等结构的基本积木。</p>
+<h2>三、旧接口 __sync：兼容 Itanium ABI 的遗产</h2>
+<p>GCC 的 <code>__sync_*</code> 源自 Intel Itanium ABI，7.4 节。它没有 <code>__builtin_</code> 前缀，且像模板一样对多种类型重载。官方文档明确说：这些函数最终以 <code>__atomic</code> 内建实现，<strong>新代码不要再使用</strong>。</p>
+<figure class="wp-block-table">
+<table>
+<thead>
+<tr>
+<th>旧接口</th>
+<th>返回值</th>
+<th>等价语义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>__sync_fetch_and_add(p, v)</code></td>
+<td>旧值</td>
+<td><code>tmp = *p; *p += v; return tmp;</code></td>
+</tr>
+<tr>
+<td><code>__sync_fetch_and_sub(p, v)</code></td>
+<td>旧值</td>
+<td><code>tmp = *p; *p -= v; return tmp;</code></td>
+</tr>
+<tr>
+<td><code>__sync_fetch_and_and/or/xor/nand(p, v)</code></td>
+<td>旧值</td>
+<td>先取旧值，再做位运算写回</td>
+</tr>
+<tr>
+<td><code>__sync_add_and_fetch(p, v)</code></td>
+<td>新值</td>
+<td><code>*p += v; return *p;</code></td>
+</tr>
+<tr>
+<td><code><strong>__sync_sub_and_fetch(p, v)</strong></code></td>
+<td>新值</td>
+<td><code>*p -= v; return *p;</code></td>
+</tr>
+<tr>
+<td><code>__sync_or_and_fetch / __sync_and_and_fetch / __sync_xor_and_fetch / __sync_nand_and_fetch(p, v)</code></td>
+<td>新值</td>
+<td>先做对应位运算，再返回新值</td>
+</tr>
+<tr>
+<td><code>__sync_bool_compare_and_swap(p, old, new)</code></td>
+<td>bool</td>
+<td>相等则写 <code>new</code> 并返回 true</td>
+</tr>
+<tr>
+<td><code>__sync_val_compare_and_swap(p, old, new)</code></td>
+<td>旧值</td>
+<td>无论是否交换，都返回操作前的 <code>*p</code></td>
+</tr>
+<tr>
+<td><code>__sync_synchronize()</code></td>
+<td>void</td>
+<td>发出全内存屏障</td>
+</tr>
+<tr>
+<td><code>__sync_lock_test_and_set(p, v)</code></td>
+<td>旧值</td>
+<td>原子交换；实质是 exchange，而非传统 TAS</td>
+</tr>
+<tr>
+<td><code>__sync_lock_release(p)</code></td>
+<td>void</td>
+<td>通常写 0，释放 <code>test_and_set</code> 获得的锁</td>
+</tr>
+</tbody>
+</table>
+</figure>
+<pre><code class="language-cpp">int ticket = 10;
+
+// 返回“减去 1 之后的新值”
+int next = __sync_sub_and_fetch(&amp;ticket, 1);  // next == 9, ticket == 9
+
+// 对比：fetch 版本返回“减去之前的旧值”
+int old  = __sync_fetch_sub(&amp;ticket, 1);      // old == 9, ticket == 8</code></pre>
+<p><strong>类型限制</strong>：Intel 文档原本只允许 <code>int</code>、<code>long</code>、<code>long long</code> 及其无符号版本；GCC 扩展到任意 1/2/4/8 字节标量，但排除 <code>_Bool</code> 和 C++ <code>bool</code>。指针参数按 <code>uintptr_t</code> 运算，<strong>不会</strong>按指向类型的大小缩放。</p>
+<p><strong>屏障语义</strong>：大多数 <code>__sync_*</code> 被当作全屏障，即没有内存操作能跨越它。例外是 <code>__sync_lock_test_and_set</code>（acquire 屏障）和 <code>__sync_lock_release</code>（release 屏障）。如果目标 CPU 不直接支持某操作，GCC 会生成同名外部函数调用，后缀为 <code>_1/_2/_4/_8</code>。</p>
+<div style="margin:0 0 18px;padding:14px 18px;border-left:4px solid #dc2626;background:#fff5f5;border-radius:10px"><strong style="display:block;margin-bottom:6px">不要被 __sync_lock_test_and_set 的名字骗了</strong></p>
+<ul style="margin:0;padding-left:1.2em">
+<li>它实际是 atomic exchange：写入 v 并返回旧值；</li>
+<li>在只支持最小锁指令的目标上，能写入的有效值可能只有常量 1，实际写入值是 implementation-defined；</li>
+<li>它只是 acquire barrier，不是全屏障。</li>
+</ul>
+</div>
+<p>旧接口最大的问题不是“不能用”，而是<strong>不能表达内存序</strong>：每个操作都被按接近最强的顺序处理，不利于弱内存模型平台上的优化。这正是 <code>__atomic</code> 出现的原因。</p>
+<h2>四、新接口 __atomic：把内存序作为参数</h2>
+<p><code>__atomic_*</code> 大致对齐 C++11 内存模型，支持 1/2/4/8 字节的整型或指针；若架构支持 <code>__int128</code>，还允许 16 字节整型。四个非算术函数（load/store/exchange/compare_exchange）另有“generic”版本，可处理任意数据类型，必要时退化为带 <code>size_t</code> 参数的外部调用。</p>
+<figure class="wp-block-table">
+<table>
+<thead>
+<tr>
+<th>GCC 内存序</th>
+<th>对应 C++ 内存序</th>
+<th>大致含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>__ATOMIC_RELAXED</code></td>
+<td><code>memory_order_relaxed</code></td>
+<td>不建立线程间顺序，只保证原子性</td>
+</tr>
+<tr>
+<td><code>__ATOMIC_CONSUME</code></td>
+<td><code>memory_order_consume</code></td>
+<td>依赖链同步；目前 GCC 按更强的 acquire 实现</td>
+</tr>
+<tr>
+<td><code>__ATOMIC_ACQUIRE</code></td>
+<td><code>memory_order_acquire</code></td>
+<td>阻止后面的操作被提前到本次 load 之前</td>
+</tr>
+<tr>
+<td><code>__ATOMIC_RELEASE</code></td>
+<td><code>memory_order_release</code></td>
+<td>阻止前面的操作被推迟到本次 store 之后</td>
+</tr>
+<tr>
+<td><code>__ATOMIC_ACQ_REL</code></td>
+<td><code>memory_order_acq_rel</code></td>
+<td>同时具有 acquire 与 release 语义，适合 RMW</td>
+</tr>
+<tr>
+<td><code>__ATOMIC_SEQ_CST</code></td>
+<td><code>memory_order_seq_cst</code></td>
+<td>与其他 seq_cst 操作保持单一全局总序</td>
+</tr>
+</tbody>
+</table>
+</figure>
+<figure class="wp-block-table">
+<table>
+<thead>
+<tr>
+<th>常用内建</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>type __atomic_load_n(type *p, int memorder)</code></td>
+<td>原子读；memorder 可取 RELAXED/CONSUME/ACQUIRE/SEQ_CST</td>
+</tr>
+<tr>
+<td><code>void __atomic_store_n(type *p, type v, int memorder)</code></td>
+<td>原子写；memorder 可取 RELAXED/RELEASE/SEQ_CST</td>
+</tr>
+<tr>
+<td><code>type __atomic_exchange_n(type *p, type v, int memorder)</code></td>
+<td>写入 v，返回旧值；所有内存序均合法</td>
+</tr>
+<tr>
+<td><code>bool __atomic_compare_exchange_n(type *p, type *expected, type desired, bool weak, int succ, int fail)</code></td>
+<td>相等则写 desired；不等则把当前值写回 *expected</td>
+</tr>
+<tr>
+<td><code>type __atomic_fetch_add/sub/and/or/xor/nand(type *p, type v, int memorder)</code></td>
+<td>返回旧值</td>
+</tr>
+<tr>
+<td><code>type __atomic_add_fetch/sub_fetch/and_fetch/or_fetch/xor_fetch/nand_fetch(type *p, type v, int memorder)</code></td>
+<td>返回新值</td>
+</tr>
+<tr>
+<td><code>void __atomic_thread_fence(int memorder)</code></td>
+<td>线程间同步栅栏</td>
+</tr>
+<tr>
+<td><code>void __atomic_signal_fence(int memorder)</code></td>
+<td>同线程与信号处理器之间的栅栏</td>
+</tr>
+<tr>
+<td><code>bool __atomic_always_lock_free(size_t size, void *ptr)</code></td>
+<td>编译期判断目标架构上某宽度是否恒为无锁</td>
+</tr>
+<tr>
+<td><code>bool __atomic_is_lock_free(size_t size, void *ptr)</code></td>
+<td>运行期判断，必要时调用同名 runtime 函数</td>
+</tr>
+</tbody>
+</table>
+</figure>
+<pre><code class="language-cpp">unsigned counter = 0;
+unsigned expected = 0;
+
+// 若 counter 仍为 0，则写入 1；否则把当前 counter 写入 expected。
+bool ok = __atomic_compare_exchange_n(
+    &amp;counter, &amp;expected, 1,
+    /* weak = */ false,          // 使用 strong：不伪失败
+    __ATOMIC_ACQ_REL,            // 成功路径：读改写同时 acquire + release
+    __ATOMIC_ACQUIRE);           // 失败路径：只做 acquire load
+
+if (ok) {
+    // counter: 0 -&gt; 1
+} else {
+    // expected 已被更新为 counter 的当前值
+}</code></pre>
+<p>注意 <code>__atomic_fetch_add</code> 与 <code>__atomic_add_fetch</code> 的返回值正好相反：前者返回旧值，后者返回新值。选择哪一个，取决于业务上是否要立刻使用更新后的序号。</p>
+<h2>五、讲透 compare_exchange_weak 与 compare_exchange_strong</h2>
+<p>C++ 标准与 GCC 的 CAS 都区分两种强弱形式，关键区别不是“失败时是否写回 expected”，而在于<strong>是否允许伪失败</strong>。</p>
+<figure class="wp-block-table">
+<table>
+<thead>
+<tr>
+<th>行为</th>
+<th>weak</th>
+<th>strong</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>相等时</td>
+<td>写入 desired，返回 true</td>
+<td>写入 desired，返回 true</td>
+</tr>
+<tr>
+<td>不相等时</td>
+<td>把当前值写回 expected，返回 false</td>
+<td>把当前值写回 expected，返回 false</td>
+</tr>
+<tr>
+<td>值明明相等却返回 false</td>
+<td>允许：伪失败 spurious failure</td>
+<td>不允许：必须重试或换方式完成</td>
+</tr>
+<tr>
+<td>实现来源</td>
+<td>常见于 LL/SC（load-link/store-conditional）平台</td>
+<td>多数目标只提供强形式，可能忽略 weak 参数</td>
+</tr>
+</tbody>
+</table>
+</figure>
+<p>为什么会有“值相等却失败”？ARM、PowerPC 等平台常用 LL/SC 实现 CAS：先用 load-link 读值，之后 store-conditional 写入。只要在 LL 与 SC 之间发生打断、缓存行状态变化或调度，SC 就可能失败，即使当时值仍等于 expected。硬件把这种失败暴露给软件；weak 允许直接向上返回 false，strong 则必须内部重试，确保不因此返回失败。</p>
+<p><strong>什么时候用 weak</strong>：CAS 本来就在循环里时。weak 避免“strong 内部重试 + 外层循环再重试”的双层循环，在 LL/SC 平台通常更高效。</p>
+<pre><code class="language-cpp">std::atomic&lt;int&gt; guard{0};
+
+void lock() {
+    int expected = 0;
+    // weak 可能伪失败，所以必须用 while 包住
+    while (!guard.compare_exchange_weak(expected, 1,
+            std::memory_order_acquire,
+            std::memory_order_relaxed)) {
+        expected = 0;   // 失败时 expected 已自动被更新为当前值，这里重新置为期望值
+    }
+}
+
+void unlock() {
+    guard.store(0, std::memory_order_release);
+}</code></pre>
+<p><strong>什么时候用 strong</strong>：不需要外层循环，或者循环逻辑不方便重设 expected 时。strong 更简单、更直观，官方建议“拿不准就用 strong”。</p>
+<p>对 GCC 的 <code>__atomic_compare_exchange_n</code>，<code>weak</code> 参数为 <code>true</code> 即弱形式，<code>false</code> 即强形式。多数 x86 目标只实现强形式，会忽略该参数；但在 ARM 等目标上，二者生成代码可能不同。</p>
+<p><strong>成功/失败内存序限制</strong>：失败路径只是 load，因此不能使用 <code>release</code> 或 <code>acq_rel</code>；失败序也不能强于成功序。标准库单参数版本会自动推导失败序：若成功序是 <code>acq_rel</code>，失败序取 <code>acquire</code>；若成功序是 <code>release</code>，失败序取 <code>relaxed</code>；否则与成功序相同。</p>
+<div style="margin:0 0 18px;padding:12px 16px;border-left:4px solid #16a34a;background:#f0fdf4;border-radius:10px"><strong>一句话记忆</strong> weak 必须配 while；strong 可以不配循环。无论哪种，失败时都会把当前值写回 expected。</div>
+<h2>六、宽度、对齐与 libatomic：跨平台三连问</h2>
+<p>在某个平台上，一次原子操作能否无锁完成，取决于<strong>对象宽度</strong>和<strong>对齐</strong>。x86 上按类型对齐且不超过机器字长的读写通常天然原子；跨 Cache Line 的访问不能依赖。ARM 等弱内存模型平台又另有一套规则。</p>
+<p>GCC 判断锁自由的正确姿势是调用内建，而不是背诵“long long 一定无锁”：</p>
+<pre><code class="language-cpp">if (__atomic_always_lock_free(sizeof(long long), 0)) {
+    // 目标架构上，典型对齐的 long long 恒为无锁
+} else {
+    // 可能退化为外部锁函数，或需要链接 libatomic
+}</code></pre>
+<p>如果链接期出现 <code>undefined reference to __atomic_compare_exchange_16</code>、<code>__atomic_load_16</code> 等符号，通常不是代码写错，而是目标平台没有 16 字节无锁指令序列，运行时库提供软件实现。此时按平台补充 <code>-latomic</code> 即可；部分 32 位目标上 64 位原子也需要。</p>
+<div style="margin:0 0 18px;padding:14px 18px;border-left:4px solid #dc2626;background:#fff5f5;border-radius:10px"><strong style="display:block;margin-bottom:6px">跨平台封装必须写进契约</strong></p>
+<ul style="margin:0;padding-left:1.2em">
+<li>对象宽度是否超过平台自然原子宽度；</li>
+<li>对齐是否满足要求；</li>
+<li>是否可能退化为内部锁；</li>
+<li>是否需要额外链接 libatomic。</li>
+</ul>
+</div>
+<p>一个反例：x86 上对齐的 64 位读写在多数情况下原子，但把这个结论搬到 ARM 32 位环境，就可能在“看起来是单条赋值”处看到撕裂值。可移植代码应使用 <code>std::atomic</code> 或显式 <code>__atomic</code>，让编译器决定锁自由实现。</p>
+<h2>七、常见错误：先错后对</h2>
+<figure class="wp-block-table">
+<table>
+<thead>
+<tr>
+<th>错误</th>
+<th>正确</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>原子变量一定无锁，也一定比锁快</td>
+<td>可能由内部锁实现；高竞争 CAS 可能更慢，应检查锁自由并实测</td>
+</tr>
+<tr>
+<td>volatile 能替代原子/同步</td>
+<td>volatile 只强制重新读取，不提供线程间同步</td>
+</tr>
+<tr>
+<td>一个线程原子写，另一个线程普通读也可以</td>
+<td>冲突访问必须都遵循原子规则，否则仍是数据竞争</td>
+</tr>
+<tr>
+<td>x86 对齐读写原子，所以其他平台都可省掉 atomic</td>
+<td>x86 强内存模型不等于 ARM 等平台行为，不是可移植契约</td>
+</tr>
+<tr>
+<td>CAS 只需要 expected/desired 两个参数</td>
+<td>还要注意 expected 是引用/指针，失败时会被写回</td>
+</tr>
+</tbody>
+</table>
+</figure>
+<h2>八、一句话记住</h2>
+<p><strong>原子性</strong>管“一次访问会不会被切开”，<strong>内存序</strong>管“先后可见性”，<strong>lock-free</strong>管“有没有线程被迫阻塞”；三者不能互相替代。</p>
+<p>下一篇继续：<a href="https://www.pingquan.vip/stdatomic-memory-orders/" target="_blank" rel="noopener"><code>std::atomic</code> 全接口与 C++11 六种内存序（下）</a>。</p>
+<h2>参考资料</h2>
+<ul>
+<li>GCC Built-in Functions for Memory Model Aware Atomic Operations：<a href="https://gcc.gnu.org/onlinedocs/gcc/_005f_005fatomic-Builtins.html">https://gcc.gnu.org/onlinedocs/gcc/_005f_005fatomic-Builtins.html</a></li>
+<li>GCC Legacy <code>__sync</code> Built-in Functions：<a href="https://gcc.gnu.org/onlinedocs/gcc/_005f_005fsync-Builtins.html">https://gcc.gnu.org/onlinedocs/gcc/_005f_005fsync-Builtins.html</a></li>
+<li>cppreference <code>std::atomic&lt;T&gt;::compare_exchange_weak, compare_exchange_strong</code>：<a href="https://en.cppreference.com/w/cpp/atomic/atomic/compare_exchange">https://en.cppreference.com/w/cpp/atomic/atomic/compare_exchange</a></li>
+<li>CSDN：C++11 的 6 种内存序总结<a href="https://blog.csdn.net/lvdan1/article/details/54098559">https://blog.csdn.net/lvdan1/article/details/54098559</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：5014），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/%e6%97%a0%e9%94%81%e7%bc%96%e7%a8%8b-cas-gcc%e5%8e%9f%e5%ad%90%e6%93%8d%e4%bd%9c/" title="无锁编程 · CAS 与 GCC 原子操作（上）：__sync / __atomic 与比较交换" target="_blank" rel="external">https://www.pingquan.vip/%e6%97%a0%e9%94%81%e7%bc%96%e7%a8%8b-cas-gcc%e5%8e%9f%e5%ad%90%e6%93%8d%e4%bd%9c/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/5014/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/5014/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43695/" title="无锁与原子：正确性边界与工程取舍"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/5010/" title="C++11 中的 CAS：compare_exchange 实战"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

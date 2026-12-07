@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>Linux 文件读写全景：read、write、pread、writev 怎么选 | 麒麟科技</title>
+  <meta name="description" content="从 offset、短读短写、EINTR 讲到 pread/pwrite 与 readv/writev，给出多线程并行读的可用骨架。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Linux 文件读写全景：read、write、pread、writev 怎么选">
+  <meta property="og:url" content="https://www.pingquan.vip/linux-file-io-read-write/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="从 offset、短读短写、EINTR 讲到 pread/pwrite 与 readv/writev，给出多线程并行读的可用骨架。">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/linux-file-io-read-write/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/io-01-syscall.png">
+  <meta property="article:published_time" content="2012-05-26T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T05:06:33">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="Linux">
+  <meta property="article:tag" content="pread">
+  <meta property="article:tag" content="read">
+  <meta property="article:tag" content="writev">
+  <meta property="article:tag" content="文件IO">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/io-01-syscall.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-43314" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/linux-file-io-read-write/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">Linux 文件读写全景：read、write、pread、writev 怎么选</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/linux-file-io-read-write/" target="_blank">
+            <time datetime="2012-05-26T09:00:00" itemprop="datePublished">2012-05-26</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/linux/" rel="tag" target="_blank">Linux</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/pread/" rel="tag" target="_blank">pread</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/read/" rel="tag" target="_blank">read</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/writev/" rel="tag" target="_blank">writev</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%96%87%e4%bb%b6io/" rel="tag" target="_blank">文件IO</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/linux-file-io-read-write/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/linux-file-io-read-write/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/linux-file-io-read-write/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p class="ioc-lead">文件读写是最容易被低估的一层：接口只有几个，但 offset 谁维护、短读怎么处理、多个线程能不能共用 fd、什么时候该用 readv，这些问题会直接决定程序是“能跑”还是“跑得稳、跑得快”。</p>
+<figure class="ioc-figure">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/io-01-syscall.png" alt="read、pread、readv 三组文件读写接口对比" width="1200" height="675" loading="lazy" decoding="async"><figcaption>read/write 依赖 fd offset；pread/pwrite 显式传 offset；readv/writev 用 iovec 一次处理多段缓冲区。</figcaption></figure>
+<h2 id="offset">接口契约：offset、缓冲区和返回值</h2>
+<table>
+<thead>
+<tr>
+<th>接口</th>
+<th>offset 谁维护</th>
+<th>是否改变 fd offset</th>
+<th>典型用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>read</code> / <code>write</code></td>
+<td>内核，fd 自带</td>
+<td>会</td>
+<td>单线程顺序读写</td>
+</tr>
+<tr>
+<td><code>pread</code> / <code>pwrite</code></td>
+<td>调用者显式传入</td>
+<td>不会</td>
+<td>多线程分片读、随机读</td>
+</tr>
+<tr>
+<td><code>readv</code> / <code>writev</code></td>
+<td>内核，fd 自带</td>
+<td>会</td>
+<td>多段缓冲区一次读写</td>
+</tr>
+<tr>
+<td><code>preadv</code> / <code>pwritev</code></td>
+<td>调用者显式传入</td>
+<td>不会</td>
+<td>并行 + 分散缓冲区</td>
+</tr>
+</tbody>
+</table>
+<p>所有接口都可能返回小于请求长度的结果。<code>read</code> 返回 0 表示 EOF；返回 -1 时要看 <code>errno</code>，<code>EINTR</code> 应该重试，<code>EAGAIN</code> 表示非阻塞模式下当前没有数据。</p>
+<div class="ioc-callout ioc-warn"><strong>类型先过关：</strong>`read`/`pwrite` 的长度用 `size_t`，偏移用 `off_t`，返回值用 `ssize_t`。在 32 位构建或第三方封装里，`int`、`long`、`uint32_t` 都可能在 2GB/4GB 附近截断。完整清单见[《文件超过 4GB 就出错？》](https://www.pingquan.vip/large-file-4gb-offset/)。</div>
+<h2 id="4gb">文件大小与 4GB 陷阱</h2>
+<p>Linux 的 ext4/XFS/Btrfs 并不把单个文件限制在 4GB。真正会出问题的是“偏移和长度被窄化”：</p>
+<ul>
+<li><code>lseek</code>、<code>pread</code>、<code>pwrite</code>、<code>mmap</code>、<code>ftruncate</code>、<code>sendfile</code> 的偏移类型是 <code>off_t</code>；</li>
+<li>32 位 <code>off_t</code> 通常只能表示到 2GiB（有符号）或 4GiB（无符号实现）；</li>
+<li><code>fseek</code>/<code>ftell</code> 使用 <code>long</code>，在 32 位 <code>long</code> 平台上大约 2GiB 就会失败；</li>
+<li><code>read</code>/<code>write</code> 的 <code>size_t</code> 和返回值 <code>ssize_t</code> 在 32 位进程里也受地址空间限制；</li>
+<li>业务代码把文件大小、累计偏移塞进 <code>int</code>，会在边界处溢出。</li>
+</ul>
+<p>所以“文件不能超过 4G”不是文件系统的限制，而是类型宽度和 ABI 的限制。修复优先级是：64 位构建 → <code>_FILE_OFFSET_BITS=64</code> → 使用 <code>fseeko</code>/<code>ftello</code>、<code>pread</code>/<code>pwrite</code> → 大块分片、映射窗口化。下面单独用一篇深挖：<a href="https://www.pingquan.vip/large-file-4gb-offset/" target="_blank" rel="noopener">大文件与 4GB 陷阱</a>。</p>
+<h2 id="readwrite">read/write 必须处理短读短写</h2>
+<p>下面这个循环看起来啰嗦，但它是正确性的底线：</p>
+<pre><code class="language-c">#include &lt;limits.h&gt;
+
+/* 返回实际读到的字节数；-1 表示错误；0 表示 EOF。
+ * 单次请求超过 SSIZE_MAX 时直接拒绝，调用者应分块处理。 */
+static ssize_t read_full(int fd, void *buf, size_t len) {
+    if (len &gt; (size_t)SSIZE_MAX) {
+        errno = EINVAL;
+        return -1;
+    }
+    char *p = (char *)buf;
+    size_t off = 0;
+    while (off &lt; len) {
+        ssize_t n = read(fd, p + off, len - off);
+        if (n &gt; 0) {
+            off += (size_t)n;
+        } else if (n == 0) {
+            break;                 /* EOF */
+        } else if (errno == EINTR) {
+            continue;              /* 被信号打断，重试 */
+        } else {
+            return -1;
+        }
+    }
+    return (ssize_t)off;
+}
+</code></pre>
+<p>写路径同理。<code>write</code> 可能只写进去一部分，尤其是 socket、管道和接近磁盘上限的时候。正确做法是循环推进指针，直到写完或遇到不可重试的错误。</p>
+<div class="ioc-callout ioc-warn"><strong>常见坑：</strong>把 `read` 的返回值直接当成“读满了”，在普通文件上大多数时候能跑，在网络、管道、信号频繁的场景就会偶发数据截断。</div>
+<h2 id="preadpwrite">pread/pwrite 是并行读的地基</h2>
+<p><code>pread</code> 不修改 fd 的共享 offset，因此多个线程可以各自带 offset 读同一文件，不需要给 fd 加锁：</p>
+<pre><code class="language-c">typedef struct {
+    int fd;
+    off_t offset;
+    size_t len;
+    char *buf;
+} read_task;
+
+static void *worker(void *arg) {
+    read_task *t = (read_task *)arg;
+    size_t done = 0;
+    while (done &lt; t-&gt;len) {
+        ssize_t n = pread(t-&gt;fd, t-&gt;buf + done, t-&gt;len - done,
+                          t-&gt;offset + (off_t)done);
+        if (n &gt; 0) {
+            done += (size_t)n;
+        } else if (n == 0) {
+            break;
+        } else if (errno == EINTR) {
+            continue;
+        } else {
+            return NULL;
+        }
+    }
+    return NULL;
+}
+</code></pre>
+<p>这段代码有三个关键点：每个线程有独立缓冲区；offset 由任务携带；循环处理短读和 <code>EINTR</code>。<code>t-&gt;offset + (off_t)done</code> 还要确认不会溢出；大文件场景优先用 64 位 <code>off_t</code>。缺一个，并行读就可能变成“看起来很快，偶尔数据不对”。</p>
+<div class="ioc-callout ioc-tip"><strong>经验：</strong>多线程读同一文件时优先用 `pread`，不要共享一个 `read` 的 fd offset。后者需要额外加锁，锁一上来，并行度就被自己吃掉了。</div>
+<h2 id="readvwritev">readv/writev 减少系统调用</h2>
+<p>协议头、正文、尾部本来就在不同缓冲区里，用 <code>writev</code> 可以一次交给内核：</p>
+<pre><code class="language-c">struct iovec iov[3];
+iov[0].iov_base = header;
+iov[0].iov_len  = header_len;
+iov[1].iov_base = body;
+iov[1].iov_len  = body_len;
+iov[2].iov_base = tail;
+iov[2].iov_len  = tail_len;
+
+ssize_t n = writev(fd, iov, 3);
+if (n &lt; 0 &amp;&amp; errno == EINTR) {
+    /* 重试；注意 writev 也可能部分写入 */
+}
+</code></pre>
+<p><code>readv</code> 适合把固定格式的头部和变长正文一次读进来。注意 <code>IOV_MAX</code> 限制（Linux 通常 1024），超过时要分批；另外 <code>writev</code> 同样可能部分写入，不能假设一次就写完。</p>
+<h2 id="c-iostream">C++ iostream 的额外成本</h2>
+<p>C++ 文件流不是“直接调用 <code>read</code>”。一次 <code>ofstream::write</code> 通常要经过：<code>ostream</code> 接口 → <code>streambuf</code> 缓冲区 → libc/系统调用。多出来的一层缓冲区能减少系统调用，但也带来刷新策略和格式化开销。</p>
+<table>
+<thead>
+<tr>
+<th>写法</th>
+<th>问题</th>
+<th>更适合</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>os &lt;&lt; x &lt;&lt; std::endl</code></td>
+<td>每次 <code>endl</code> 都 flush，循环里非常贵</td>
+<td>日志收尾、必须立即落盘的场景</td>
+</tr>
+<tr>
+<td><code>os &lt;&lt; x &lt;&lt; 'n'</code></td>
+<td>只写换行，缓冲区满了才刷</td>
+<td>批量输出、文件写入</td>
+</tr>
+<tr>
+<td><code>std::cin</code>/<code>std::cout</code> 默认同步</td>
+<td>与 C stdio 同步，额外锁和刷新</td>
+<td>需要混用 <code>scanf/printf</code></td>
+</tr>
+<tr>
+<td><code>sync_with_stdio(false)</code></td>
+<td>关闭同步后不能再混用 C stdio</td>
+<td>纯 C++ 流、性能敏感</td>
+</tr>
+<tr>
+<td><code>cin.tie(nullptr)</code></td>
+<td>默认 <code>cin</code> 会刷新 <code>cout</code>，读前有额外开销</td>
+<td>交互少、批量读写</td>
+</tr>
+<tr>
+<td><code>rdbuf()-&gt;pubsetbuf(buf, n)</code></td>
+<td>实现支持不一致，必须在 <code>open</code> 前设置</td>
+<td>想控制文件流缓冲区大小</td>
+</tr>
+</tbody>
+</table>
+<p>一个常见的批量输出骨架：</p>
+<pre><code class="language-cpp">#include &lt;fstream&gt;
+#include &lt;iostream&gt;
+
+int main() {
+    std::ios::sync_with_stdio(false);  // 不与 stdio 混用时才关闭
+    std::cin.tie(nullptr);             // 读 cin 前不再自动 flush cout
+
+    std::ofstream out(&quot;data.bin&quot;, std::ios::binary);
+    char buf[1 &lt;&lt; 20];
+    out.rdbuf()-&gt;pubsetbuf(buf, sizeof(buf));  // 在 open 前设置更可靠
+
+    for (int i = 0; i &lt; 100000; ++i) {
+        out &lt;&lt; i &lt;&lt; 'n';             // 不要用 endl
+    }
+    out.flush();
+}
+</code></pre>
+<div class="ioc-callout ioc-warn"><strong>别把 `sync_with_stdio(false)` 当万能加速：</strong>它只减少 C/C++ 缓冲同步的成本；如果你的瓶颈是磁盘、缺页或格式化，收益会很小。关闭后也不要再混用 `scanf/printf`，否则输入输出顺序可能错乱。</div>
+<p><code>std::cerr</code> 默认无缓冲，适合错误日志；<code>std::clog</code> 有缓冲，适合大量普通日志。需要“崩溃也不丢”的日志，应该用 <code>write</code> + <code>fsync</code> 或专门的日志库，而不是只依赖 <code>cout</code>。</p>
+<h2 id="bufferedo_directmmap">buffered、O_DIRECT、mmap 怎么选</h2>
+<table>
+<thead>
+<tr>
+<th>方式</th>
+<th>拷贝/缓存</th>
+<th>适合场景</th>
+<th>主要代价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>buffered <code>read/write</code></td>
+<td>数据进 page cache，再拷贝到用户态</td>
+<td>大多数通用文件 IO</td>
+<td>多一次内存拷贝</td>
+</tr>
+<tr>
+<td><code>O_DIRECT</code></td>
+<td>尽量绕过 page cache</td>
+<td>大块、对齐、自己管理缓存</td>
+<td>对齐要求严格，小 IO 可能更慢</td>
+</tr>
+<tr>
+<td><code>mmap</code></td>
+<td>用户态直接访问页缓存</td>
+<td>随机读、共享读、只读大文件</td>
+<td>缺页、SIGBUS、写回管理</td>
+</tr>
+<tr>
+<td><code>sendfile</code></td>
+<td>文件页直接送到 socket</td>
+<td>文件下载、静态资源</td>
+<td>场景受限，TLS 下收益下降</td>
+</tr>
+</tbody>
+</table>
+<p>选择顺序可以简单记成：通用场景先用 buffered；需要自己控制缓存且能保证对齐时再考虑 <code>O_DIRECT</code>；随机访问或共享访问明显受益时再评估 <code>mmap</code>；文件到网络的整块转发优先看 <code>sendfile</code>。</p>
+<h2 id="_1">一个可复用的读取函数</h2>
+<p>把“读满一段”封装成函数，比在每个调用点重复写循环更可靠：</p>
+<pre><code class="language-c">/* 返回实际读到的字节数；-1 表示错误；0 表示 EOF。 */
+ssize_t pread_full(int fd, void *buf, size_t len, off_t off) {
+    char *p = (char *)buf;
+    size_t done = 0;
+    while (done &lt; len) {
+        ssize_t n = pread(fd, p + done, len - done, off + (off_t)done);
+        if (n &gt; 0) {
+            done += (size_t)n;
+        } else if (n == 0) {
+            break;
+        } else if (errno == EINTR) {
+            continue;
+        } else {
+            return -1;
+        }
+    }
+    return (ssize_t)done;
+}
+</code></pre>
+<h2 id="_2">小结</h2>
+<ul>
+<li><code>read/write</code> 依赖 fd offset，<code>pread/pwrite</code> 不改变 offset，是并行读的首选。</li>
+<li>任何读写都要处理短读、短写、<code>EINTR</code> 和 EOF。</li>
+<li><code>readv/writev</code> 用一次系统调用处理多段缓冲区，但要考虑 <code>IOV_MAX</code> 和部分写入。</li>
+<li>buffered、<code>O_DIRECT</code>、<code>mmap</code> 没有绝对优劣，要看访问模式和缓存控制需求。</li>
+<li>4GB 问题是类型宽度问题，不是文件系统上限；偏移和长度统一用 64 位类型。</li>
+<li>C++ 流多一层 <code>streambuf</code> 缓冲：循环里用 <code>'n'</code>，收尾再 <code>flush</code>，不要用 <code>std::endl</code> 刷爆系统调用。</li>
+</ul>
+<p><strong>练习：</strong> 把一个单线程 <code>read</code> 拷贝程序改成 4 线程 <code>pread</code> 分片版本，记录吞吐、CPU 利用率和 p99 延迟，再和单线程版本对比。</p>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">版权声明</div>
+<p>本文为本站原创整理，欢迎分享（请注明出处）。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/linux-file-io-read-write/" title="Linux 文件读写全景：read、write、pread、writev 怎么选" target="_blank" rel="external">https://www.pingquan.vip/linux-file-io-read-write/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43314/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43314/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43316/" title="顺序读写与预读：把磁盘和 SSD 的吞吐吃满"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43312/" title="IO 优化专栏 · 学习地图：从一次 read 到零拷贝"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>gdb 实用技巧：重定向、脚本与 pretty-printer | 麒麟科技</title>
+  <meta name="description" content="gdb 实用技巧：重定向、脚本与 pretty-printe…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="gdb 实用技巧：重定向、脚本与 pretty-printer">
+  <meta property="og:url" content="https://www.pingquan.vip/gdb-tips/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="gdb 实用技巧：重定向、脚本与 pretty-printe…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/gdb-tips/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="">
+  <meta property="article:published_time" content="2022-12-17T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T05:06:41">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="编程">
+  <meta property="article:tag" content="调试">
+  <meta name="twitter:image" content="">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-4718" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/gdb-tips/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">gdb 实用技巧：重定向、脚本与 pretty-printer</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/gdb-tips/" target="_blank">
+            <time datetime="2022-12-17T09:00:00" itemprop="datePublished">2022-12-17</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%96%e7%a8%8b/" rel="tag" target="_blank">编程</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e8%b0%83%e8%af%95/" rel="tag" target="_blank">调试</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/gdb-tips/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/gdb-tips/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/gdb-tips/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      </p>
+<h2>gdb 实用技巧：重定向、脚本与 pretty-printer</h2>
+<p>大多数人用 gdb 的方式是：敲 <strong>gdb ./a.out</strong>，打两个断点，看完栈就退出。可一旦项目变真实，你马上会撞上三堵墙：程序要从文件读数据、调试过程想重复执行、容器里看到的变量全是“天书”。这一节我们先把原理讲透，再把重定向、脚本、attach、pretty-printer 和 TUI 串成一条顺手的工作流。</p>
+<p>先记住一个容易被忽略的事实：<strong>gdb 进程和被调试进程（inferior）各自拥有独立的输入输出</strong>。你在终端里敲的 run，是送给 gdb 的；而 printf / std::cout 写出去的东西，来自 inferior。gdb 通过 Linux 的 ptrace 系统调用“摁住”inferior，随时可以让它停、读它的寄存器和内存、甚至临时改写它。想清楚这一点，后面所有技巧都是同一句话：<em>inferior 的事情要用 inferior 的通道描述，gdb 自己的事情用 gdb 的语法描述</em>。好比餐厅里，终端是大堂，gdb 是服务员，inferior 是后厨；重定向换的是后厨的进货渠道，而不是换掉整个餐厅。</p>
+</p>
+<h2 class="tutheader">一、run 重定向：把被调试程序当成普通命令行程序</h2>
+<p>我们知道命令行里的 <strong>&lt; in.txt</strong> 和 <strong>&gt; out.txt</strong> 其实是 shell 帮你做了三件事：open 文件、把 fd 0 或 fd 1 指向它、再 exec 程序。gdb 的 run 也能做同样的事，只是这次动手的是 gdb 自己——它 fork 出 inferior 后，在 exec 之前替换掉文件描述符。这就是为什么 gdb 里的重定向<strong>不经过 shell</strong>：通配符、$HOME、命令替换都不会展开。</p>
+<p>先写一个“会读 stdin、会写 stdout”的真实小程序：</p>
+<p class="wap-env-note" data-smartfix-env-note="1"><strong>运行环境说明：</strong>需要 gdb 调试器与调试符号，站内实训台不提供交互式调试器。 因此本文代码块以静态展示为主，不在实训台生成运行按钮。</p>
+<pre lang="cpp"><code class="cpp">#include &lt;iostream&gt;
+#include &lt;vector&gt;
+#include &lt;numeric&gt;
+
+int main() {
+    std::vector&lt;long&gt; nums;
+    long x;
+    while (std::cin &gt;&gt; x) {                 // 读到 EOF 自然结束，而不是读固定个数
+        nums.push_back(x);
+    }
+    long sum = std::accumulate(nums.begin(), nums.end(), 0L);
+    std::cout &lt;&lt; "count=" &lt;&lt; nums.size() &lt;&lt; "n";
+    std::cout &lt;&lt; "sum=" &lt;&lt; sum &lt;&lt; "n";
+    if (!nums.empty()) {
+        std::cout &lt;&lt; "avg=" &lt;&lt; static_cast&lt;double&gt;(sum) / nums.size() &lt;&lt; "n";
+    }
+    return nums.empty() ? 1 : 0;            // 空输入返回非零，便于脚本判定失败
+}
+</code></pre>
+<p>关键行解释：<strong>while (std::cin &gt;&gt; x)</strong> 里的表达式结果是流对象本身，它能隐式转成 bool，反映 failbit / eofbit 状态，所以重定向成文件后能自然读到结尾；<strong>std::accumulate</strong> 的初值写成 0L，保证按 long 累加而不是 int 溢出；<strong>return nums.empty() ? 1 : 0</strong> 让退出码有意义，gdb 里可用 &lt;strong&gt;$_exitcode&lt;/strong&gt; 读到它。</p>
+<pre lang="shell" data-no-enhance="1"><code class="shell">$ g++ -g -O0 -o sum sum.cpp
+$ echo "3 5 7 9" &gt; nums.txt
+$ gdb -q ./sum
+(gdb) run &lt; nums.txt &gt; out.txt
+[Inferior 1 (process 3120) exited normally]
+(gdb) shell cat out.txt
+count=4
+sum=24
+avg=6
+</code></pre>
+<p>预期现象：gdb 自己的终端里<strong>看不到</strong> count / sum / avg，因为 stdout 已经被塞进 out.txt 了；程序正常退出（注意退出码 0）。要把 stderr 也一并合并，写 <strong>run &lt; nums.txt &gt;&amp; out.txt</strong>；要追加而不是覆盖，用 <strong>&gt;&gt;</strong>；想让 inferior 在一个真正的终端上跑（做 ncurses、进度条程序），用 <strong>set inferior-tty /dev/pts/3</strong>。</p>
+<p>坑：很多人以为可以写 <strong>run &lt; $(ls *.txt)</strong>，这不会生效，因为 gdb 不做命令替换；参数也别和重定向混在一起猜，先用 <strong>show args</strong> 确认 gdb 实际打算传给程序什么。</p>
+</p>
+<h2 class="tutheader">二、-x 批处理脚本与 &#8211;batch：把调试变成可复现的资产</h2>
+<p>交互式调试最大的问题是“不可复现”——今天你这么点出来的结论，明天别人复现不了。<strong>-x 的本质是把交互输入预先写进文件</strong>，gdb 会像你亲手逐行敲一样执行它；<strong>&#8211;batch 则是“执行完就走，别等我”</strong>，两者配合就是一条可进 CI 的命令。</p>
+<pre lang="shell"><code class="shell"># debug.gdb
+set pagination off
+set confirm off
+break main
+run &lt; nums.txt &gt; out.txt
+until 11
+print nums.size()
+continue
+print $_exitcode
+quit
+</code></pre>
+<pre lang="shell" data-no-enhance="1"><code class="shell">$ gdb --batch -x debug.gdb ./sum
+Breakpoint 1 at 0x1155: file sum.cpp, line 5.
+$1 = 4
+[Inferior 1 (process 3301) exited normally]
+$2 = 0
+</code></pre>
+<p>逐行看：<strong>set pagination off</strong> 关掉翻页，否则脚本会停在“&#8211;More&#8211;”；<strong>set confirm off</strong> 关掉交互确认；<strong>break main</strong> 断在入口而不是死记行号；<strong>print nums.size()</strong> 验证读入数量；<strong>$_exitcode</strong> 是 gdb 内置的便捷变量，保存 inferior 的退出码——这就是前面让 main 返回 1 的用处。临时单条命令可以用 <strong>gdb -batch -ex &#8216;break main&#8217; -ex &#8216;run&#8217; -ex bt ./sum</strong>，适合塞进 Makefile。</p>
+<p>坑：脚本里永远要有 quit（虽然 &#8211;batch 会自动结束），并且要清楚 <strong>run 每次都会重新启动 inferior</strong>；如果程序卡在 read 上等输入而你没重定向，CI 会整夜挂着。另外优化版本下源码行会漂移，调试一律 <strong>-O0 -g</strong>（或 -Og），别用 -O2 断点行号来定位问题。</p>
+</p>
+<h2 class="tutheader">三、attach：半路接手一个正在跑的进程</h2>
+<p>原理仍然是 ptrace：gdb -p 会把目标进程挂成自己的 tracee，进程当场被“暂停”，gdb 借机拿到它的内存镜像和调用栈。这也是为什么它常常是线上排障的救命稻草——服务不能重启，但你可以在它活着的时候看一眼。</p>
+<pre lang="shell" data-no-enhance="1"><code class="shell">$ cat /proc/sys/kernel/yama/ptrace_scope
+1
+$ sudo sysctl -w kernel.yama.ptrace_scope=0     # 仅本机临时放开，生产慎用
+$ pidof sum
+12345
+$ gdb -q -p 12345
+(gdb) bt
+(gdb) info proc exe           # 确认真实可执行文件路径
+(gdb) detach                  # 放它继续跑
+$ gdb -batch -ex "thread apply all bt" -p 12345   # 线上抓全部线程栈
+</code></pre>
+<p>ptrace_scope 是大多数人第一次 attach 报 “Operation not permitted” 的原因：默认值 1 只允许父进程 attach 其子进程，或经 PR_SET_PTRACER 授权，Docker 里则要加 <strong>&#8211;cap-add SYS_PTRACE</strong>。看到 pid 后，若栈里全是 <strong>??</strong>，通常是没有符号或路径不对，用 <strong>file ./sum</strong> 重新载入符号（注意二进制版本必须和运行中的一致，否则行号会错乱）。</p>
+<p>坑：离开时请显式 <strong>detach</strong>。对 attach 来的进程，gdb 退出时只是断开；但对自己 run 起来的进程，quit 会把它杀掉——两种行为不一样，别在关键时刻按错。</p>
+</p>
+<h2 class="tutheader">四、.gdbinit：把习惯固化下来</h2>
+<p>.gdbinit 相当于 gdb 的开机自启配置：启动时先读用户级配置，再读项目/自动加载的配置。把常用设置写进去，就不必每次手敲。</p>
+<pre lang="shell"><code class="shell"># ~/.gdbinit
+set pagination off
+set confirm off
+set print pretty on          # 结构体多行缩进打印
+set print elements 0         # 数组/容器不截断
+set history save on          # 跨会话保留命令历史，上下键可翻
+set auto-load safe-path /    # 允许加载项目里的 .gdbinit 与 *-gdb.py
+define countup
+  print $arg0 + 1
+end
+</code></pre>
+<p>最后两项尤其重要：<strong>auto-load safe-path</strong> 是很多人“.gdbinit 写了却没生效”的根因（默认只信任少数系统目录）；<strong>define … end</strong> 可以定义自己的命令，$arg0 是第一个参数。要临时忽略所有配置，用 <strong>gdb -nx</strong>。注意安全：项目里的 .gdbinit 会在你机器上执行 gdb 命令，只在可信仓库里启用。</p>
+</p>
+<h2 class="tutheader">五、Python pretty-printer：让类型“说人话”</h2>
+<p>gdb 只认识“结构体字段 + 内存地址”，它并不理解“链表”“vector”的语义。pretty-printer 的本质是：<strong>gdb 每打印一个值之前，先遍历已注册的打印器，用类型名做正则匹配，命中就调用你的 to_string()</strong>。于是你可以把一串指针变成一行漂亮的文本。</p>
+<p>先写一个故意“难看”的例子——一条会在后台长驻的链表进程，方便演示 attach 和打印器：</p>
+<pre lang="cpp"><code class="cpp">#include &lt;iostream&gt;
+#include &lt;unistd.h&gt;                      // Linux: sleep()
+
+struct Node {
+    int value;
+    Node* next;
+    Node(int v, Node* n) : value(v), next(n) {}
+};
+
+int main() {
+    Node* head = nullptr;                  // C++11 起用 nullptr，而不是 NULL
+    for (int i = 5; i &gt; 0; --i) {
+        head = new Node(i * 10, head);     // 头插法，得到 10-&gt;20-&gt;30-&gt;40-&gt;50
+    }
+    long tick = 0;
+    while (true) {                         // 故意长驻，留出 attach 的时间窗口
+        std::cout &lt;&lt; "tick " &lt;&lt; ++tick &lt;&lt; std::endl;
+        sleep(1);
+    }
+    return 0;
+}
+</code></pre>
+<p>关键行：头插法让新节点总在表头，于是插入顺序和遍历顺序相反，正好体现“调试时得按指针链走”的麻烦；<strong>nullptr</strong> 是 C++11 的类型安全空指针，比 NULL/0 在重载和模板推导里更可靠；外层 while(true) 是这个示例故意不释放内存、不退出的原因——它就是要给人 attach。</p>
+<pre lang="shell"><code class="shell">(gdb) p head
+$1 = (Node *) 0x55555556d2c0
+(gdb) p *head
+$2 = {value = 10, next = 0x55555556d2a0}      # 想知道后面是什么，只能一个接一个点
+</code></pre>
+<p>现在给它一个打印器：</p>
+<pre lang="shell"><code class="shell"># list_printer.py
+import gdb
+import gdb.printing
+
+class NodePrinter:
+    def __init__(self, val):
+        self.val = val
+
+    def to_string(self):
+        parts = []
+        node = self.val
+        while int(node) != 0:              # 指针为 0 即链表结束
+            cur = node.dereference()
+            parts.append(str(int(cur['value'])))
+            node = cur['next']
+        return " -&gt; ".join(parts) + " -&gt; None"
+
+def build_printer():
+    pp = gdb.printing.RegexpCollectionPrettyPrinter("mylist")
+    pp.add_printer("Node", "^Node$", NodePrinter)   # 用正则认领 Node 类型
+    return pp
+
+gdb.printing.register_pretty_printer(None, build_printer(), replace=True)
+</code></pre>
+<pre lang="shell"><code class="shell">(gdb) source list_printer.py
+(gdb) p *head
+$1 = 10 -&gt; 20 -&gt; 30 -&gt; 40 -&gt; 50 -&gt; None
+(gdb) info pretty-printer        # 查看已注册的打印器
+</code></pre>
+<p>逐段解释：<strong>while int(node) != 0</strong> 用指针数值判链表尾，比依赖对象真值判断更稳；<strong>node.dereference()</strong> 把 Node* 变成 Node 值再取字段；<strong>RegexpCollectionPrettyPrinter</strong> 按类型名正则注册；<strong>register_pretty_printer(None, …)</strong> 里的 None 表示对所有 objfile 全局生效——这一点在 attach 场景很关键，因为那时 current_objfile() 可能是空的；<strong>replace=True</strong> 避免重复 source 时报重复注册。</p>
+<p>常见坑：看到 std::string 打出 _M_dataplus、vector 打出 _M_start/_M_finish，说明 libstdc++ 自带的打印器没加载，先用 <strong>info pretty-printer</strong> 检查，容器里还要注意 gdb 版本与 libstdc++ 是否匹配。C++11 之后的两点变化值得注意：<strong>std::unique_ptr&lt;T&gt;</strong> 默认只给你看内部指针，要看内容得 <strong>p *ptr</strong> 或自己写打印器；<strong>lambda 会生成匿名类型</strong>，正则很难匹配，而 <strong>auto</strong> 让变量的真实类型不直观，此时用 <strong>ptype var</strong> 把类型问出来。对比 C++11 之前：没有 range-for 和智能指针，代码里到处是 <strong>for (Node* p = head; p; p = p-&gt;next)</strong>，调试时只能靠手写 DUMP 宏或 gdb 的 define 宏递归打印，老 gdb / 嵌入式环境里那套宏仍然是兜底方案。</p>
+</p>
+<h2 class="tutheader">六、TUI：把调试变成分屏看源码</h2>
+<pre lang="shell" data-no-enhance="1"><code class="shell">$ gdb -tui ./sum
+(gdb) layout split      # 上半屏源码 + 下半屏反汇编
+(gdb) layout regs       # 再叠一层寄存器面板
+(gdb) focus cmd         # 键盘焦点回到命令窗口
+(gdb) winheight src +5  # 源码窗口加高 5 行
+Ctrl-x a                # 开关 TUI 模式
+Ctrl-x o                # 切换窗口焦点
+Ctrl-L                  # 屏幕花了就重绘
+</code></pre>
+<p>TUI 是 gdb 内置的 curses 分屏前端，调试状态仍然在同一个会话里，断点、单步照旧，好处是高亮跟着指令指针走，看源码和看汇编都不用来回敲 list。坑：<strong>TUI 需要真正的终端</strong>，`gdb -tui &#8211;batch` 或在管道、CI 里会直接报 “Cannot enable TUI when output is not a terminal”；另外 inferior 大量输出会和分屏界面互相刷新，这时把 stdout 重定向到文件反而更清爽，正好呼应第一节的技巧。</p>
+</p>
+<h2 class="tutheader">七、常见误区速查</h2>
+<ul class="list">
+<li>误以为 run 的重定向经过 shell：它不展开通配符、变量和命令替换，只认文件路径。</li>
+<li>优化后还在按行号单步：请用 -O0 -g 或 -Og 调试，-O2 下变量可能被优化掉、行号会跳。</li>
+<li>attach 报“Operation not permitted”：先看 /proc/sys/kernel/yama/ptrace_scope，容器要 SYS_PTRACE 能力。</li>
+<li>退出时把长驻服务一起带走了：对 run 起来的进程 quit 会 kill；对 attach 的进程请显式 detach。</li>
+<li>.gdbinit 不生效：多半是 auto-load safe-path 没放开，或用了 -nx。</li>
+<li>打印器对巨大容器全展开导致 gdb 卡死：先用 p head@10 局部看，再决定是否 set print elements 0。</li>
+</ul>
+</p>
+<h2 class="tutheader">八、小结</h2>
+<ol class="list">
+<li>run &lt; in &gt; out 是 gdb 自己在 exec 前替换 inferior 的文件描述符，机制清楚了就不会误用 shell 语法。</li>
+<li>-x 加 &#8211;batch 让一次调试变成可复现脚本，配合 $_exitcode 就能进 CI。</li>
+<li>attach 靠 ptrace 半路接手现场，记得放权限、对符号、最后 detach。</li>
+<li>.gdbinit 沉淀习惯，pretty-printer 用 Python 给类型加“打印钩子”，TUI 则让源码与汇编同屏。</li>
+</ol>
+<hr/>
+</p>
+<p>🧭 <a href="https://www.pingquan.vip/%e8%b0%83%e8%af%95-%e6%80%bb%e8%a7%88/" target="_blank" rel="noopener">返回调试地图</a>：按症状查工具、按阶段选文章。</p>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">版权声明</div>
+<p>本文为本站原创整理，欢迎分享（请注明出处）。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/gdb-tips/" title="gdb 实用技巧：重定向、脚本与 pretty-printer" target="_blank" rel="external">https://www.pingquan.vip/gdb-tips/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4718/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4718/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4720/" title="gdb 图形前端：cgdb、DDD 与 IDE"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4716/" title="gdb 进阶：观察点、调用栈与多线程"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

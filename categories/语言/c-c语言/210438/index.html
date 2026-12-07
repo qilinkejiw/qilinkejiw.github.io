@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>并发正确性验证：TSan、压力测试与模型检查 | 麒麟科技</title>
+  <meta name="description" content="用 TSan、压力测试、模型检查和回归门禁建立并发正确性验证流水线，并说清各工具的盲区。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="并发正确性验证：TSan、压力测试与模型检查">
+  <meta property="og:url" content="https://www.pingquan.vip/%e5%b9%b6%e5%8f%91%e6%ad%a3%e7%a1%ae%e6%80%a7%e9%aa%8c%e8%af%81%ef%bc%9atsan%e3%80%81%e5%8e%8b%e5%8a%9b%e6%b5%8b%e8%af%95%e4%b8%8e%e6%a8%a1%e5%9e%8b%e6%a3%80%e6%9f%a5/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="用 TSan、压力测试、模型检查和回归门禁建立并发正确性验证流水线，并说清各工具的盲区。">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/%e5%b9%b6%e5%8f%91%e6%ad%a3%e7%a1%ae%e6%80%a7%e9%aa%8c%e8%af%81%ef%bc%9atsan%e3%80%81%e5%8e%8b%e5%8a%9b%e6%b5%8b%e8%af%95%e4%b8%8e%e6%a8%a1%e5%9e%8b%e6%a3%80%e6%9f%a5/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/11/cpp-perf-tsan-workflow.png">
+  <meta property="article:published_time" content="2020-07-23T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T07:27:28">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="Relacy">
+  <meta property="article:tag" content="ThreadSanitizer">
+  <meta property="article:tag" content="压力测试">
+  <meta property="article:tag" content="并发">
+  <meta property="article:tag" content="数据竞争">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/11/cpp-perf-tsan-workflow.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-210438" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/%e5%b9%b6%e5%8f%91%e6%ad%a3%e7%a1%ae%e6%80%a7%e9%aa%8c%e8%af%81%ef%bc%9atsan%e3%80%81%e5%8e%8b%e5%8a%9b%e6%b5%8b%e8%af%95%e4%b8%8e%e6%a8%a1%e5%9e%8b%e6%a3%80%e6%9f%a5/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">并发正确性验证：TSan、压力测试与模型检查</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/%e5%b9%b6%e5%8f%91%e6%ad%a3%e7%a1%ae%e6%80%a7%e9%aa%8c%e8%af%81%ef%bc%9atsan%e3%80%81%e5%8e%8b%e5%8a%9b%e6%b5%8b%e8%af%95%e4%b8%8e%e6%a8%a1%e5%9e%8b%e6%a3%80%e6%9f%a5/" target="_blank">
+            <time datetime="2020-07-23T09:00:00" itemprop="datePublished">2020-07-23</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/relacy/" rel="tag" target="_blank">Relacy</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/threadsanitizer/" rel="tag" target="_blank">ThreadSanitizer</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%8e%8b%e5%8a%9b%e6%b5%8b%e8%af%95/" rel="tag" target="_blank">压力测试</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%b9%b6%e5%8f%91/" rel="tag" target="_blank">并发</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%95%b0%e6%8d%ae%e7%ab%9e%e4%ba%89/" rel="tag" target="_blank">数据竞争</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/%e5%b9%b6%e5%8f%91%e6%ad%a3%e7%a1%ae%e6%80%a7%e9%aa%8c%e8%af%81%ef%bc%9atsan%e3%80%81%e5%8e%8b%e5%8a%9b%e6%b5%8b%e8%af%95%e4%b8%8e%e6%a8%a1%e5%9e%8b%e6%a3%80%e6%9f%a5/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/%e5%b9%b6%e5%8f%91%e6%ad%a3%e7%a1%ae%e6%80%a7%e9%aa%8c%e8%af%81%ef%bc%9atsan%e3%80%81%e5%8e%8b%e5%8a%9b%e6%b5%8b%e8%af%95%e4%b8%8e%e6%a8%a1%e5%9e%8b%e6%a3%80%e6%9f%a5/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/%e5%b9%b6%e5%8f%91%e6%ad%a3%e7%a1%ae%e6%80%a7%e9%aa%8c%e8%af%81%ef%bc%9atsan%e3%80%81%e5%8e%8b%e5%8a%9b%e6%b5%8b%e8%af%95%e4%b8%8e%e6%a8%a1%e5%9e%8b%e6%a3%80%e6%9f%a5/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>并发 bug 的难点不是“修一次”，而是“证明没修坏”。线程交错、缓存一致性、编译器重排和调度抖动让常规单测很难覆盖。本文把 ThreadSanitizer、压力测试和模型检查放进同一条验证流水线。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>用 TSan 找到“同地址、至少一个写、缺少同步”的数据竞争。</li>
+<li>设计能放大交错概率的压力测试，而不是只跑一次“没崩”。</li>
+</p>
+<li>知道 Relacy/CDSChecker 一类模型检查适合什么规模，不能替代什么。</li>
+<li>为锁、原子和无锁路径建立“正确性 + 性能”双门禁。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/11/cpp-perf-tsan-workflow.png" alt="并发正确性验证：TSan、压力测试、模型检查与修复收敛" width="1600" height="1000" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：工具只能证明“在这组调度下没发现”，不能证明“永远正确”</figcaption></figure>
+<h2>先建立直觉：数据竞争是“没有约定的同时访问”</h2>
+<p>C++ 内存模型要求：同一内存位置，至少一个线程写，且没有 happens-before 关系，就是数据竞争；行为未定义。即使某个平台“看起来能跑”，编译器和 CPU 仍可能重排、缓存或消除访问。TSan 通过影子内存记录每次访问和同步事件，发现缺少 happens-before 的配对。</p>
+<h2>TSan：先编译进流水线</h2>
+</p>
+<pre><code class="language-bash">g++ -std=c++20 -O1 -g -fsanitize=thread -fno-omit-frame-pointer \
+    app.cpp -o app_tsan -pthread
+TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1 ./app_tsan --threads=8 --iters=1000</code></pre>
+<p>建议用 <code>-O1</code> 而不是 <code>-O0</code>：既保留足够的优化行为，也让报告更接近真实代码。<code>-O2</code> 可能让栈和行号更难读，但并不是禁止。TSan 会显著放慢程序，适合功能测试和压力测试，不适合作为延迟基准。</p>
+<pre><code>WARNING: ThreadSanitizer: data race
+  Write of size 8 at 0x... by thread T1:
+    #0 worker(...) app.cpp:42
+  Previous read of size 8 at 0x... by thread T2:
+    #0 reader(...) app.cpp:31
+  Location is heap block of size 16 allocated by main thread:
+    #0 operator new(...)
+  Thread T1 created by main thread at:
+    #0 std::thread::_M_start_thread(...)</code></pre>
+<p>报告里的两段栈、访问类型和分配栈都要看。先判断共享对象是否真的需要共享；若需要，再选锁、原子或消息传递。不要一看到报告就把变量改成 <code>std::atomic</code>：原子只消除数据竞争，不自动保证复合操作的正确性。</p>
+</p>
+<h2>TSan 的盲区</h2>
+</p>
+<ul>
+<li>它不证明算法满足线性一致性，只检查内存访问的同步关系。</li>
+<li>某些自定义同步原语需要注解（<code>ANNOTATE_HAPPENS_BEFORE/AFTER</code>），否则可能误报或漏报。</li>
+<li>内联汇编、信号处理、<code>volatile</code> 和外部库边界可能超出模型。</li>
+<li>不同调度下才出现的死锁或活锁，TSan 不一定复现。</li>
+</ul>
+<h2>压力测试：放大交错，而不是碰运气</h2>
+<pre><code class="language-cpp">#include &lt;atomic&gt;
+#include &lt;thread&gt;
+#include &lt;vector&gt;
+
+std::atomic&lt;bool&gt; stop{false};
+std::atomic&lt;long long&gt; checks{0};
+
+void worker(int id) {
+    while (!stop.load(std::memory_order_relaxed)) {
+        // 让每次迭代包含读、写、分配或短临界区
+        checks.fetch_add(1, std::memory_order_relaxed);
+    }
+}</code></pre>
+<p>压力测试要控制变量：线程数、绑核、输入规模、运行时长、随机种子。至少覆盖 1/2/4/8/16 线程，重复多轮，并记录失败日志、核心转储和 TSan 输出。只跑“默认 4 线程 10 秒”很容易漏掉只在 16 线程或特定核组合下出现的问题。</p>
+<table>
+<thead>
+<tr>
+<th>测试</th>
+<th>能发现</th>
+<th>不能发现</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TSan</td>
+<td>数据竞争、部分锁顺序问题</td>
+<td>算法语义错误、所有调度</td>
+</tr>
+<tr>
+<td>压力/浸泡</td>
+<td>死锁、活锁、资源耗尽、偶发崩溃</td>
+<td>低概率交错、理论正确性</td>
+</tr>
+<tr>
+<td>模型检查</td>
+<td>小状态空间内的反例</td>
+<td>大规模真实输入</td>
+</tr>
+<tr>
+<td>代码审查</td>
+<td>协议设计、所有权与生命周期</td>
+<td>编译器/硬件细节</td>
+</tr>
+</tbody>
+</table>
+<h2>模型检查：把“所有交错”缩小到可枚举</h2>
+</p>
+<p>Relacy、CDSChecker 一类工具会把线程调度、原子操作和内存序建模，枚举小规模交错，寻找违反断言的历史。它们适合验证一个无锁栈、队列或引用计数协议的核心状态机，不适合直接跑完整业务。使用步骤是：抽出最小并发对象、写不变量、限制线程/操作数、让工具枚举调度，再根据反例修协议。</p>
+<p>如果模型检查跑不完，先缩小状态空间：减少线程数、操作数、分支和共享变量。不要为了“跑通”删掉关键路径；那会把验证变成自欺。</p>
+<h2>无锁路径的额外门禁</h2>
+<ol>
+<li><strong>内存序证明：</strong>每个原子操作为什么用 relaxed/acquire/release/seq_cst，写清 happens-before 链。</li>
+</p>
+<li><strong>回收证明：</strong>读者还在用旧对象时，谁保证不释放？hazard pointer/epoch/RCU 的退出路径是否覆盖异常。</li>
+<li><strong>ABA 检查：</strong>地址复用是否会让 CAS 误判？是否加版本号/标签。</li>
+<li><strong>回退方案：</strong>无锁实现在极端争用或平台不支持时，能否退回互斥锁。</li>
+</ol>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>用“跑了一万次没崩”证明正确。</strong> 对的做法是 TSan + 压力 + 审查 + 模型检查组合。</li>
+<li><strong>把 TSan 报告当成误报直接抑制。</strong> 对的做法是记录抑制原因，并让第二个人复核。</li>
+<li><strong>压力测试不做绑核和线程矩阵。</strong> 对的做法是固定硬件，覆盖不同核数与 NUMA 组合。</li>
+</p>
+<li><strong>只修一个报告点。</strong> 对的做法是沿着共享对象和同步协议找同类问题。</li>
+</ul>
+<h2>一句话记住</h2>
+<p>并发正确性靠“协议证明 + 工具发现 + 压力复现 + 回归门禁”共同保证；TSan 是显微镜，不是判决书。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://clang.llvm.org/docs/ThreadSanitizer.html">ThreadSanitizer</a>、<a href="https://github.com/rigtorp/awesome-lockfree">awesome-lockfree</a></li>
+<li><a href="https://www.cs.ox.ac.uk/people/michael.wool/relacy/">Relacy</a>、<a href="https://sources.debian.org/src/relacy/">Relacy 源码</a></li>
+<li><a href="https://www.pingquan.vip/?p=5018" target="_blank" rel="noopener">内存序</a> ｜ <a href="https://www.pingquan.vip/?p=4544" target="_blank" rel="noopener">无锁入门</a> ｜ <a href="https://www.pingquan.vip/?p=5020" target="_blank" rel="noopener">锁全景</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/%e5%b9%b6%e5%8f%91%e6%ad%a3%e7%a1%ae%e6%80%a7%e9%aa%8c%e8%af%81%ef%bc%9atsan%e3%80%81%e5%8e%8b%e5%8a%9b%e6%b5%8b%e8%af%95%e4%b8%8e%e6%a8%a1%e5%9e%8b%e6%a3%80%e6%9f%a5/），并保留本页链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/%e5%b9%b6%e5%8f%91%e6%ad%a3%e7%a1%ae%e6%80%a7%e9%aa%8c%e8%af%81%ef%bc%9atsan%e3%80%81%e5%8e%8b%e5%8a%9b%e6%b5%8b%e8%af%95%e4%b8%8e%e6%a8%a1%e5%9e%8b%e6%a3%80%e6%9f%a5/" title="并发正确性验证：TSan、压力测试与模型检查" target="_blank" rel="external">https://www.pingquan.vip/%e5%b9%b6%e5%8f%91%e6%ad%a3%e7%a1%ae%e6%80%a7%e9%aa%8c%e8%af%81%ef%bc%9atsan%e3%80%81%e5%8e%8b%e5%8a%9b%e6%b5%8b%e8%af%95%e4%b8%8e%e6%a8%a1%e5%9e%8b%e6%a3%80%e6%9f%a5/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/210438/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/210438/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/50463/" title="设计模式、SOLID 与 API 设计"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3608/" title="注释"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

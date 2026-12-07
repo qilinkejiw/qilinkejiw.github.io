@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>ODR、链接与全局初始化顺序 | 麒麟科技</title>
+  <meta name="description" content="写给学过一点 C++、却总被「重复定义」和「全局对象是空的」…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="ODR、链接与全局初始化顺序">
+  <meta property="og:url" content="https://www.pingquan.vip/cpp-adv-odr-init-order/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="写给学过一点 C++、却总被「重复定义」和「全局对象是空的」…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/cpp-adv-odr-init-order/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-adv-odr-init-order-diagram.png">
+  <meta property="article:published_time" content="2020-12-04T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T03:59:03">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="ABI">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="ODR">
+  <meta property="article:tag" content="初始化顺序">
+  <meta property="article:tag" content="链接">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-adv-odr-init-order-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-50425" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/cpp-adv-odr-init-order/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">ODR、链接与全局初始化顺序</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/cpp-adv-odr-init-order/" target="_blank">
+            <time datetime="2020-12-04T09:00:00" itemprop="datePublished">2020-12-04</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/abi/" rel="tag" target="_blank">ABI</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/odr/" rel="tag" target="_blank">ODR</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%88%9d%e5%a7%8b%e5%8c%96%e9%a1%ba%e5%ba%8f/" rel="tag" target="_blank">初始化顺序</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e9%93%be%e6%8e%a5/" rel="tag" target="_blank">链接</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/cpp-adv-odr-init-order/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/cpp-adv-odr-init-order/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/cpp-adv-odr-init-order/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>写给学过一点 C++、却总被「重复定义」和「全局对象是空的」绊住的同学：先看直觉，再看代码，最后回到标准。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能说清一次 <code>multiple definition</code> 或 <code>undefined reference</code> 发生在哪个阶段、踩了哪条规则。</li>
+<li>能判断一个全局变量该写在头文件还是 .cpp，需不需要加 <code>inline</code>。</li>
+<li>能复现并修好「全局对象读到空串或零值」的顺序 bug。</li>
+<li>能区分「标准保证的行为」和「某个编译器碰巧的表现」。</li>
+</ul>
+</p>
+<h2>先建立直觉：两个互不相识的同名学生</h2>
+<p>把程序想成一次分班点名。每个 .cpp 文件（<strong>翻译单元</strong>，即预处理后交给编译器的一整份源码）被单独编成一张名单，编译器只认识自己这张纸，不知道别的纸上有没有同名的人。所以两个文件各写一个 <code>int counter</code>，都能独自「审核通过」。</p>
+<p>真正把所有名单摊在一张桌上的是<strong>链接器</strong>。它发现 counter 有两个人抢同一个位置，于是报错。这就是<strong>单一定义规则</strong>（One Definition Rule，简称 ODR）最常见的形态：同一个实体在整个程序里只能有一份定义。</p>
+<p>另一件「玄学」是顺序。全局对象通常会在 <code>main</code> 之前完成动态初始化（部分可延迟到首次 odr-use），可标准只规定「同一个翻译单元内部按定义先后构造」，对「a.cpp 的全局对象和 b.cpp 的全局对象谁先」完全不管。</p>
+<details>
+<summary>先想 10 秒：为什么不让编译器随便挑个顺序，反正最后都会构造完？</summary>
+<p>因为构造函数有副作用。如果 b.cpp 的全局对象在构造时读了 a.cpp 的全局对象，那个时刻它看到的是尚未初始化的存储（常见表现全是 0）。这个错误值会被写进 b 对象里，之后再也不会被纠正。顺序一变行为就变，程序就没法移植。</p>
+</details>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>头文件里的裸定义</th>
+<th>extern 声明</th>
+<th>inline 变量（C++17）</th>
+<th>函数内 static</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>能否写在头文件</td>
+<td>不能，包含几次就是几份定义</td>
+<td>可以，定义另放 .cpp</td>
+<td>可以</td>
+<td>只适合写在 .cpp 里</td>
+</tr>
+<tr>
+<td>存储分配</td>
+<td>每个翻译单元各一份</td>
+<td>只在定义它的那个单元</td>
+<td>链接器合并为一份</td>
+<td>首次调用时分配一次</td>
+</tr>
+<tr>
+<td>构造时机</td>
+<td>启动前动态初始化</td>
+<td>同左</td>
+<td>同左</td>
+<td>第一次调用该函数时</td>
+</tr>
+<tr>
+<td>典型的坑</td>
+<td>链接期重复定义</td>
+<td>忘了写定义变成 undefined reference</td>
+<td>需要 C++17 及以上</td>
+<td>多线程首次调用有一次性同步开销</td>
+</tr>
+</tbody>
+</table>
+<p>要点：头文件里要么只放声明，要么用 <code>inline</code>；依赖别人的对象就别当全局对象。</p>
+</p>
+<h2>从最简单的用法开始：声明、定义与 inline</h2>
+<p>最小可复现的冲突只需要两个文件、两行定义：</p>
+<pre><code class="language-cpp">// a.cpp
+int counter = 0;              // 定义：分配存储并给初值
+int bump() { return ++counter; }
+
+// b.cpp
+int counter = 0;              // 又定义了一次
+int bump();                   // 声明：只说明"有这么个东西"
+int main() { return bump(); }
+</code></pre>
+<p>预期结果：两个文件都能编译，一链接就失败，报 <code>multiple definition of 'counter'</code>。把 b.cpp 那行改成 <code>extern int counter;</code>（只是声明，不分配存储），链接立刻通过。</p>
+<p>头文件是重灾区：它被多个 .cpp 各包含一次，等于同一段定义被复印了多份。C++17 给了省事的办法 <code>inline</code> 变量，允许多个翻译单元出现相同定义，链接器只留一份：</p>
+<pre><code class="language-cpp">// settings.hpp
+#pragma once
+inline int g_port = 8080;     // C++17：头文件里也能放心写
+
+// main.cpp
+#include &lt;iostream&gt;
+#include "settings.hpp"
+int main() {
+    g_port = 9090;
+    std::cout &lt;&lt; g_port &lt;&lt; 'n';
+}
+</code></pre>
+<p>预期输出：<code>9090</code>。老标准的等价做法是头文件写 <code>extern int g_port;</code>，再挑唯一一个 .cpp 写定义。</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-adv-odr-init-order-diagram.png" alt="再往下看：链接器到底在查什么（示意图）" width="2000" height="1200" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：再往下看：链接器到底在查什么</figcaption></figure>
+</p>
+<h2>再往下看：链接器到底在查什么</h2>
+<p>编译器生成目标文件时会附一张<strong>符号表</strong>，每个名字都标着「我这里给了定义」或「我这里只是要用，定义在别处」。链接器做的事就是把这些表拼起来：每个被用到的符号必须恰好找到一份定义——多了是重复定义，少了就是 <code>undefined reference</code>。</p>
+<p>ODR 不只管变量名，函数、类、模板、inline 函数、枚举都在范围内。如果你在两个 .cpp 里各写一个同名但实现不同的普通非 inline 外部函数，链接器通常会报 multiple definition；静默合并主要涉及 inline、弱符号或 COMDAT 等情形。无论是否报错，ODR 违规仍是未定义行为，这种 bug 比直接报错难查得多。</p>
+<blockquote>
+<p>判断口诀：编译器管「这一份源码合不合法」，链接器管「全程序的名字对不对得上」，标准管「哪些行为是被保证的」。</p>
+</blockquote>
+</p>
+<h2>对比：三个阶段的职责划分</h2>
+<table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>谁在执行</th>
+<th>典型症状</th>
+<th>对应规则</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>编译期</td>
+<td>编译器，逐个翻译单元</td>
+<td>两个文件各自都编得过，看不出重名</td>
+<td>声明与定义分离</td>
+</tr>
+<tr>
+<td>链接期</td>
+<td>链接器，看全部符号表</td>
+<td><code>multiple definition</code> 或 <code>undefined reference</code></td>
+<td>ODR</td>
+</tr>
+<tr>
+<td>运行期</td>
+<td>运行时与标准库</td>
+<td>全局对象读到全零、空串甚至崩溃</td>
+<td>跨翻译单元的顺序未被规定</td>
+</tr>
+<tr>
+<td>实现层</td>
+<td>具体编译器与 ABI</td>
+<td>换个编译器或优化级别行为就变</td>
+<td>实现细节不等于标准保证</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：编译看单份，链接看全局，运行看顺序。</p>
+</p>
+<h2>实战：拆开一个「全局对象读到空值」的 bug</h2>
+<pre><code class="language-cpp">// logger.cpp
+#include &lt;string&gt;
+std::string g_prefix = "app: ";          // 动态初始化，要跑构造函数
+
+// main.cpp
+#include &lt;iostream&gt;
+#include &lt;string&gt;
+extern std::string g_prefix;
+std::string g_message = g_prefix + "start";   // 可能读到还没构造的 g_prefix
+int main() { std::cout &lt;&lt; "[" &lt;&lt; g_message &lt;&lt; "]n"; }
+</code></pre>
+<p>可能表现为 <code>[app: start]</code>，也可能因读到尚未构造的 <code>g_prefix</code> 而出现空串（例如 <code>[start]</code>）；但读取未构造对象是未定义行为，也可能崩溃或产生其他结果。具体行为取决于链接器把哪个目标文件排在前面，换个机器就变，这就是<strong>静态初始化顺序问题</strong>（SIOF）。改法是让对象等到第一次被用到才构造：</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;string&gt;
+const std::string&amp; prefix() {
+    static const std::string p = "app: ";   // C++11 起线程安全的延迟构造
+    return p;
+}
+std::string g_message = prefix() + "start"; // 调用即说明它已就绪
+int main() { std::cout &lt;&lt; "[" &lt;&lt; g_message &lt;&lt; "]n"; }
+</code></pre>
+<p>预期输出稳定为：<code>[app: start]</code>。关键不在「static 更高级」，而在「调用点保证它一定构造过了」。</p>
+</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li>错：头文件里直接写 <code>int g_count;</code>。对：改成 <code>extern int g_count;</code> 声明，或使用 <code>inline int g_count;</code>。</li>
+<li>错：「我这台机器上 a.cpp 总是先构造，所以没问题」。对：跨翻译单元的顺序标准不管，换工具链就可能翻车。</li>
+<li>错：两个 .cpp 里的同名 <code>inline</code> 函数写不同实现，指望自己那份生效。对：这属于未定义行为，正常做法是只在头文件里写同一份实现。</li>
+<li>错：为了「性能」把全局对象改成 <code>new</code> 出来的裸指针。对：先弄清生命周期、所有权和错误处理，再谈性能；裸指针只是把构造挪到第一次使用，泄漏风险反而增加。</li>
+<li>错：约束靠注释和口头约定。对：能用类型系统或编译期常量表达的约束，就不要留到运行期去检查。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>零初始化</th>
+<th>常量初始化</th>
+<th>动态初始化</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>何时发生</td>
+<td>程序启动前，先做这一步</td>
+<td>编译期算好结果</td>
+<td>启动后、main 之前（或首次经函数调用）</td>
+</tr>
+<tr>
+<td>是否跑构造函数</td>
+<td>否</td>
+<td>否</td>
+<td>是</td>
+</tr>
+<tr>
+<td>典型例子</td>
+<td>全局指针、结构体的成员</td>
+<td><code>constexpr</code>、<code>constinit</code> 修饰的常量</td>
+<td><code>std::string</code>、<code>std::vector</code> 全局对象</td>
+</tr>
+<tr>
+<td>能否消除「未构造」窗口</td>
+<td>能（值为确定的零）</td>
+<td>能</td>
+<td>不能，只能靠调用顺序保证</td>
+</tr>
+</tbody>
+</table>
+<p>要点：把能在编译期定下来的提到前两档，剩下的交给调用点保证顺序。</p>
+</p>
+<h2>再深入一点：初始化顺序的三档与 constinit</h2>
+<p>全局对象的初始化分三段：先<strong>零初始化</strong>（把存储清零），再做<strong>常量初始化</strong>（编译期就能算出来，直接写进静态区），剩下的才走<strong>动态初始化</strong>（真的去跑构造函数）。只有第三档会留下「还没构造」的时间窗。</p>
+<pre><code class="language-cpp">constinit int g_limit = 100;    // C++20：必须常量初始化，否则编译报错
+// constinit std::string g_name = "x";  // 报错：它需要动态初始化
+</code></pre>
+<p>所以更稳的写法是：能编译期定的就用 <code>constexpr</code> 或枚举定死，必须运行期构造的要么放进函数内静态变量，要么在 <code>main</code> 里显式按依赖顺序创建。同一翻译单元内按定义顺序构造这一点，仍然可以当作可靠的依据。</p>
+</p>
+<h2>一句话记住</h2>
+<p>名字冲突去问链接器，构造顺序去问构造函数——别去问编译器的心情。</p>
+</p>
+<h2>延伸阅读</h2>
+<p><a href="https://zh.cppreference.com/w/cpp">cppreference 中文</a></p>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：50425），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/cpp-adv-odr-init-order/" title="ODR、链接与全局初始化顺序" target="_blank" rel="external">https://www.pingquan.vip/cpp-adv-odr-init-order/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/50425/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/50425/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3570/" title="猜谜游戏"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3644/" title="if let"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

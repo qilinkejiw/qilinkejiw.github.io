@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>Blade 构建入门：BUILD 规则与依赖 | 麒麟科技</title>
+  <meta name="description" content="这篇讲解面向刚接触 Blade 的 C++ 开发者：先建立构…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Blade 构建入门：BUILD 规则与依赖">
+  <meta property="og:url" content="https://www.pingquan.vip/blade-bazel-build/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇讲解面向刚接触 Blade 的 C++ 开发者：先建立构…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/blade-bazel-build/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-toolchain.png">
+  <meta property="article:published_time" content="2018-02-07T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T03:50:35">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="Bazel">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="构建工具">
+  <meta property="article:tag" content="编译">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-toolchain.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-4464" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/blade-bazel-build/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">Blade 构建入门：BUILD 规则与依赖</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/blade-bazel-build/" target="_blank">
+            <time datetime="2018-02-07T09:00:00" itemprop="datePublished">2018-02-07</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/bazel/" rel="tag" target="_blank">Bazel</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%9e%84%e5%bb%ba%e5%b7%a5%e5%85%b7/" rel="tag" target="_blank">构建工具</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%96%e8%af%91/" rel="tag" target="_blank">编译</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/blade-bazel-build/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/blade-bazel-build/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/blade-bazel-build/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇讲解面向刚接触 Blade 的 C++ 开发者：先建立构建直觉，再读懂 BUILD 规则，最后用可复现的小实验理解静态库、动态库和插件目标的链接差异。</em></p>
+<figure><img decoding="async" src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-toolchain.png" alt="编译工具链" style="max-width:100%;height:auto"><figcaption>编译器、汇编/链接器、二进制工具、构建系统与调试分析工具</figcaption></figure>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能写出 <code>cc_library</code>、<code>cc_binary</code>、<code>cc_test</code> 的最小 BUILD 文件，并解释常用字段。</li>
+<li>能判断某个目标在找 <code>.a</code> 还是 <code>.so</code>，并定位缺库时该改 <code>deps</code> 还是补 <code>-L</code>。</li>
+<li>能说清 <code>cc_plugin</code> 与 <code>cc_library</code> 动态库为什么行为不同。</li>
+<li>能识别“同一个源文件属于多个目标”的警告，并消除不确定的菱形依赖。</li>
+<li>能用 <code>--verbose</code>、SConstruct 和 <code>ldd</code> 排查构建与运行时加载问题。</li>
+</ul>
+</p>
+<h2>先建立直觉：BUILD 像一张“配方单”</h2>
+<p>Blade 是一个 C++ 构建工具。BUILD 文件不直接编译代码，而是描述“要做什么”：<code>name</code> 是目标名，<code>srcs</code> 是源文件，<code>deps</code> 是依赖的其他目标，<code>extra_cppflags</code> 是额外的编译参数。可以把它想成一张配方单：原料、半成品和调味料都写清楚，厨房才会按同一套流程出菜。</p>
+<p>项目中常见的规则有 <code>cc_library</code>、<code>cc_test</code>、<code>cc_binary</code> 和 <code>cc_plugin</code>。前三个分别描述库、测试和可执行文件；<code>cc_plugin</code> 专门生成插件式动态库。官方手册对部分细节写得不够展开，下面把容易踩坑的地方讲清楚。</p>
+<p>Blade 内部的实际流程是：解析 BUILD 文件，生成 SConstruct，再交给 scons 执行构建。理解这条链路很重要，因为后面的调试手段都围绕它展开。</p>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>先看一个最小的可执行目标：</p>
+<pre><code>cc_binary(
+    name = "demo",
+    srcs = ["demo.cpp"],
+)</code></pre>
+<p>对应的 <code>demo.cpp</code> 可以这样写：</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+int twice(int x) {
+    return x * 2;
+}
+
+int main() {
+    std::cout &lt;&lt; twice(21) &lt;&lt; 'n';
+}</code></pre>
+<p>预期输出是 <code>42</code>。实际项目里常见的构建命令形如：</p>
+<pre><code class="language-bash">./blade build -p release src/qindexer/membucket:index_test</code></pre>
+<p>其中 <code>-p release</code> 选择发布配置。编译阶段可以通过 <code>extra_cppflags</code> 追加选项，例如 <code>-std=c++11</code>、<code>-fopenmp</code>；字段名使用下划线，<code>extra-cppflags</code> 不是合法字段名。<code>icc</code> 用来切换 Intel 编译器。若机器上有多个 GCC，可先设置工具链目录，例如：</p>
+<pre><code class="language-bash">export TOOLCHAIN_DIR=/usr/local/gcc-4.9.3/bin</code></pre>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>字段 / 写法</th>
+<th>作用</th>
+<th>速记</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>目标名</td>
+<td><code>name</code></td>
+<td>定义当前 BUILD 文件中的目标标识</td>
+<td>被依赖时写成 <code>:name</code> 或 <code>//包路径:name</code></td>
+</tr>
+<tr>
+<td>源文件</td>
+<td><code>srcs</code></td>
+<td>声明目标要编译的源文件</td>
+<td>同一个 <code>.cpp</code> 只应有一个明确归属</td>
+</tr>
+<tr>
+<td>目标依赖</td>
+<td><code>deps</code></td>
+<td>声明需要链接的其他 Blade 目标</td>
+<td>静态目标找 <code>.a</code>，动态目标找 <code>.so</code></td>
+</tr>
+<tr>
+<td>按库名依赖</td>
+<td><code>#库名</code></td>
+<td>把依赖当作动态库处理，通常生成 <code>-l库名</code></td>
+<td>库不在系统路径时还要补 <code>-L目录</code></td>
+</tr>
+<tr>
+<td>编译选项</td>
+<td><code>extra_cppflags</code></td>
+<td>追加编译参数，如 <code>-std=c++11</code>、<code>-fopenmp</code></td>
+<td>字段名使用下划线，<code>extra-cppflags</code> 不是合法字段名</td>
+</tr>
+<tr>
+<td>链接选项</td>
+<td><code>extra_linkflags</code></td>
+<td>追加链接器参数，常用于补动态库搜索路径</td>
+<td><code>#gomp</code> 不等于自动找到 <code>libgomp.so</code></td>
+</tr>
+<tr>
+<td>动态链接开关</td>
+<td><code>dynamic_link=1</code></td>
+<td>控制二进制按动态链接方式依赖库目标；部分文档写 <code>True</code></td>
+<td>没有对应动态库时，构建会失败</td>
+</tr>
+<tr>
+<td>全符号保留</td>
+<td><code>link_all_symbols</code></td>
+<td>尝试保留依赖中的全部符号</td>
+<td>网上示例实测不可靠，不能盲信</td>
+</tr>
+</tbody>
+</table>
+<p>速记：<code>srcs</code> 管原料，<code>deps</code> 管目标，<code>#</code> 管动态库，<code>-L</code> 负责指出库在哪里。</p>
+</p>
+<h2>再往下看：cc_library、deps 与 cc_plugin 的真实规则</h2>
+<p><code>cc_library</code> 用来描述 C++ 库目标。同一个规则既可用于构建静态库，也可用于构建动态库；默认只生成静态库，只有被 <code>dynamic_link=1</code> 的 <code>cc_binary</code> 依赖，或者命令行指定 <code>--generate-dynamic</code> 时，才生成动态库。部分文档里也能看到 <code>dynamic_link=True</code> 的写法。</p>
+<p>下面是一个带依赖的库目标：</p>
+<pre><code>cc_library(
+    name = "xgboost_internal",
+    srcs = ["xgboost_model.cpp"],
+    deps = [
+        "//src/zlog:zlog",
+        "//thirdparty/xgboost/lib:xgboost",
+        "//thirdparty/xgboost/lib:dmlc",
+        "//thirdparty/xgboost/lib:rabit",
+        "#gomp",
+    ],
+    extra_cppflags = [
+        "-std=c++11",
+        "-fopenmp",
+    ],
+    link_all_symbols = True,
+)</code></pre>
+<p>关键规则是：<strong>默认情况下，静态目标的依赖按静态库查找，动态目标的依赖按动态库查找。</strong>构建 <code>libxgboost_internal.a</code> 时，<code>deps</code> 会去找 zlog、xgboost、dmlc、rabit 的静态库；加入 <code>--generate-dynamic</code> 构建 <code>.so</code> 时，它会去找这些依赖的动态库。如果 dmlc、rabit 根本没有对应的 <code>.so</code>，构建就会失败。这不是源文件写错，而是依赖形态不匹配。</p>
+<p>需要显式依赖动态库时，<code>deps</code> 可以写成 <code>#库名</code>，例如 <code>#gomp</code>。此时 BUILD 文件中的路径信息基本不参与链接，Blade 做的是在链接命令里追加 <code>-l库名</code>。如果这个库不在系统默认搜索路径里，还必须通过 <code>extra_linkflags</code> 加上 <code>-L所在目录</code>，否则链接器仍然找不到它。</p>
+<details>
+<summary>先想 10 秒：为什么写了 <code>#gomp</code>，还要补 <code>-L</code>？</summary>
+<p>因为 <code>#gomp</code> 只负责告诉 Blade“这是一个动态库依赖”，最终通常变成 <code>-lgomp</code>；它并不告诉链接器去哪个目录找 <code>libgomp.so</code>。库不在系统路径时，必须再用 <code>-L</code> 指出目录。</p>
+</details>
+<p>如果希望依赖解析真正使用 BUILD 文件里的目标路径，那么依赖方应当是动态库形态的 <code>cc_library</code>，或者设置了 <code>dynamic_link=True</code> 的 <code>cc_binary</code>，并以 Blade 目标的形式依赖那个 BUILD 目标。</p>
+<p>资料中还提到 <code>link_all_symbols</code> 在作者的 qsearch 项目中没有达到预期：无论设为 true 还是 false，都没有强制链接全部符号。这可能是 Blade 的缺陷，也可能是使用方式不对；在弄清原因之前，不要把它当成可靠的保证。</p>
+<h3>cc_plugin 为什么特殊</h3>
+<p><code>cc_plugin</code> 最初是为 JNI、Python 扩展这类需要动态库的场合设计的，产物是一个 <code>.so</code>，不应拿它替代普通业务库。它和 <code>cc_library</code> 生成的动态库看起来都是动态库，但依赖处理方式不同。</p>
+<p>构建 <code>cc_plugin</code> 时，Blade 会优先寻找依赖项的静态库，并把找到的静态库内容直接链接进当前插件 <code>.so</code>。如果没有对应的静态库，构建会失败。它只会把以 <code>#</code> 开头的依赖当作动态库，并且同样需要在 <code>extra_linkflags</code> 中给出动态库搜索路径。</p>
+<p>更容易困惑的是：某个静态库依赖了动态库，却忘了把该动态库加入依赖项。常见例子是 pthread，或者这里的 gomp。此时构建可能只报“符号找不到”，提示看起来与 gomp 毫无关系。<code>libc.so</code> 和 <code>libstdc++.so</code> 通常会自动加入链接，不需要手动写进 <code>deps</code>，但其他系统动态库不能默认获得这种待遇。</p>
+</p>
+<h2>对比：三种 C++ 目标怎么选</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th><code>cc_library</code> 静态库</th>
+<th><code>cc_library</code> 动态库</th>
+<th><code>cc_plugin</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>典型产物</td>
+<td><code>.a</code>，默认构建</td>
+<td><code>.so</code>，被动态二进制依赖或使用 <code>--generate-dynamic</code> 时构建</td>
+<td>插件式 <code>.so</code></td>
+</tr>
+<tr>
+<td>普通 <code>deps</code> 的查找方式</td>
+<td>找静态库</td>
+<td>找动态库</td>
+<td>找静态库，并尝试静态并入当前 <code>.so</code></td>
+</tr>
+<tr>
+<td><code>#</code> 开头的依赖</td>
+<td>按动态库链接，通常要配合 <code>-L</code></td>
+<td>按动态库链接，通常要配合 <code>-L</code></td>
+<td>只有这类依赖保持动态，仍需 <code>-L</code></td>
+</tr>
+<tr>
+<td>典型用途</td>
+<td>复用代码、静态发布</td>
+<td>多个程序共享一份实现</td>
+<td>JNI、Python 扩展等插件场景</td>
+</tr>
+<tr>
+<td>依赖缺失时</td>
+<td>找不到对应静态库会失败</td>
+<td>找不到对应动态库会失败</td>
+<td>找不到可并入的静态库会失败</td>
+</tr>
+<tr>
+<td><code>link_all_symbols</code></td>
+<td>用于尝试保留全部符号；示例项目中 true/false 都未生效，不能盲信</td>
+<td>同上，效果需按实际环境验证</td>
+<td>不是解决插件依赖问题的主要手段</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>静态库找静态，动态库找动态，插件把静态吃进自己，井号依赖都要靠 <code>-L</code> 指路。</strong></p>
+</p>
+<h2>实战：亲手看见菱形依赖的风险</h2>
+<p>如果同一个 <code>a.cpp</code> 同时出现在两个库的 <code>srcs</code> 里，而另一个目标同时依赖这两个库，就会出现菱形依赖。Blade 会给出类似警告：<code>Source file advanced_ranker.cpp belongs to both cc_plugin ... and cc_library ...</code>。很多人看到 warning 就跳过，但这不是单纯的重复编译。</p>
+<pre><code>cc_library(
+    name = "a1",
+    srcs = ["a.cpp", "b.cpp"],
+)
+
+cc_library(
+    name = "a2",
+    srcs = ["a.cpp", "c.cpp"],
+)
+
+cc_library(
+    name = "d",
+    srcs = ["d.cpp"],
+    deps = [":a1", ":a2"],
+)</code></pre>
+<p>构建 <code>d</code> 时，最终链接进目标的是 <code>liba1.a</code> 里的 <code>a.o</code> 还是 <code>liba2.a</code> 里的 <code>a.o</code>，取决于链接器的扫描顺序。下面是 GCC 下可复现的实验：</p>
+<pre><code class="language-bash">cat &gt; a.cpp &lt;&lt;'CPP'
+#include &lt;cstdio&gt;
+#ifndef TAG
+#define TAG 1
+#endif
+void who() {
+    std::printf("TAG=%dn", TAG);
+}
+CPP
+
+cat &gt; main.cpp &lt;&lt;'CPP'
+void who();
+int main() {
+    who();
+}
+CPP
+
+g++ -DTAG=1 -c a.cpp -o a1.o
+g++ -DTAG=2 -c a.cpp -o a2.o
+ar rcs liba1.a a1.o
+ar rcs liba2.a a2.o
+
+g++ main.cpp -L. -la1 -la2 -o app
+./app
+# 预期：TAG=1
+
+g++ main.cpp -L. -la2 -la1 -o app
+./app
+# 预期：TAG=2</code></pre>
+<p>两个 <code>liba</code> 都提供 <code>who</code>，GCC 从左到右扫描静态库，先满足未解析符号的库被采用，后一个库里的同名目标就不会被拉进来。更危险的是，如果两个库给 <code>a.cpp</code> 传了不同的 <code>-D</code> 宏，两个 <code>a.o</code> 的行为本来就不同，运行结果便不可预期。资料中提到 Intel 编译器和 MSVC 在这类选择上的处理也可能不同，因此不能依赖链接顺序来“碰巧正确”。</p>
+<p>正确做法是把公共源文件抽成唯一目标，让两个库都依赖它：</p>
+<pre><code>cc_library(
+    name = "a_common",
+    srcs = ["a.cpp"],
+)
+
+cc_library(
+    name = "a1",
+    srcs = ["b.cpp"],
+    deps = [":a_common"],
+)
+
+cc_library(
+    name = "a2",
+    srcs = ["c.cpp"],
+    deps = [":a_common"],
+)</code></pre>
+<p>这样菱形依赖的终点只有一个确定的 <code>a.o</code>，行为就稳定了。</p>
+<p>排错时，给 Blade 加 <code>--verbose</code> 可以打印完整构建命令；构建出问题后，也可以查看生成的 SConstruct，确认 scons 收到的规则是否符合预期。Blade 本身由 Python 驱动，报错栈可能落到 <code>blade_main.py</code>、<code>command_args.py</code>、<code>configparse.py</code>、<code>rules_generator.py</code> 等文件，顺着文件与行号能判断问题卡在参数解析还是规则生成阶段。</p>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>优先判断</th>
+<th>检查点</th>
+<th>处理方向</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>动态构建时找不到依赖的 <code>.so</code></td>
+<td>动态目标按动态库查找 <code>deps</code></td>
+<td>是否使用 <code>--generate-dynamic</code> 或 <code>dynamic_link</code>；依赖是否有对应 <code>.so</code></td>
+<td>提供匹配的动态库，或重新设计目标形态</td>
+</tr>
+<tr>
+<td>链接时报找不到 <code>-lgomp</code></td>
+<td><code>#gomp</code> 只表达按库名链接</td>
+<td><code>extra_linkflags</code> 是否包含实际目录的 <code>-L</code></td>
+<td>补上 <code>-L库所在目录</code></td>
+</tr>
+<tr>
+<td>构建 <code>cc_plugin</code> 时缺静态库</td>
+<td>插件优先找静态库并并入自身 <code>.so</code></td>
+<td>普通 <code>deps</code> 中的依赖是否提供 <code>.a</code></td>
+<td>补齐静态库；需要动态依赖时改用 <code>#库名</code></td>
+</tr>
+<tr>
+<td>插件 <code>.so</code> 出现 pthread、gomp 等未定义符号</td>
+<td>被静态并入的库还依赖未声明的动态库</td>
+<td><code>deps</code> 和 <code>extra_linkflags</code> 是否漏掉动态依赖及 <code>-L</code></td>
+<td>补上对应 <code>#库名</code> 和搜索路径</td>
+</tr>
+<tr>
+<td><code>ldd</code> 显示工程库 <code>not found</code></td>
+<td>运行时加载器不知道工程库目录</td>
+<td><code>ldd</code> 输出、<code>NEEDED</code> 记录、<code>LD_LIBRARY_PATH</code></td>
+<td>启动前把库目录加入 <code>LD_LIBRARY_PATH</code></td>
+</tr>
+<tr>
+<td>同一个函数运行结果与预期不一致</td>
+<td>同一源文件被多个库重复编译，链接顺序决定采用哪份 <code>.o</code></td>
+<td>Blade 的重复归属警告、各处 <code>-D</code> 宏是否不同</td>
+<td>抽出唯一公共目标，让其他库共同依赖</td>
+</tr>
+<tr>
+<td>设置 <code>link_all_symbols</code> 后仍缺符号</td>
+<td>该选项在当前环境中未达到预期效果</td>
+<td><code>--verbose</code> 输出的真实链接命令、产物中的符号</td>
+<td>不要把它当作万能开关，应从依赖关系修复</td>
+</tr>
+</tbody>
+</table>
+<p>排查顺序：编译期先确认目标形态，链接期再确认 <code>deps</code> 找的是 <code>.a</code> 还是 <code>.so</code>，运行期最后用 <code>ldd</code> 和 <code>LD_LIBRARY_PATH</code> 收尾。</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>错：</strong>静态目标和动态目标都用同一套 <code>deps</code>，看到路径存在就以为一定能链接。<strong>对：</strong>静态目标找静态库，动态目标找动态库；缺对应的 <code>.a</code> 或 <code>.so</code> 都会失败。</li>
+<li><strong>错：</strong>只写 <code>#gomp</code>，不写 <code>-L</code>，却期待 Blade 自动找到库。<strong>对：</strong><code>#</code> 依赖通常只生成 <code>-l</code>，库不在系统路径时必须补 <code>-L</code>。</li>
+<li><strong>错：</strong>把 <code>cc_plugin</code> 当成普通动态 <code>cc_library</code> 使用。<strong>对：</strong><code>cc_plugin</code> 会找静态依赖并并入插件 <code>.so</code>，没有静态库时会失败；它面向 JNI、Python 扩展等插件场景。</li>
+<li><strong>错：</strong>同一个 <code>.cpp</code> 同时塞进多个库，认为最多只是多编译一次。<strong>对：</strong>最终采用哪份 <code>.o</code> 可能由链接顺序决定；若宏参数不同，结果就不可预期。</li>
+<li><strong>错：</strong>把 <code>link_all_symbols</code> 当成万能开关。<strong>对：</strong>示例项目中 true/false 都未达到预期效果，应结合构建命令和实际产物验证。</li>
+</ul>
+<h2>再深入一点：ldd、NEEDED 与运行时加载</h2>
+<p>动态库允许存在未定义符号，也就是 ELF 中的 <code>U</code>。这些符号不要求在生成 <code>.so</code> 时就有函数体，而是在运行时由其他动态库提供。但这并不表示链接阶段可以完全不知道符号来自哪里。</p>
+<p><code>ldd</code> 会列出某个 <code>.so</code> 依赖的动态库。例如系统库可能显示为 <code>libgomp.so.1 =&gt; /usr/lib64/libgomp.so.1</code>、<code>libpthread.so.0</code>、<code>librt.so.1</code>、<code>libdl.so.2</code>、<code>libz.so.1</code>、<code>libstdc++.so.6</code>、<code>libm.so.6</code>、<code>libgcc_s.so.1</code>、<code>libc.so.6</code> 等；工程自己的 <code>libpluma.so.2</code>、<code>libstrategy.so.7</code>、<code>libtensorflow-core.so</code> 则可能显示 <code>not found</code>。</p>
+<p>这些依赖信息是在链接阶段写入 <code>.so</code> 的，记录的是动态库名字和所需的版本信息，目的就是告诉加载器“运行时还要找这些库”。具体文件位置由 <code>ld-linux.so</code> 在装载时搜索得到。系统库通常能在系统目录找到；工程自己的库一般放在项目的 <code>lib</code> 目录，启动时通过修改 <code>LD_LIBRARY_PATH</code> 把目录加入搜索路径。</p>
+<details>
+<summary>先想 10 秒：动态库允许未定义符号，为什么链接时还非要找到 <code>libgomp.so</code>？</summary>
+<p>因为链接器需要把这个符号的来源库登记到 <code>.so</code> 的依赖列表里。找不到库，就无法可靠地写入这条依赖记录，运行时加载器也就不知道该去哪里解析符号。允许未定义，不等于允许“无来源”。</p>
+</details>
+<h2>一句话记住</h2>
+<blockquote><p>BUILD 里先分清目标最终是静态库、共享动态库还是插件动态库，再按对应规则准备依赖；同一个源文件只能有一个明确归属。</p></blockquote>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://github.com/blade-build/blade-build/blob/master/doc/zh_CN/README.md">Blade 用户手册（新版）</a></li>
+<li><a href="https://github.com/blade-build/blade-build/blob/master/doc/zh_CN/build_rules/cc.md">新版 Blade C++ 构建规则（中文）</a></li>
+<li><a href="https://liam0205.me/2017/04/03/not-to-link-libstdc-statically-and-why/">为什么不应静态链接 libstdc++ 等通用库</a></li>
+<li><a href="https://tsgsz.github.io/2013/11/01/2013-11-01-thinking-in-design-of-blade-cpp-build/">Blade C++ 构建设计思考</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/">cppreference 中文 C++ 参考</a></li>
+</ul>
+<p><!--wap-related--></p>
+<h2>站内相关阅读</h2>
+<ul>
+<li>上一篇：<a href="https://www.pingquan.vip/make-verbose-command/" target="_blank" rel="noopener">让 make 打印完整编译命令</a></li>
+<li>下一篇：<a href="https://www.pingquan.vip/cmake-minimal-project/" target="_blank" rel="noopener">CMake 最小工程：CMakeLists 与构建流程</a></li>
+</ul>
+<p><!--/wap-related--><br />
+<!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/blade-bazel-build/），供延伸阅读。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/blade-bazel-build/" title="Blade 构建入门：BUILD 规则与依赖" target="_blank" rel="external">https://www.pingquan.vip/blade-bazel-build/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4464/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4464/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/186016/" title="Blade 同时生成静态库与动态库：cc_library 与 dynamic_link"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4139/" title="extern详解"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

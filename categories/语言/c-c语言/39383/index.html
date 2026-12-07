@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>练习：用 Rust 写一个命令行工具 | 麒麟科技</title>
+  <meta name="description" content="用 Rust 写 CLI 是它的拿手好戏：快、稳、不怕大文件…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="练习：用 Rust 写一个命令行工具">
+  <meta property="og:url" content="https://www.pingquan.vip/practice-rust-cli/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="用 Rust 写 CLI 是它的拿手好戏：快、稳、不怕大文件…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/practice-rust-cli/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/practice-rust-cli-diagram.png">
+  <meta property="article:published_time" content="2020-11-19T09:00:00">
+  <meta property="article:modified_time" content="2026-11-15T12:32:07">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="clap">
+  <meta property="article:tag" content="Rust">
+  <meta property="article:tag" content="命令行">
+  <meta property="article:tag" content="练习">
+  <meta property="article:tag" content="迭代器">
+  <meta property="article:tag" content="项目实战">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/practice-rust-cli-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-39383" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/practice-rust-cli/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">练习：用 Rust 写一个命令行工具</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/practice-rust-cli/" target="_blank">
+            <time datetime="2020-11-19T09:00:00" itemprop="datePublished">2020-11-19</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/clap/" rel="tag" target="_blank">clap</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/rust/" rel="tag" target="_blank">Rust</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%91%bd%e4%bb%a4%e8%a1%8c/" rel="tag" target="_blank">命令行</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bb%83%e4%b9%a0/" rel="tag" target="_blank">练习</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e8%bf%ad%e4%bb%a3%e5%99%a8/" rel="tag" target="_blank">迭代器</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e9%a1%b9%e7%9b%ae%e5%ae%9e%e6%88%98/" rel="tag" target="_blank">项目实战</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/practice-rust-cli/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/practice-rust-cli/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/practice-rust-cli/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>用 Rust 写 CLI 是它的拿手好戏：快、稳、不怕大文件。这篇写给刚学完基础语法、想第一次独立交付命令行工具的人：用 3–5 天做一个类似 <code>wc</code> 的 <code>rwc</code>，把 clap、迭代器、错误处理和测试串成一条可验收的路径。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能跑通 <code>cargo run -- tests/fixtures/sample.txt</code>，得到 <code>2 4 21 tests/fixtures/sample.txt</code>，并说清三个数字分别怎么来的。</li>
+<li>能用 clap 定义 <code>-l</code>、<code>-w</code>、<code>-m</code> 与路径参数，让 <code>--help</code> 自动解释每个选项。</li>
+<li>能写一个泛型统计函数 <code>count&lt;R: BufRead&gt;</code>，让文件和标准输入共用同一套逻辑。</li>
+<li>能用 <code>Result</code>、<code>?</code> 和 <code>Context</code> 把“文件打不开、读取失败”变成可读提示，而不是一句 panic。</li>
+<li>能用 <code>cargo test</code> 的集成测试覆盖文件、标准输入和缺失文件三条路径。</li>
+</ul>
+<p>难度约两星半，建议 3–5 天：第 1 天跑通最小版本，第 2–3 天补参数、错误和测试，最后一天再做正则、目录递归或进度条。</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/practice-rust-cli-diagram.png" alt="先建立直觉：wc 是传送带上的三个计数器（示意图）" width="2000" height="1320" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：wc 是传送带上的三个计数器</figcaption></figure>
+</p>
+<h2>先建立直觉：wc 是传送带上的三个计数器</h2>
+<p>把文件想成一条传送带，一行一行把文本送过来；程序不需要把整条传送带搬进仓库，只需要在出口放三个计数器：读到一个文本行，行数加一；把这一行按空白切开，切出几段，单词数加几；数一数字符，字符数加几。</p>
+<p>这就是流式处理：内存里通常只保留当前这一行，所以不会因为文件总大小而爆掉；代价是每行都要处理一次换行边界。Rust 的 <code>BufRead</code> 就是这条传送带的标准接口——trait 可以理解为“一组能力的约定”，它负责从磁盘或标准输入按块读入，再按行交给你。</p>
+<p><code>BufReader</code> 则像传送带旁边的小仓库：先把磁盘数据成块搬进来，程序再从内存里取，避免每读一行就做一次系统调用。系统调用就是程序向操作系统要数据的动作，次数太多会明显变慢。</p>
+<details>
+<summary>先想 10 秒：为什么不用 <code>read_to_string</code> 一次读完再数？</summary>
+<p>小文件当然可以，代码还更短；但大文件会把整个内容放进内存，几 GB 的日志很容易把内存吃满。按行读把峰值内存压到“最长的一行”，代价是每行要处理一次换行边界。两种方案没有绝对优劣，先看你的输入规模。</p>
+</details>
+</p>
+<h2>从最简单的用法开始：先数一段文本</h2>
+<p>先不碰文件，也不碰 clap，只验证三个口径。下面这段代码把一段文本当成输入，预期输出 <code>2 4 21</code>：</p>
+<pre data-no-enhance="1"><code class="language-rust">fn main() {
+    let text = "hello rust\ncli tools\n";
+    let lines = text.lines().count();
+    let words = text.split_whitespace().count();
+    let chars = text.chars().count();
+    println!("{lines} {words} {chars}");
+}
+</code></pre>
+<p>两行、四个词、二十一个字符。字符数里包含两个换行符：第一行 <code>hello rust</code> 是 10 个字符加 1 个换行，第二行 <code>cli tools</code> 是 9 个字符加 1 个换行，合计 21。如果你把换行只看作分隔符，那么“可见字符”是 19，这就是口径差异。</p>
+<details>
+<summary>先想 10 秒：<code>text.lines().count()</code> 和 <code>wc -l</code> 对同一个文件会给出不同结果吗？</summary>
+<p>会。文件最后一行如果没有换行符，<code>text.lines()</code> 仍会把它算作一行，而 <code>wc -l</code> 数的是换行符个数，会少算一行。两者都不是错，关键是项目里先选定一种口径，再用测试固定住。</p>
+</details>
+</p>
+<h2>再往下看：BufRead 与“按行”到底省了什么</h2>
+<p><code>BufRead</code> 是 Rust 标准库里的 trait，<code>File</code> 本身能读字节，但每次读都碰一次系统调用会很慢；<code>BufReader&lt;File&gt;</code> 在中间加一块缓冲区，把多次小读合并成少量大读。标准输入的 <code>StdinLock</code> 也实现了 <code>BufRead</code>，所以文件与管道可以共用同一个函数。</p>
+<p>统计函数写成泛型：泛型就是“先写一份逻辑，具体类型到调用时再定”。编译期会为 <code>BufReader&lt;File&gt;</code> 和 <code>StdinLock</code> 分别生成代码，因此没有运行时查表的开销。核心循环是四步：清空行缓冲、调用 <code>read_line</code>、返回 0 就结束、否则把这一行计入三个计数器。</p>
+<p><code>read_line</code> 每次把一行（连同换行符）追加到 <code>line</code>，返回读到的字节数；返回 0 表示输入结束。它读取的必须是合法 UTF-8，遇到二进制数据会返回错误，而不是悄悄算错。另一个容易忽略的点是 <code>line.clear()</code>：<code>read_line</code> 是追加，不是覆盖；忘了清空，第二行会把第一行也数进去。</p>
+<p>如果你更想要一个统一的 <code>Box&lt;dyn BufRead&gt;</code> 变量，也能工作，只是每次读取多一次动态派发；泛型写法把选择留给编译器，调用点则要为文件与 stdin 各写一次 <code>count(...)</code>。</p>
+</p>
+<h2>对比：行、词、字符到底怎么数</h2>
+<table>
+<thead>
+<tr>
+<th>指标</th>
+<th>推荐写法</th>
+<th>统计的是什么</th>
+<th>常见偏差</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>行数</td>
+<td><code>read_line</code> 返回值大于 0</td>
+<td>读到的文本行</td>
+<td>最后一行没有换行也算一行；<code>wc -l</code> 按换行符数，会少算</td>
+</tr>
+<tr>
+<td>单词数</td>
+<td><code>split_whitespace().count()</code></td>
+<td>被 Unicode 空白分隔的片段</td>
+<td>中文句子没有空格时，整句只算一个词</td>
+</tr>
+<tr>
+<td>字符数</td>
+<td><code>chars().count()</code></td>
+<td>Unicode 标量值个数</td>
+<td>组合字符、emoji 可能比肉眼看到的“字”多</td>
+</tr>
+<tr>
+<td>字节数（扩展）</td>
+<td><code>line.len()</code></td>
+<td>UTF-8 字节数</td>
+<td>一个汉字通常占 3 字节，不等于字符数</td>
+</tr>
+</tbody>
+</table>
+<p><strong>口诀：</strong>行看读没读到，词看空白切几刀，字看 <code>chars</code> 数几个；要跟 <code>wc</code> 完全对齐，先把口径写进测试。</p>
+<p>这里没有“唯一正确”的统计方式，只有“说清楚的口径”。比如日志分析常把“最后一行没换行”也算一行，而 <code>wc -l</code> 只数换行符；两者都合理，但同一个项目里必须一致。</p>
+</p>
+<h2>实战：把 rwc 写成可交付的命令行工具</h2>
+<p>先只做核心五项：参数、统计、文件或标准输入、错误提示、集成测试；跑通后再碰进阶功能。<code>cargo new rwc --bin</code> 生成项目，<code>cargo add clap --features derive</code> 和 <code>cargo add anyhow</code> 会把依赖写进 <code>Cargo.toml</code>，并同步更新 <code>Cargo.lock</code>。</p>
+<h3>参数与子命令：先选一种组织方式</h3>
+<p><code>rwc</code> 只有一个动作，所以主实现用“选项 + 可选路径”，命令是 <code>rwc -l file</code>；这比 <code>rwc count -l file</code> 更接近 <code>wc</code>。如果作业硬性要求子命令，clap 的写法是把动作放进枚举：</p>
+<pre data-no-enhance="1"><code class="language-rust">use clap::{Args, Parser, Subcommand};
+
+#[derive(Parser)]
+struct Cli {
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// 统计文件或标准输入
+    Count(CountArgs),
+}
+
+#[derive(Args)]
+struct CountArgs {
+    // 把 -l / -w / -m 与 path 字段放在这里
+}
+</code></pre>
+<p>此时命令是 <code>rwc count -l sample.txt</code>。子命令适合 <code>git add</code>、<code>git commit</code> 这种多动作工具；只有一个“统计”动作时，不必为了形式增加一层。</p>
+<h3>完整实现</h3>
+<p>下面是参数版的完整代码。<code>clap</code> 负责把命令行文本变成结构体，<code>derive</code> 特性让我们用属性声明参数；<code>anyhow</code> 负责在错误链上附加“打不开哪个文件”这样的上下文。</p>
+<pre data-no-enhance="1"><code class="language-rust">use anyhow::{bail, Context, Result};
+use clap::Parser;
+use std::fs::File;
+use std::io::{self, BufRead, BufReader};
+use std::path::{Path, PathBuf};
+
+#[derive(Parser, Debug)]
+#[command(name = "rwc", version, about = "统计文件或标准输入的行数、单词数、字符数")]
+struct Cli {
+    /// 只输出行数
+    #[arg(short = 'l', long)]
+    lines: bool,
+
+    /// 只输出单词数
+    #[arg(short = 'w', long)]
+    words: bool,
+
+    /// 只输出字符数
+    #[arg(short = 'm', long)]
+    chars: bool,
+
+    /// 文件路径；省略或写 - 时读标准输入
+    #[arg(value_name = "PATH")]
+    path: Option&lt;PathBuf&gt;,
+}
+
+#[derive(Default, Debug, PartialEq, Eq)]
+struct Stats {
+    lines: u64,
+    words: u64,
+    chars: u64,
+}
+
+fn count&lt;R: BufRead&gt;(mut reader: R) -&gt; Result&lt;Stats&gt; {
+    let mut stats = Stats::default();
+    let mut line = String::new();
+
+    loop {
+        line.clear();
+        if reader.read_line(&amp;mut line).context("读取输入失败")? == 0 {
+            break;
+        }
+        stats.lines += 1;
+        stats.words += line.split_whitespace().count() as u64;
+        stats.chars += line.chars().count() as u64;
+    }
+
+    Ok(stats)
+}
+
+fn run() -&gt; Result&lt;()&gt; {
+    let cli = Cli::parse();
+
+    let stats = match cli.path.as_deref() {
+        Some(path) if path != Path::new("-") =&gt; {
+            if path.is_dir() {
+                bail!("{} 是目录；核心版只接受单个文件，目录递归见进阶", path.display());
+            }
+            let file = File::open(path)
+                .with_context(|| format!("打不开文件 {}", path.display()))?;
+            count(BufReader::new(file))?
+        }
+        _ =&gt; {
+            let stdin = io::stdin();
+            count(stdin.lock())?
+        }
+    };
+
+    let show_all = !(cli.lines || cli.words || cli.chars);
+    let mut fields = Vec::new();
+
+    if show_all || cli.lines {
+        fields.push(stats.lines.to_string());
+    }
+    if show_all || cli.words {
+        fields.push(stats.words.to_string());
+    }
+    if show_all || cli.chars {
+        fields.push(stats.chars.to_string());
+    }
+    if let Some(path) = cli.path.as_deref() {
+        if path != Path::new("-") {
+            fields.push(path.display().to_string());
+        }
+    }
+
+    println!("{}", fields.join(" "));
+    Ok(())
+}
+
+fn main() {
+    if let Err(err) = run() {
+        eprintln!("错误：{err:#}");
+        std::process::exit(1);
+    }
+}
+</code></pre>
+<p>准备一个测试文件 <code>tests/fixtures/sample.txt</code>，内容如下；第二行末尾保留一个换行符：</p>
+<pre data-no-enhance="1"><code>hello rust
+cli tools
+</code></pre>
+<p>预期输出：</p>
+<pre data-no-enhance="1"><code>$ cargo run -- tests/fixtures/sample.txt
+2 4 21 tests/fixtures/sample.txt
+
+$ cargo run -- -l tests/fixtures/sample.txt
+2 tests/fixtures/sample.txt
+
+$ printf 'hello rust\ncli tools\n' | cargo run -- -
+2 4 21
+</code></pre>
+<p>默认输出三列，和 <code>wc</code> 的顺序一致；只给一个开关就只输出这一列。<code>-</code> 被当作标准输入的约定，因此不会尝试打开名为 <code>-</code> 的文件。错误路径长这样：</p>
+<pre data-no-enhance="1"><code>$ cargo run -- nope.txt
+错误：打不开文件 nope.txt: No such file or directory (os error 2)
+</code></pre>
+<p><code>main</code> 不直接 <code>unwrap</code>，而是把 <code>run</code> 的错误交给 <code>{err:#}</code> 打印完整错误链，再用非零状态码退出。clap 自己处理的参数错误会打印用法并以 2 退出，这两类提示都不会变成 panic。</p>
+<h3>用集成测试锁住口径</h3>
+<p>单元测试可以测 <code>count</code>，但“命令行参数有没有接对、标准输入有没有读对”只有把二进制跑起来才测得到。Rust 的集成测试放在 <code>tests/</code> 下，<code>env!("CARGO_BIN_EXE_rwc")</code> 会指向刚编译出的可执行文件。</p>
+<pre data-no-enhance="1"><code class="language-rust">use std::io::Write;
+use std::process::{Command, Stdio};
+
+fn rwc() -&gt; Command {
+    Command::new(env!("CARGO_BIN_EXE_rwc"))
+}
+
+#[test]
+fn counts_file() {
+    let output = rwc()
+        .arg("tests/fixtures/sample.txt")
+        .output()
+        .expect("启动 rwc 失败");
+
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&amp;output.stdout).trim(),
+        "2 4 21 tests/fixtures/sample.txt"
+    );
+}
+
+#[test]
+fn counts_stdin() {
+    let mut child = rwc()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("启动 rwc 失败");
+
+    child
+        .stdin
+        .as_mut()
+        .unwrap()
+        .write_all(b"hello rust\ncli tools\n")
+        .unwrap();
+
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success());
+    assert_eq!(String::from_utf8_lossy(&amp;output.stdout).trim(), "2 4 21");
+}
+
+#[test]
+fn missing_file_is_an_error() {
+    let output = rwc()
+        .arg("tests/fixtures/does-not-exist.txt")
+        .output()
+        .expect("启动 rwc 失败");
+
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&amp;output.stderr);
+    assert!(stderr.contains("打不开文件"));
+}
+</code></pre>
+<p>再补一个 <code>-l</code> 的用例，断言只输出行数；再补一个空文件，断言输出 <code>0 0 0</code>。<code>cargo test</code> 全绿，才算通过验收。</p>
+</p>
+<h2>易错点：先看错误写法，再改对</h2>
+<ul>
+<li><strong>把“行”当成“换行符个数”却不说清</strong>：<code>text.lines().count()</code> 对没有结尾换行的文件会算 1 行，<code>wc -l</code> 会算 0 行。先定口径，再写测试；本实现选择“读到的文本行”。</li>
+<li><strong>用 <code>String::len()</code> 当字符数</strong>：<code>len()</code> 返回 UTF-8 字节数，“中”是 3 个字节、1 个字符。要字符用 <code>chars().count()</code>；要用户感知的字，还要用 <code>unicode-segmentation</code> 数字素簇。</li>
+<li><strong>在文件打开处直接 <code>unwrap</code></strong>：文件不存在、权限不足、路径是目录都会 panic；改成 <code>File::open(path).with_context(...)</code>，让 <code>?</code> 把原因带回 <code>main</code>。</li>
+<li><strong>忘了 <code>line.clear()</code></strong>：<code>read_line</code> 是追加，第二行会连第一行一起统计，结果越跑越大。</li>
+<li><strong>把 <code>-</code> 当成普通文件名</strong>：<code>File::open("-")</code> 会找当前目录下一个叫 <code>-</code> 的文件；先判断 <code>path == Path::new("-")</code>，再决定读 stdin。</li>
+<li><strong>只测“正常文件”</strong>：没有测试缺失文件、空文件、末尾无换行和中文，统计口径一变就发现不了。</li>
+</ul>
+</p>
+<h2>再深入一点：进阶功能与模块拆分</h2>
+<table>
+<thead>
+<tr>
+<th>进阶需求</th>
+<th>推荐做法</th>
+<th>要定义的语义</th>
+<th>主要代价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>正则过滤</td>
+<td><code>regex::Regex</code> 编译一次，逐行 <code>is_match</code></td>
+<td>只统计命中行，还是命中片段？</td>
+<td>正则编译与回溯成本</td>
+</tr>
+<tr>
+<td>目录递归</td>
+<td><code>walkdir::WalkDir</code></td>
+<td>遇到坏文件是跳过还是整体失败？</td>
+<td>权限、符号链接、输出顺序</td>
+</tr>
+<tr>
+<td>进度条</td>
+<td><code>indicatif::ProgressBar</code></td>
+<td>按字节还是按文件数？</td>
+<td>stdin 没有总长度，只能转圈</td>
+</tr>
+<tr>
+<td>彩色输出</td>
+<td><code>owo-colors</code> 或 <code>anstream</code></td>
+<td>只在终端上色，重定向时关闭</td>
+<td>颜色码污染管道输出</td>
+</tr>
+</tbody>
+</table>
+<p><strong>口诀：</strong>过滤先定“行还是片段”，递归先定“跳过还是失败”，进度先定“有没有总量”，颜色先定“是不是终端”。</p>
+<p>正则的关键是“编译一次、循环里只匹配”，不要每行 <code>Regex::new</code>；目录递归要决定坏文件是跳过还是整体失败，别让一个权限错误吞掉全部结果；进度条在管道场景没有总字节数，用 spinner 比硬造百分比诚实。</p>
+<pre data-no-enhance="1"><code class="language-rust">let re = regex::Regex::new(&amp;pattern).context("正则表达式不合法")?;
+if re.is_match(&amp;line) {
+    // 命中后再累加三个计数器
+}
+</code></pre>
+<p>当核心功能跑通，可以把代码拆成四块：</p>
+<pre data-no-enhance="1"><code>src/
+  main.rs      // 启动、打印错误、退出码
+  cli.rs       // clap 结构体
+  count.rs     // Stats 与统计函数
+tests/
+  cli.rs       // 集成测试
+  fixtures/sample.txt
+</code></pre>
+<p><code>main.rs</code> 只负责串流程，<code>count.rs</code> 可以单独做单元测试，<code>cli.rs</code> 只关心参数；这样以后加正则或目录递归，不会把入口文件撑成一团。按行读的峰值内存是“最长的一行”，如果一行本身有几 GB，仍要改成固定缓冲区按块扫描。</p>
+<h3>3–5 天怎么排</h3>
+<ol>
+<li><strong>第 1 天</strong>：建项目，跑通默认三列输出；用 fixture 固定 <code>2 4 21</code>。</li>
+<li><strong>第 2 天</strong>：补 <code>-l</code>/<code>-w</code>/<code>-m</code>、stdin 和 <code>-</code> 约定；让 <code>--help</code> 能读懂。</li>
+<li><strong>第 3 天</strong>：补缺失文件、空文件、末尾无换行、中文与 emoji 的测试。</li>
+<li><strong>第 4 天</strong>：拆模块，写 README，说明统计口径与示例；跑 <code>cargo clippy</code>。</li>
+<li><strong>第 5 天</strong>：按兴趣选做正则、目录递归、进度条或彩色输出；有余力再尝试发布到 crates.io。</li>
+</ol>
+<p>做完自己的版本，再去看 <a href="https://github.com/clap-rs/clap" target="_blank" rel="noopener nofollow">clap-rs/clap</a> 的示例和文档。它不是 <code>rwc</code> 的完整答案，而是“参数怎么定义、帮助文案怎么写、错误怎么提示”的参考；重点看目录结构和 derive 示例，别直接抄。加分项里，管道读取在核心版已经完成；彩色输出建议用 <code>owo-colors</code> 并只在 <code>std::io::IsTerminal</code> 为真时上色；发布 crates.io 前先补 README、许可证和 <code>cargo package</code> 自检，再 <code>cargo publish</code>。</p>
+</p>
+<h2>交付前自检</h2>
+<ul>
+<li>统计准确：空文件输出 <code>0 0 0</code>；两行 fixture 输出 <code>2 4 21</code>；末尾无换行的文件行数口径与测试一致。</li>
+<li>参数清晰：<code>--help</code> 能看到三个开关与路径说明；<code>-l -w</code> 同时给出两列；<code>-</code> 读管道。</li>
+<li>错误友好：缺失文件、目录、非法 UTF-8 都不 panic，stderr 能定位原因。</li>
+<li>测试通过：<code>cargo test</code> 覆盖文件、stdin、缺失文件；<code>cargo clippy -- -D warnings</code> 无警告。</li>
+<li>交付物：README 写清口径与示例；加分项按兴趣做，不牺牲核心路径。</li>
+</ul>
+</p>
+<h2>一句话记住</h2>
+<blockquote>
+<p>CLI 的骨架是 clap，数据流是 BufRead，三个计数器是 read_line、split_whitespace 与 chars；先写清口径，再用集成测试把它钉住。</p>
+</blockquote>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://github.com/clap-rs/clap" target="_blank" rel="noopener nofollow">clap-rs/clap</a>：参数定义、derive 示例与帮助文案。</li>
+<li><a href="https://docs.rs/clap/latest/clap/" target="_blank" rel="noopener">clap 文档</a>：子命令、参数校验与错误处理。</li>
+<li><a href="https://doc.rust-lang.org/std/io/trait.BufRead.html" target="_blank" rel="noopener">Rust 标准库：BufRead</a>：read_line、lines 与缓冲读取。</li>
+<li><a href="https://doc.rust-lang.org/cargo/reference/publishing.html" target="_blank" rel="noopener">Cargo Book：发布 crate</a>：加分项发布到 crates.io 前的检查清单。</li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/practice-rust-cli/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/practice-rust-cli/" title="练习：用 Rust 写一个命令行工具" target="_blank" rel="external">https://www.pingquan.vip/practice-rust-cli/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/39383/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/39383/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3124/" title="PHP 命名空间"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/41216/" title="tie详解"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

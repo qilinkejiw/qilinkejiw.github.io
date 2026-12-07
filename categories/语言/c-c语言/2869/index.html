@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>Shell 文件操作 | 麒麟科技</title>
+  <meta name="description" content="这篇写给刚接触 Linux 文件、又想弄懂底层原理的你：先建…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Shell 文件操作">
+  <meta property="og:url" content="https://www.pingquan.vip/6t9wfozt/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇写给刚接触 Linux 文件、又想弄懂底层原理的你：先建…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/6t9wfozt/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/6t9wfozt-diagram-1.png?v=c1db73d3">
+  <meta property="article:published_time" content="2013-04-18T09:00:00">
+  <meta property="article:modified_time" content="2026-11-20T00:36:24">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="Shell">
+  <meta property="article:tag" content="入门">
+  <meta property="article:tag" content="文件操作">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/6t9wfozt-diagram-1.png?v=c1db73d3">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-2869" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/6t9wfozt/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">Shell 文件操作</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/6t9wfozt/" target="_blank">
+            <time datetime="2013-04-18T09:00:00" itemprop="datePublished">2013-04-18</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/shell/" rel="tag" target="_blank">Shell</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%85%a5%e9%97%a8/" rel="tag" target="_blank">入门</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%96%87%e4%bb%b6%e6%93%8d%e4%bd%9c/" rel="tag" target="_blank">文件操作</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/6t9wfozt/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/6t9wfozt/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/6t9wfozt/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇写给刚接触 Linux 文件、又想弄懂底层原理的你：先建立直觉，再动手敲命令看输出，最后钻到 <code>struct stat</code> 与权限位里。建议开一个终端边读边敲。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>说出 <code>struct stat</code> 各字段含义，并用 C++ 的 <code>lstat</code> 打印文件的类型、大小、inode 号与链接数。</li>
+<li>看到 <code>ls -l</code> 第一列，立刻判断它是目录、普通文件、软链接、管道、块设备、字符设备还是套接字。</li>
+<li>解释「删掉原文件后硬链接还能读、软链接却读不了」，并说清两者的大小各代表什么。</li>
+<li>把 <code>rwxr-xr-x</code>、<code>755</code>、<code>chmod a+rwx</code> 三种写法串成一条线，说清 <code>setuid</code> 与 <code>chattr +i</code> 各解决什么问题。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/6t9wfozt-diagram-1.png?v=c1db73d3" alt="先建立直觉：文件是「档案盒」，属性是盒外的标签（示意图）" width="2000" height="1280" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：文件是「档案盒」，属性是盒外的标签</figcaption></figure>
+</p>
+<h2>先建立直觉：文件是「档案盒」，属性是盒外的标签</h2>
+<p>把文件系统想成一座图书馆。每本书都有两样东西：<strong>盒外的标签</strong>（谁借的、多厚、上次什么时候动过、能不能外借）和<strong>盒里的正文</strong>（纸上的字）。操作系统平时真正打理的是标签，正文在它眼里只是一串字节。</p>
+<p>「字节流」这三个字很关键：文本、可执行程序、<code>odt</code> 文档、<code>jpg</code> 图片、<code>pdf</code>、<code>swap</code> 文件，在系统眼里都是字节，只是被不同程序解释成不同东西。Linux 更进一步，把目录、管道、网卡、硬盘分区统统抽象成「文件」，用同一套接口（打开、读、写、关闭）去操作，这就是<strong>一切皆为文件</strong>的由来，也是重定向 <code>&gt;</code> 能作用于几乎所有对象的原因。系统内部还会给每个打开的文件发一张整数「号码牌」，也就是文件描述符。</p>
+<details>
+<summary>先想 10 秒：把一张 <code>.jpg</code> 改名成 <code>.txt</code>，系统就认为它是文本文件了吗？</summary>
+<p>不会。后缀只是给人看的提示，Linux 判断类型看的是文件开头那几个字节（魔数）。改名之后 <code>file</code> 照样报出 JPEG 图片，而多数编辑器只会给你一屏乱码。</p>
+</details>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>先造一个普通文件。这里 <code>echo -n</code> 表示不加换行，写进去正好 5 字节：</p>
+<pre data-no-enhance="1"><code class="language-shell">$ echo -n "abcde" &gt; regular_file
+$ ls -l regular_file
+-rw-r--r-- 1 root root 5 Oct 14 09:20 regular_file
+$ stat -c '类型=%F 字节=%s inode=%i 链接=%h 权限=%A' regular_file
+类型=regular file 字节=5 inode=521521 链接=1 权限=-rw-r--r--</code></pre>
+<p>行首的 <code>-</code> 说明它是普通文件，接着依次是权限、硬链接数、属主、字节数和最后修改时间。<code>stat</code> 命令做的事，就是把内核返回的结构体按字段铺开给你看。</p>
+<p>再看 <code>file</code>，它专门回答「这串字节会被解释成什么」，能细分 <code>stat</code> 只能笼统称为 regular file 的普通文件：</p>
+<pre data-no-enhance="1"><code class="language-shell">$ file /etc/profile
+/etc/profile: ASCII text
+$ file /usr/bin/ls
+/usr/bin/ls: ELF 64-bit LSB pie executable, x86-64, dynamically linked, stripped
+$ file /dev/sda
+/dev/sda: block special (8/0)
+$ mkfifo mypipe &amp;&amp; file mypipe
+mypipe: fifo (named pipe)
+$ file /dev/console
+/dev/console: character special (5/1)</code></pre>
+<p>它依据的是文件头部的 <strong>magic number</strong>（约定的特征字节）规则表（传统位置在 <code>/etc/file/magic</code>），所以改名骗不过它。常配合使用的还有：<code>od</code> 按八进制等格式导出内容、<code>strings</code> 抽出可打印字符、<code>gcc</code>/<code>gdb</code>/<code>readelf</code>/<code>objdump</code> 处理 <code>ELF</code> 可执行文件。二进制格式各有专用编辑工具，但底层仍然可以直接读写；<code>ELF</code> 尤其值得下功夫，做嵌入式方向时收益很大。</p>
+</p>
+<h2>再往下看：每一列背后的结构体</h2>
+<p>命令行看到的属性，全部来自同一张「档案卡」：</p>
+<pre><code>struct stat {
+    dev_t     st_dev;      /* 所在设备 */
+    ino_t     st_ino;      /* inode 号，本设备内唯一 */
+    mode_t    st_mode;     /* 文件类型 + 权限位 */
+    nlink_t   st_nlink;    /* 硬链接数 */
+    uid_t     st_uid;      /* 属主用户 ID */
+    gid_t     st_gid;      /* 属主组 ID */
+    dev_t     st_rdev;     /* 设备文件的主/次设备号 */
+    off_t     st_size;     /* 字节数 */
+    blksize_t st_blksize;  /* 建议的 I/O 块大小 */
+    blkcnt_t  st_blocks;   /* 实际占用的磁盘块数 */
+    time_t    st_atime;    /* 最后访问时间 */
+    time_t    st_mtime;    /* 最后内容修改时间 */
+    time_t    st_ctime;    /* inode 状态改变时间，不是创建时间 */
+};</code></pre>
+<p>关键在于 <code>st_mode</code> 一个字段装了两件事：高位是类型，低 9 位是权限。所以 <code>ls -l</code> 第一列自然拆成「首字符看类型 + 后 9 位看权限」。表里其余字段与 <code>ls -l</code> 各列的对应关系如下。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>ls -l 中的列</th>
+<th>struct stat 字段</th>
+<th>含义与易错点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>类型 + 权限</td>
+<td>第 1 列前 10 个字符</td>
+<td>st_mode</td>
+<td>首字符定类型，后 9 位定权限</td>
+</tr>
+<tr>
+<td>硬链接数</td>
+<td>第 2 列</td>
+<td>st_nlink</td>
+<td>指向同一 inode 的名字个数；删一个名字只是减一，数据不丢</td>
+</tr>
+<tr>
+<td>属主 / 属组</td>
+<td>第 3、4 列</td>
+<td>st_uid / st_gid</td>
+<td>文件里只存数字 ID，名字由 ls 查 <code>/etc/passwd</code>、<code>/etc/group</code> 换算</td>
+</tr>
+<tr>
+<td>大小</td>
+<td>第 5 列</td>
+<td>st_size</td>
+<td>普通文件＝内容字节数；软链接＝目标路径长度；目录基本固定；设备文件这个数不代表内容</td>
+</tr>
+<tr>
+<td>时间</td>
+<td>第 6–8 列</td>
+<td>st_mtime</td>
+<td>默认是内容修改时间；访问时间 st_atime 用 <code>ls -lu</code>、状态改变 st_ctime 用 <code>ls -lc</code></td>
+</tr>
+<tr>
+<td>文件名</td>
+<td>最后一列（通常第 9 列）</td>
+<td>无（目录项）</td>
+<td>名字挂在 inode 上，不属于 stat 字段；看编号用 <code>ls -i</code> 或读 st_ino</td>
+</tr>
+<tr>
+<td>设备号 / 占用</td>
+<td>通常不显示</td>
+<td>st_rdev、st_blocks</td>
+<td>主/次设备号只对块、字符设备有意义；blocks 描述实际占用</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>左看类型权限（st_mode）、右看链接数（st_nlink）、中间属主属组是数字换算、大小看用途、时间默认 mtime。</strong></p>
+<h3>属主与权限：多用户系统的两根柱子</h3>
+<p>结构体里只有 <code>uid</code>/<code>gid</code> 两个数字，可 <code>ls -l</code> 却显示出 <code>root</code> 这样的名字。对照一下就明白：<code>ls -n regular_file</code> 打数字，<code>ls -l regular_file</code> 打名字，映射表在 <code>/etc/passwd</code>（用户 ID ↔ 用户名）和 <code>/etc/group</code>（组 ID ↔ 组名）里，密码则常单独放在 <code>/etc/shadow</code>。用 <code>strace</code> 跟踪即可验证：</p>
+<pre data-no-enhance="1"><code class="language-shell">$ strace -f -o trace.log ls -l regular_file
+$ grep -E 'passwd|group' trace.log
+openat(AT_FDCWD, "/etc/passwd", O_RDONLY|O_CLOEXEC) = 3
+openat(AT_FDCWD, "/etc/group",  O_RDONLY|O_CLOEXEC) = 3</code></pre>
+<p><code>strace</code> 用来跟踪系统调用与信号，它和 <code>gdb</code> 一样建立在 <code>ptrace</code> 系统调用之上。用户和组本身用 <code>useradd</code>/<code>groupadd</code>/<code>userdel</code>/<code>groupdel</code> 管理，<code>passwd</code> 负责改密码；改文件归属用 <code>chown 用户:组 文件名</code>，递归加 <code>-R</code>。</p>
+<p>权限位就是 <code>rwxr-xr-x</code> 这样的九宫格，三段依次是属主、属组、其他人；有该字母表示具备对应权限，<code>-</code> 表示没有。因为每位非 0 即 1，<code>rwxr-xr-x</code> = <code>111 101 101</code> = 八进制 <code>755</code>。要给所有用户都加上读写执行，两种写法等价：<code>chmod a+rwx regular_file</code> 与 <code>chmod 777 regular_file</code>；<code>a</code> 是所有人，换成 <code>u</code> 只对属主，<code>+</code> 加权限、<code>-</code> 去权限。</p>
+<p>还有两个安全相关的特殊位。给程序加上 <code>setuid</code>/<code>setgid</code> 后，普通用户执行它时是以属主身份运行的：普通用户本来就能执行 <code>passwd</code>，正是 setuid 位让它以 root 身份更新 <code>/etc/shadow</code>，权限列里的 <code>x</code> 会变成 <code>s</code>（<code>chmod +s /usr/bin/passwd</code>）。另一个是「不可修改位」：<code>chattr +i regular_file</code> 之后连 <code>rm</code> 都会被拒绝。</p>
+<pre data-no-enhance="1"><code class="language-shell">$ chattr +i regular_file &amp;&amp; rm regular_file
+rm: cannot remove 'regular_file': Operation not permitted
+$ lsattr regular_file
+----i---------e---- regular_file
+$ chattr -i regular_file        # 用 chattr -i 解除</code></pre>
+</p>
+<h2>对比：同一列字符，背后是完全不同的对象</h2>
+<table>
+<thead>
+<tr>
+<th>类型</th>
+<th>ls 首字符</th>
+<th>stat 里的说法</th>
+<th>「大小」指什么</th>
+<th>典型用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>目录</td>
+<td>d</td>
+<td>directory</td>
+<td>目录块本身，基本固定，文件越多越容易装满</td>
+<td>组织文件</td>
+</tr>
+<tr>
+<td>普通文件</td>
+<td>&#8211;</td>
+<td>regular file</td>
+<td>内容字节数</td>
+<td>文本、程序、图片</td>
+</tr>
+<tr>
+<td>符号链接</td>
+<td>l</td>
+<td>symbolic link</td>
+<td>目标路径字符串的字节数</td>
+<td>快捷方式</td>
+</tr>
+<tr>
+<td>有名管道</td>
+<td>p</td>
+<td>fifo</td>
+<td>恒为 0</td>
+<td>进程间通信</td>
+</tr>
+<tr>
+<td>块设备</td>
+<td>b</td>
+<td>block special</td>
+<td>主/次设备号</td>
+<td>硬盘分区，可随机读写</td>
+</tr>
+<tr>
+<td>字符设备</td>
+<td>c</td>
+<td>character special</td>
+<td>主/次设备号</td>
+<td><code>/dev/null</code> 这类按字节流的设备</td>
+</tr>
+<tr>
+<td>套接字</td>
+<td>s</td>
+<td>socket</td>
+<td>恒为 0</td>
+<td>网络与本机通信</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>d 目录、减普通、l 链接、p 管道、b 块 c 字符、s 套接字。</strong></p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>硬链接</th>
+<th>软链接</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>本质</td>
+<td>同一 inode 的第二个名字</td>
+<td>一个独立 inode，内容是目标路径</td>
+</tr>
+<tr>
+<td>inode 号</td>
+<td>与原文件相同</td>
+<td>自己一个</td>
+</tr>
+<tr>
+<td>大小</td>
+<td>与原文件相同，共用同一份数据</td>
+<td>目标路径的字节数，例如 12</td>
+</tr>
+<tr>
+<td>删除原文件后</td>
+<td>内容仍在，照样读得到</td>
+<td>断链，报 No such file or directory</td>
+</tr>
+<tr>
+<td>能否跨文件系统 / 指向目录</td>
+<td>都不可以</td>
+<td>都可以</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>硬链接是同一份数据的第二个名字，软链接是写着「它住哪」的一张便条；名字删了数据还在，数据搬走便条就废了。</strong></p>
+<table>
+<thead>
+<tr>
+<th>写法</th>
+<th>含义</th>
+<th>数值</th>
+<th>示例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>u / g / o / a</td>
+<td>属主 / 属组 / 其他人 / 所有人</td>
+<td>—</td>
+<td><code>chmod u+rwx f</code>、<code>chmod u=rw,g=r,o= f</code></td>
+</tr>
+<tr>
+<td>r / w / x</td>
+<td>读 / 写 / 执行</td>
+<td>4 / 2 / 1</td>
+<td>每段 rwx 各转一个八进制数</td>
+</tr>
+<tr>
+<td>常用值</td>
+<td>644 常规文件、755 可执行与目录、600 私有</td>
+<td>三位八进制</td>
+<td><code>chmod 755 f</code>；777 等于交给所有人</td>
+</tr>
+<tr>
+<td>setuid / setgid / 粘滞位</td>
+<td>以属主运行 / 继承属组 / 只有属主能删</td>
+<td>4000 / 2000 / 1000</td>
+<td><code>chmod u+s</code>、<code>chmod g+s dir</code>、<code>chmod +t /tmp</code></td>
+</tr>
+<tr>
+<td>不可修改位</td>
+<td>文件系统层面的只读锁定</td>
+<td>—</td>
+<td><code>chattr +i f</code>、<code>lsattr f</code>、<code>chattr -i f</code></td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>三段 rwx 各转一位八进制，再加百位记特殊位——4 setuid、2 setgid、1 粘滞；要连 root 都动不了它，用 <code>chattr +i</code>。</strong></p>
+</p>
+<h2>实战：写个 C++ 小程序，自己读一遍文件属性</h2>
+<pre><code>#include &lt;sys/stat.h&gt;
+#include &lt;cstdio&gt;
+
+static const char* kind(mode_t m) {
+    if (S_ISDIR(m))  return "dir";
+    if (S_ISLNK(m))  return "symlink";
+    if (S_ISFIFO(m)) return "fifo";
+    if (S_ISCHR(m))  return "chardev";
+    if (S_ISBLK(m))  return "blockdev";
+    if (S_ISSOCK(m)) return "socket";
+    return "regular";
+}
+
+int main(int argc, char** argv) {
+    if (argc &lt; 2) { std::puts("用法: ./filestat 路径..."); return 1; }
+    for (int i = 1; i &lt; argc; ++i) {
+        struct stat st;
+        if (lstat(argv[i], &amp;st) != 0) { std::perror(argv[i]); continue; }
+        std::printf("%-8s size=%-4lld inode=%llu nlink=%llu uid=%u gid=%u  %s\n",
+                    kind(st.st_mode),
+                    static_cast&lt;long long&gt;(st.st_size),
+                    static_cast&lt;unsigned long long&gt;(st.st_ino),
+                    static_cast&lt;unsigned long long&gt;(st.st_nlink),
+                    static_cast&lt;unsigned&gt;(st.st_uid),
+                    static_cast&lt;unsigned&gt;(st.st_gid),
+                    argv[i]);
+    }
+    return 0;
+}</code></pre>
+<p>编译并跑一遍（用 <code>lstat</code> 是为了不追着软链接走，才能看到链接本身）：</p>
+<pre data-no-enhance="1"><code class="language-shell">$ g++ -std=c++17 -o filestat filestat.cpp
+$ echo -n "abcde" &gt; f &amp;&amp; ln f f.hard &amp;&amp; ln -s f f.soft &amp;&amp; mkfifo pipe1
+$ ./filestat f f.hard f.soft pipe1
+regular  size=5    inode=521521 nlink=2 uid=0 gid=0  f
+regular  size=5    inode=521521 nlink=2 uid=0 gid=0  f.hard
+symlink  size=1    inode=527733 nlink=1 uid=0 gid=0  f.soft
+fifo     size=0    inode=527740 nlink=1 uid=0 gid=0  pipe1</code></pre>
+<p>两个 regular 的 inode 号一模一样、链接数是 2，这就是硬链接；<code>f.soft</code> 的 size 是 1，因为它的内容只是路径字符串 <code>f</code>。</p>
+</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>错：</strong>删掉原文件，软链接还能用。<strong>对：</strong>软链接只是一张写着「它住哪」的便条，目标没了就断链；能活下来的是硬链接。</li>
+<li><strong>错：</strong>把 <code>st_ctime</code> 当创建时间。<strong>对：</strong>它是 inode 状态最后改变的时间，改名、改权限都会刷新它；Linux 的 <code>struct stat</code> 里根本没有创建时间字段。</li>
+<li><strong>错：</strong>以为 <code>chattr +i</code> 之后 <code>rm</code> 会报权限不足。<strong>对：</strong>报的是 Operation not permitted，因为这不是普通权限位，而是文件系统层面的不可变属性，所以要用 <code>chattr -i</code> 解除，改 <code>chmod</code> 没用。</li>
+<li><strong>错：</strong>用目录的 size 判断里面有多少文件。<strong>对：</strong>目录的 st_size 是目录块本身的大小，文件多到装不下才会变大。</li>
+</ul>
+</p>
+<h2>再深入一点：把 <code>ls -l</code> 的输出当线索用</h2>
+<p>遇到「文件明明存在却读不了」，按这个顺序查最快：先用 <code>ls -l</code> 看类型字符和权限九宫格，再用 <code>stat</code> 看 uid/gid 与 inode，最后用 <code>ls -n</code> 排除「名字没查到」的干扰。要验证某个工具到底读了哪些文件，就交给 <code>strace</code>。</p>
+<details>
+<summary>先想 10 秒：同一次 <code>chmod</code>，为什么 <code>st_mtime</code> 不变、<code>st_ctime</code> 却变了？</summary>
+<p>因为文件内容一个字节都没动，所以内容修改时间不变；但 inode 里的权限位被改了，inode 状态发生变化，于是 st_ctime 被刷新。</p>
+</details>
+</p>
+<h2>一句话记住</h2>
+<p>文件名只是挂在 inode 上的标签，<code>stat</code> 读的是这张标签，<code>file</code> 读的是盒子里的字节——看懂标签（类型、权限、uid、时间）和字节（魔数）两件事，Linux 文件就不再神秘。</p>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://www.gnu.org/software/bash/manual/bash.html">GNU Bash 官方手册</a>：重定向、权限与命令行为的权威说明。</li>
+</ul>
+</p>
+</p>
+</p>
+</p>
+<hr>
+<h2>最小可运行示例（自测）</h2>
+<p>Shell 文件操作：mktemp 建目录、写入、grep 校验、wc 校验字节数后清理。 在实训台直接运行；断言通过或输出 ok 即表示示例成立。</p>
+<pre data-smartfix-example="shell_file"><code class="language-shell">set -e
+d=$(mktemp -d)
+printf &#039;hello\n&#039; &gt; &quot;$d/a.txt&quot;
+grep -q hello &quot;$d/a.txt&quot;
+[ &quot;$(wc -c &lt; &quot;$d/a.txt&quot;)&quot; -eq 6 ]
+rm -rf &quot;$d&quot;
+echo &quot;shell file ok&quot;</code></pre>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/6t9wfozt/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/6t9wfozt/" title="Shell 文件操作" target="_blank" rel="external">https://www.pingquan.vip/6t9wfozt/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2869/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2869/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2548/" title="Python 性能分析器入门教程"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2496/" title="Python3 面向对象"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>内存池：从单线程到多线程的分配策略 | 麒麟科技</title>
+  <meta name="description" content="﻿ 面向已经会写 C++ 类、但还不清楚 new/delet…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="内存池：从单线程到多线程的分配策略">
+  <meta property="og:url" content="https://www.pingquan.vip/cpp-memory-pool/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="﻿ 面向已经会写 C++ 类、但还不清楚 new/delet…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/cpp-memory-pool/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-memory-pool-diagram.png">
+  <meta property="article:published_time" content="2024-02-26T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T07:09:07">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="new/delete">
+  <meta property="article:tag" content="内存分配">
+  <meta property="article:tag" content="内存池">
+  <meta property="article:tag" content="多线程">
+  <meta property="article:tag" content="性能优化">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-memory-pool-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-49871" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/cpp-memory-pool/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">内存池：从单线程到多线程的分配策略</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/cpp-memory-pool/" target="_blank">
+            <time datetime="2024-02-26T09:00:00" itemprop="datePublished">2024-02-26</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/new-delete/" rel="tag" target="_blank">new/delete</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%86%85%e5%ad%98%e5%88%86%e9%85%8d/" rel="tag" target="_blank">内存分配</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%86%85%e5%ad%98%e6%b1%a0/" rel="tag" target="_blank">内存池</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%a4%9a%e7%ba%bf%e7%a8%8b/" rel="tag" target="_blank">多线程</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">性能优化</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/cpp-memory-pool/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/cpp-memory-pool/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/cpp-memory-pool/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p>﻿</p>
+<p><em>面向已经会写 C++ 类、但还不清楚 <code>new/delete</code> 为何慢的自学者；先建立直觉，再跟代码走一遍，最后比较不同内存池的边界。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能说清全局 <code>new/delete</code> 的通用性成本，以及固定大小、单线程分配器快在哪里。</li>
+<li>能写一个用空闲链表复用对象的固定大小内存池，并解释地址为何会重复出现。</li>
+<li>能区分 <code>MemoryPool&lt;T&gt;</code>、<code>MemoryChunk</code>、<code>ByteMemoryPool</code> 和 <code>MTMemoryPool</code> 的职责。</li>
+<li>能根据对象大小、线程边界和生命周期，判断该用全局分配、固定块池还是可变块池。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-memory-pool-diagram.png" alt="先建立直觉：为什么“专用回收箱”更快（示意图）" width="2000" height="1280" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：为什么“专用回收箱”更快</figcaption></figure>
+</p>
+<h2>先建立直觉：为什么“专用回收箱”更快</h2>
+<p>频繁申请和释放内存会拖慢程序。可以把它想成去一个大型公共仓库取货：仓库要接待任何人、任何尺寸的货物，还要同时应付许多窗口。若你只是反复取放同一种零件，而且只有自己在用，门口放一个专用周转箱显然更快。</p>
+<p>内存池就是这样的周转箱：先向堆申请一大片空间，再由池自己切成小块或按块分配。默认的 <code>new/delete</code> 必须处理任意大小、进程范围内的分配，还要保证多线程同时调用时正确；因此它不能假设“大小固定”或“只有单线程”。如果客户端实际上只需要固定大小的对象，而且只在单线程中使用，就会为用不到的能力付出 CPU 成本。</p>
+<details>
+<summary>先想 10 秒：为什么“只存一种对象、只服务一个线程”能省时间？</summary>
+<p>省掉了按任意大小寻找合适块，以及多线程加锁这两类通用工作；固定大小使分配退化成链表指针的弹出与压回。</p>
+</details>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>下面的池只服务 <code>Rational</code>。对象释放后，它原来的空间被当作链表节点，前几个字节保存“下一空闲对象”的地址；再次申请时直接取表头。请留意最后输出的是地址比较结果。</p>
+<pre><code class="language-cpp">#include &lt;cstddef&gt;
+#include &lt;iostream&gt;
+#include &lt;new&gt;
+
+class Rational {
+public:
+    struct Node { Node* next; };
+
+    Rational(int n = 0, int d = 1) : num(n), den(d) {}
+
+    static void* operator new(std::size_t bytes) {
+        if (bytes != sizeof(Rational)) throw std::bad_alloc{};
+        if (freeList == nullptr) expand();
+        Node* node = freeList;
+        freeList = freeList-&gt;next;
+        return node;
+    }
+
+    static void operator delete(void* p) noexcept {
+        if (p == nullptr) return;
+        Node* node = static_cast&lt;Node*&gt;(p);
+        node-&gt;next = freeList;
+        freeList = node;
+    }
+
+private:
+    int num;
+    int den;
+    static Node* freeList;
+
+    static void expand() {
+        constexpr int count = 64;
+        char* raw = static_cast&lt;char*&gt;(::operator new(count * sizeof(Rational)));
+        for (int i = 0; i &lt; count; ++i) {
+            Node* node = reinterpret_cast&lt;Node*&gt;(raw + i * sizeof(Rational));
+            node-&gt;next = freeList;
+            freeList = node;
+        }
+    }
+};
+
+Rational::Node* Rational::freeList = nullptr;
+
+int main() {
+    Rational* first = new Rational(1, 2);
+    delete first;
+    Rational* second = new Rational(3, 4);
+    std::cout &lt;&lt; (first == second) &lt;&lt; 'n';
+    delete second;
+}</code></pre>
+<p>预期输出：</p>
+<pre><code>1</code></pre>
+<p><code>1</code> 表示第二次申请复用了同一个地址。</p>
+</p>
+<h2>再往下看：固定大小池的原理</h2>
+<p><code>operator new</code> 先看空闲链表；链表为空就向堆补充节点，再返回表头。<code>operator delete</code> 不把空间还给系统，而是把对象重新压回链表。空闲对象本身必须有足够空间保存 <code>NextOnFreeList</code> 那样的指针，所以实现时要比较“对象大小”和“指针节点大小”，按较大的尺寸准备空间，并保证对齐。</p>
+<p>逐元素调用 <code>new</code> 扩充链表会产生很多次堆操作；更快的做法是一次申请一大块，再切成若干固定大小的槽位。本例每次补充 64 个槽位。这个链表通常不会收缩，池会增长到工作负载需要的峰值；必要时应由作用域或长期管理策略限制它。</p>
+<p>同一基准让最外层重复 500 次、每次执行 1000 次对象申请和释放，使用固定大小空闲链表后，执行时间可从未优化的约 1500 ms 降到约 43 ms。原因很直接：没有并发保护，大小固定，分配退化为修改链表指针，不必反复执行通用的查找和管理计算。</p>
+<p>把思路泛化为模板 <code>MemoryPool&lt;T&gt;</code> 后，构造函数用初始容量建立空闲链表，<code>alloc()</code> 在链表耗尽时扩充，<code>free()</code> 把元素放回链表。原先的静态 <code>freeList</code> 改为指向具体内存池的指针。模板版本多了少量指令，但性能仍接近 43 ms，并比全局分配快约 35 倍。</p>
+</p>
+<h2>对比：五种分配方式</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>v0 全局 new/delete</th>
+<th>v1 固定大小单线程池</th>
+<th>v2 MemoryPool&lt;T&gt;</th>
+<th>v3 ByteMemoryPool</th>
+<th>v4 MTMemoryPool</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>块大小</td>
+<td>任意、可变</td>
+<td>固定</td>
+<td>固定</td>
+<td>可变</td>
+<td>随底层池</td>
+</tr>
+<tr>
+<td>并发</td>
+<td>内建保护</td>
+<td>无</td>
+<td>无</td>
+<td>无</td>
+<td>由锁模板提供</td>
+</tr>
+<tr>
+<td>复用方式</td>
+<td>通用管理器</td>
+<td>空闲链表</td>
+<td>模板化空闲链表</td>
+<td>新块顺序使用、整池释放</td>
+<td>委托底层池</td>
+</tr>
+<tr>
+<td>主要开销</td>
+<td>通用搜索与同步</td>
+<td>指针弹出/压回</td>
+<td>接近 v1</td>
+<td>空间检查与扩充</td>
+<td>锁调用</td>
+</tr>
+<tr>
+<td>定位</td>
+<td>低频或未知大小</td>
+<td>单线程固定对象</td>
+<td>泛化固定块</td>
+<td>短生命周期可变请求</td>
+<td>共享池的加锁包装</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：通用最贵，固定最快；单线程省锁，多线程加锁；可变更灵活，但账也算得更细。</p>
+<table>
+<thead>
+<tr>
+<th>对象</th>
+<th>职责</th>
+<th>适用边界</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>MemoryPool&lt;T&gt;</code></td>
+<td>固定大小模板池，空闲链表复用同类对象</td>
+<td>对象大小固定、单线程、高频创建与释放</td>
+</tr>
+<tr>
+<td><code>MemoryChunk</code></td>
+<td>单块私有存储，用显式 <code>next</code> 串成块链表</td>
+<td>可变大小池的底层存储块</td>
+</tr>
+<tr>
+<td><code>ByteMemoryPool</code></td>
+<td>顺序分配、整池统一释放</td>
+<td>大小不定、短生命周期的批量请求</td>
+</tr>
+<tr>
+<td><code>MTMemoryPool&lt;Pool, Lock&gt;</code></td>
+<td>锁包装器，把分配与锁定分别委托出去</td>
+<td>多线程共享同一个底层池</td>
+</tr>
+<tr>
+<td>全局 <code>new/delete</code></td>
+<td>通用分配与释放</td>
+<td>低频使用，或大小、线程、生命周期均不可预测</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：固定对象用 <code>MemoryPool</code>，可变批量用 <code>ByteMemoryPool</code>，跨线程共享再套 <code>MTMemoryPool</code>。</p>
+</p>
+<h2>实战：从可变块走到多线程</h2>
+<h3>可变大小：ByteMemoryPool</h3>
+<p>Web 服务器要处理内容长度不同的 HTTP 请求，字符串大小不可预测，固定块池不够用，而全局 <code>new/delete</code> 又太通用。于是可以让 <code>MemoryChunk</code> 用一个显式的 <code>next</code> 指针把“链表关系”与“实际对象内存”分开：构造时确定块大小，从堆申请私有存储，并链接到块列表。</p>
+<p><code>alloc()</code> 从当前可分配位置返回指针，同时增加已用字节数。通常只有表头块还有余量；余量不足时，<code>expandStorage()</code> 建立新块并挂入列表，然后重新分配。单个对象释放不会把碎片还给堆，释放动作交给表头块处理；需要更多空间时继续开新块，池析构时再把所有块一起归还。</p>
+<p>这种策略并不积极复用旧分配。对“一个 HTTP 请求创建一个 4096 字节池、请求结束立即销毁”的场景，这反而高效：任务短，不必细算每个小对象的回收。代价是分配时要检查剩余空间、扩充块并更新记录，所以可变大小池通常比固定大小池慢。</p>
+<h3>多线程：MTMemoryPool</h3>
+<p>共享池不再由单个线程独占，单线程分配器直接使用会出错。要让多个线程安全地申请和释放，必须在 <code>alloc()</code> 与 <code>free()</code> 附近加互斥锁。可以复制实现逐个加锁，也可以做通用包装器：<code>MTMemoryPool&lt;Pool, Lock&gt;</code> 把分配委托给底层池，把锁定委托给锁类型。</p>
+<p>例如以 <code>MemoryPool&lt;Rational&gt;</code> 作为池类型、pthread 锁作为锁类型，实例化 v4；<code>Rational</code> 只改变内部池的类型，原有测试代码不用改。分配和释放各需要一对 <code>pthread_mutex_lock/unlock</code>，锁操作往往成为主要成本。pthread 锁还必须处理“线程是否已持有锁”等完整语义，若不使用这些能力，换成更简单的锁可显著提速，测试中可降到约 900 ms。这个包装器也能把 <code>ByteMemoryPool</code> 直接扩展到多线程，并不限定底层池是固定大小。</p>
+<details>
+<summary>先想 10 秒：所有分配都加锁，是否一定划算？</summary>
+<p>不一定。若每个线程本来只用自己的池，共享锁反而制造竞争；只有确实共享同一个池时，才需要为同步付出这笔成本。</p>
+</details>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>正确规则</th>
+<th>违反后果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>对象大小</td>
+<td>槽位至少取 <code>max(sizeof(T), sizeof(next 指针))</code>，并满足对齐</td>
+<td>空闲对象写不下链表指针，池被破坏</td>
+</tr>
+<tr>
+<td>线程边界</td>
+<td>单线程池跨线程共享前必须加锁或包装</td>
+<td>并发申请/释放产生数据竞争</td>
+</tr>
+<tr>
+<td>生命周期</td>
+<td>空闲链表通常只增长不收缩，峰值即长期占用</td>
+<td>误以为释放对象会把内存还给系统</td>
+</tr>
+<tr>
+<td>性能前提</td>
+<td>大小固定、单线程、高频复用才显著提速</td>
+<td>可变大小检查或加锁可能反而更慢</td>
+</tr>
+<tr>
+<td>释放粒度</td>
+<td><code>ByteMemoryPool</code> 适合整池销毁，不积极复用单个对象</td>
+<td>用可变池做高频小对象复用通常低效</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：先看大小和线程，再问释放粒度；池越专用越快，适用范围也越窄。</p>
+</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li>错：内存池一定比全局分配快。对：可变大小池要做空间检查和扩充，v3 就比固定大小池慢；性能提升依赖大小、线程和生命周期都匹配。</li>
+<li>错：空闲对象里可以随便写指针。对：对象空间至少要大得下 <code>next</code> 指针，并满足对齐；不足时应分配更大的块。</li>
+<li>错：单线程空闲链表可以直接给多线程共享。对：必须加锁，或使用 <code>MTMemoryPool</code> 之类的包装器。</li>
+<li>错：空闲链表会自动把空闲内存还给系统。对：它通常只增长不收缩，峰值就是池的长期占用规模。</li>
+</ul>
+</p>
+<h2>再深入一点：单块资源会成为伸缩瓶颈</h2>
+<p>在多处理器 SMP 环境中，一个共享的 <code>MemoryChunk</code> 仍是单个资源；两个线程同时申请内存，就会在同一个块或同一把锁上竞争，分配器因此难以随核心数伸缩。可以把资源按大小分开，例如小于 512 字节的小单元用一个池，512 字节及以上用另一个池，各自拥有块和锁，从而降低争用。</p>
+</p>
+<h2>一句话记住</h2>
+<p>内存池的本质是用“大小、线程和生命周期上的可预测性”换掉通用分配器的搜索与同步成本；池越专用，通常越快，也越需要你说明适用范围。</p>
+</p>
+<h2>延伸阅读</h2>
+<p><a href="https://zh.cppreference.com/w/cpp/memory/new/operator_new">cppreference：operator new</a>，以及同站的 <a href="https://zh.cppreference.com/w/cpp/memory/new/operator_delete">operator delete</a> 页面，可继续核对全局分配函数的语义与重载规则。</p>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：49871），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/cpp-memory-pool/" title="内存池：从单线程到多线程的分配策略" target="_blank" rel="external">https://www.pingquan.vip/cpp-memory-pool/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49871/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49871/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49873/" title="STL 性能：容器、算法与抽象成本"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43716/" title="tcmalloc：线程缓存分配器实践"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

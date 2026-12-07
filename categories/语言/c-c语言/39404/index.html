@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>练习：跟着示例集写 x86-64 汇编 | 麒麟科技</title>
+  <meta name="description" content="给学过 C、却还说不清“一行代码在 CPU 里变成什么”的人…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="练习：跟着示例集写 x86-64 汇编">
+  <meta property="og:url" content="https://www.pingquan.vip/practice-asm-x64/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="给学过 C、却还说不清“一行代码在 CPU 里变成什么”的人…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/practice-asm-x64/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/practice-asm-x64-diagram.png">
+  <meta property="article:published_time" content="2012-08-23T09:00:00">
+  <meta property="article:modified_time" content="2026-11-15T12:32:08">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="NASM">
+  <meta property="article:tag" content="x86-64">
+  <meta property="article:tag" content="汇编">
+  <meta property="article:tag" content="练习">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/practice-asm-x64-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-39404" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/practice-asm-x64/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">练习：跟着示例集写 x86-64 汇编</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/practice-asm-x64/" target="_blank">
+            <time datetime="2012-08-23T09:00:00" itemprop="datePublished">2012-08-23</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/nasm/" rel="tag" target="_blank">NASM</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/x86-64/" rel="tag" target="_blank">x86-64</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%b1%87%e7%bc%96/" rel="tag" target="_blank">汇编</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bb%83%e4%b9%a0/" rel="tag" target="_blank">练习</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/practice-asm-x64/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/practice-asm-x64/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/practice-asm-x64/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>给学过 C、却还说不清“一行代码在 CPU 里变成什么”的人：用 5–7 天，从 13 字节的 hello 开始，逐步写出循环、函数和字符串处理，再用反汇编与 gdb 把 C 和机器指令对上。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>用 NASM 和 <code>ld</code> 独立构建 Linux x86-64 可执行文件，看到 <code>hello, world</code>，并读出退出码。</li>
+<li>解释 <code>write</code> / <code>exit</code> 的寄存器分工，分清系统调用和 C 库函数。</li>
+<li>写出按位计数、循环和条件跳转程序，改变输入后能预测结果。</li>
+<li>按 System V 调用约定传递参数与返回值，说清 <code>call</code> / <code>ret</code> 前后栈发生了什么。</li>
+<li>编译 <code>-O0</code> / <code>-O2</code> 的 C 代码，读懂反汇编，并用 gdb 断点、单步和查看内存。</li>
+</ul>
+<p>难度 ★★★，建议投入 5–7 天。这组练习把寄存器与内存寻址、系统调用、栈与调用约定、位运算、汇编与 C 对照串成一条线。</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/practice-asm-x64-diagram.png" alt="先建立直觉：CPU 只做很窄的几件事（示意图）" width="2000" height="1280" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：CPU 只做很窄的几件事</figcaption></figure>
+</p>
+<h2>先建立直觉：CPU 只做很窄的几件事</h2>
+<p>把 CPU 想成一个极其迅速、但只会照单办事的仓库管理员：它不会理解“打印”或“函数”，只会搬字节、做加减和位运算、根据上一次运算留下的标志决定跳不跳，以及用 <code>syscall</code> 请内核代办 I/O 和退出。</p>
+<p>寄存器是手边的小格子，内存是大仓库，栈是向下摞起来的托盘。C 写的是人的意图，编译器把它翻成这些动作；汇编则让你亲手安排这些动作。所以关键不是背指令，而是随时能回答：数现在在哪个寄存器？下一条指令从哪来？这个跳转依赖哪个标志？</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>裸 syscall</th>
+<th>C / libc</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>程序入口与构建</td>
+<td><code>_start</code>，可用 <code>ld</code> 直接链接</td>
+<td><code>main</code>，通常由 C 运行库启动并调用</td>
+</tr>
+<tr>
+<td>输出参数</td>
+<td><code>rax=1</code>、<code>rdi=fd</code>、<code>rsi=buf</code>、<code>rdx=len</code> 后执行 <code>syscall</code></td>
+<td><code>write(fd, buf, len)</code>，参数同样按 ABI 放入寄存器</td>
+</tr>
+<tr>
+<td>写入成功</td>
+<td><code>rax</code> 返回实际写入字节数</td>
+<td>返回实际写入字节数</td>
+</tr>
+<tr>
+<td>写入失败</td>
+<td><code>rax</code> 为负值（如 <code>-errno</code>），需自行判断</td>
+<td>返回 <code>-1</code>，并设置 <code>errno</code></td>
+</tr>
+<tr>
+<td>退出方式</td>
+<td><code>rax=60</code> 直接终止进程</td>
+<td><code>exit(status)</code> 会先执行 <code>atexit</code>、刷新 stdio，再调用 <code>_exit</code></td>
+</tr>
+<tr>
+<td>缓冲与依赖</td>
+<td>立即请求内核写入，不依赖 libc；仅适用于对应平台</td>
+<td><code>write</code> 本身不经 stdio 缓冲；<code>printf</code> 才可能先进入 libc 缓冲区</td>
+</tr>
+<tr>
+<td>退出码</td>
+<td>放在 <code>edi</code>，最终只保留低 8 位</td>
+<td><code>main</code> 的返回值传给运行库，最终同样只保留低 8 位</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：系统调用看 <code>rax</code> 和寄存器参数，C 调用看 ABI；<code>exit</code> 与裸 <code>exit</code> 系统调用的清理动作并不相同。</p>
+</p>
+<h2>从最简单的用法开始：13 个字节的 hello</h2>
+<p>下面只针对 Linux x86-64。最小程序可以完全不链接 libc，入口也不是 <code>main</code>，而是链接器标记的 <code>_start</code>。</p>
+<pre data-no-enhance="1"><code class="language-asm">global _start
+
+section .data
+msg:     db "hello, world", 10
+msg_len: equ $ - msg
+
+section .text
+_start:
+    mov eax, 1              ; 系统调用号：write
+    mov edi, 1              ; 文件描述符：stdout
+    lea rsi, [rel msg]      ; 缓冲区地址，不是缓冲区内容
+    mov edx, msg_len        ; 写入字节数
+    syscall
+
+    mov eax, 60             ; 系统调用号：exit
+    xor edi, edi            ; 退出码 0
+    syscall</code></pre>
+<p>保存为 <code>hello.asm</code>，执行 <code>nasm -f elf64 -g -F dwarf hello.asm -o hello.o</code>，再执行 <code>ld hello.o -o hello</code>。运行 <code>./hello</code> 应输出 <code>hello, world</code> 并换行；<code>echo $?</code> 显示 <code>0</code>。这里的 <code>-g -F dwarf</code> 是给 gdb 留调试信息。</p>
+<p><code>msg_len</code> 是 13：十二个可见字符加一个换行。程序没有给字符串加 <code>\0</code>，因为 <code>write</code> 按 <code>rdx</code> 里的长度写，不靠结束符判断边界。第一次 <code>syscall</code> 返回后，<code>rax</code> 会变成实际写入字节数；随后它又被 <code>60</code> 覆盖，用来调用 <code>exit</code>。</p>
+<details>
+<summary>先想 10 秒：没有 <code>main</code> 和 <code>printf</code>，程序怎么还能跑？</summary>
+<p>内核加载 ELF 后，从链接器指定的入口 <code>_start</code> 开始取指。<code>printf</code> 只是 libc 提供的包装，最终仍可能走到 <code>write</code> 一类的系统调用。这里直接调内核，所以不需要 C 运行库。</p>
+</details>
+</p>
+<h2>再往下看：寄存器、内存、跳转与栈</h2>
+<h3>寄存器与寻址：先认清手头的小格子</h3>
+<p><code>rax/eax/ax/al</code> 是同一个物理寄存器的四种宽度。写 <code>eax</code> 会把 <code>rax</code> 的高 32 位清零；写 <code>al</code> 只改最低 8 位。整数参数通常放在 <code>rdi、rsi、rdx、rcx、r8、r9</code>，返回值放在 <code>rax</code>；<code>rsp</code> 指向栈顶，<code>rip</code> 指向下一条指令，<code>rflags</code> 里的 ZF、CF、OF 供跳转使用。</p>
+<p>在 System V 约定中，<code>rbx、rbp、r12–r15</code> 由被调用者负责保存；<code>rax、rcx、rdx、rsi、rdi、r8–r11</code> 调用者不能假设调用后还保留原值。系统调用还有一处小差别：第四个参数用 <code>r10</code>，因为 <code>syscall</code> 指令自己会占用 <code>rcx</code>。</p>
+<p>内存操作数写成 <code>[基址 + 索引×比例 + 偏移]</code>，比例只能是 1、2、4、8。CPU 先算出地址，再按指令指定的宽度读写：</p>
+<pre data-no-enhance="1"><code class="language-asm">mov rax, [rbx]                ; 从 rbx 指向的地址读 8 字节
+mov byte [rdi + rcx], al      ; 往目标地址写 1 字节
+lea rdx, [rbx + rcx*4 + 16]   ; 只计算地址，不访问内存</code></pre>
+<p><code>[rbx]</code> 不是“把 rbx 的内容放进 rax”，而是“把 rbx 当作地址，去内存里取数”。<code>lea</code> 则只算地址表达式，常用于取数组元素地址或做不修改标志的加法。NASM 无法从上下文判断宽度时，要写 <code>byte</code>、<code>word</code>、<code>dword</code> 或 <code>qword</code>。</p>
+<h3>位运算、循环与条件跳转</h3>
+<p><code>and</code>、<code>or</code>、<code>xor</code>、<code>shl</code>、<code>shr</code> 直接处理二进制位。<code>test eax, eax</code> 会做一次不保存结果的 AND，只更新标志；<code>jz</code> 看的不是 <code>eax</code> 本身，而是前一条指令留下的 ZF。下面数出 <code>0xB5</code>（二进制 <code>1011 0101</code>）里有多少个 1：</p>
+<pre data-no-enhance="1"><code class="language-asm">global _start
+
+section .text
+_start:
+    mov eax, 0xB5       ; 1011 0101
+    xor ecx, ecx        ; 计数器
+
+.next:
+    test eax, eax
+    jz .done
+    mov edx, eax
+    and edx, 1          ; 只留最低位
+    add ecx, edx
+    shr eax, 1          ; 逻辑右移，最高位补 0
+    jmp .next
+
+.done:
+    mov edi, ecx
+    mov eax, 60
+    syscall</code></pre>
+<p>构建运行后，<code>./bits; echo $?</code> 应显示 <code>5</code>。把输入改成 <code>0xFFFFFFFF</code>，退出码应为 <code>32</code>。注意 Unix 退出状态只保留低 8 位，所以设成 256 时 <code>echo $?</code> 会看到 0。</p>
+<h3>栈与函数调用：<code>call</code> 只做两件事</h3>
+<p>栈从高地址向低地址生长，<code>rsp</code> 始终指向栈顶。<code>call</code> 把下一条指令的地址压栈，然后跳到函数；<code>ret</code> 从栈顶弹出这个地址，跳回去。参数不会自动传递，返回值也不是自动搬运，它们都依赖调用约定。</p>
+<pre data-no-enhance="1"><code class="language-asm">global _start
+
+section .text
+_start:
+    mov edi, 20
+    mov esi, 22
+    call add_two
+    mov edi, eax
+    mov eax, 60
+    syscall
+
+add_two:
+    lea rax, [rdi + rsi]
+    ret</code></pre>
+<p><code>./add_two; echo $?</code> 应得到 <code>42</code>。<code>lea</code> 在这里直接算出两数之和，不修改标志；函数没有碰 <code>rbx</code>、<code>rbp</code> 等被调用者保存寄存器，所以不必额外压栈。局部变量通常通过 <code>sub rsp, N</code> 留空间，<code>rbp</code> 则常被 <code>-O0</code> 用作稳定的栈帧基准。</p>
+<p>还有一个容易忽略的约束：按 ABI，调用前 <code>rsp</code> 应 16 字节对齐；<code>call</code> 压入 8 字节返回地址后，函数入口的 <code>rsp % 16</code> 是 8。自己写叶子函数时可以先不管栈，但一旦调用 libc，就必须守住这个约定。</p>
+<details>
+<summary>先想 10 秒：<code>call add_two</code> 会自动把 20 和 22 放进函数吗？</summary>
+<p>不会。<code>call</code> 只压返回地址并跳转；参数已经在 <code>rdi</code>、<code>rsi</code> 里，是调用者和被调用者共同遵守的约定。保存哪些寄存器也不是 <code>call</code> 代劳，而是由 ABI 划分责任。</p>
+</details>
+</p>
+<h2>对比：C 的每个动作，在汇编里落在哪</h2>
+<table>
+<thead>
+<tr>
+<th>你想做的事</th>
+<th>C 的写法</th>
+<th>汇编里的核心动作</th>
+<th>关键位置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>输出一段字节</td>
+<td><code>write(1, msg, n)</code></td>
+<td><code>rax=1</code>，参数就位，<code>syscall</code></td>
+<td><code>rdi/rsi/rdx</code></td>
+</tr>
+<tr>
+<td>取数组元素</td>
+<td><code>a[i]</code></td>
+<td>基址 + 索引 × 元素大小</td>
+<td><code>[base+index*scale]</code></td>
+</tr>
+<tr>
+<td>循环</td>
+<td><code>while (x)</code></td>
+<td><code>test/cmp</code> 设置标志，再 <code>jcc</code></td>
+<td><code>rflags/rip</code></td>
+</tr>
+<tr>
+<td>调用函数</td>
+<td><code>f(a, b)</code></td>
+<td>参数入寄存器，<code>call</code> 压返回地址</td>
+<td><code>rdi/rsi/rsp</code></td>
+</tr>
+<tr>
+<td>返回结果</td>
+<td><code>return x</code></td>
+<td>结果放 <code>rax</code>，<code>ret</code> 弹回</td>
+<td><code>rax</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>口诀：</strong>C 写意图，汇编负责搬数、算数、跳转；参数按约定就位，返回值盯 <code>rax</code>。</p>
+<p>把一个加法函数编译出来对照最直观。先写 <code>add.c</code>：</p>
+<pre data-no-enhance="1"><code class="language-c">long add(long a, long b) {
+    return a + b;
+}
+
+int main(void) {
+    return (int)add(20, 22);
+}</code></pre>
+<p>用 <code>gcc -O0 -g -fno-pie -no-pie add.c -o add_prog</code> 编译，再执行 <code>objdump -d -Mintel add_prog</code>。地址和机器码会随编译器、版本变化，但 <code>-O0</code> 的骨架通常像这样：</p>
+<pre data-no-enhance="1"><code class="language-asm">&lt;add&gt;:
+    push   rbp
+    mov    rbp, rsp
+    mov    QWORD PTR [rbp-0x8], rdi
+    mov    QWORD PTR [rbp-0x10], rsi
+    mov    rax, QWORD PTR [rbp-0x8]
+    add    rax, QWORD PTR [rbp-0x10]
+    pop    rbp
+    ret</code></pre>
+<p><code>push rbp</code> 和 <code>mov rbp, rsp</code> 建立栈帧，两个参数被暂存到 <code>rbp</code> 下方的局部空间；<code>-O0</code> 这样做主要是为了调试时变量位置稳定。返回值最后留在 <code>rax</code>。运行 <code>./add_prog; echo $?</code>，退出码是 42。</p>
+<p>换成 <code>-O2</code> 后，函数通常收缩成“参数仍在寄存器里，算完立刻返回”，甚至可能被内联：</p>
+<pre data-no-enhance="1"><code class="language-asm">&lt;add&gt;:
+    lea    rax, [rdi + rsi]
+    ret</code></pre>
+<p>ABI 固定了参数和返回值的位置，却不规定必须使用哪个栈帧、哪条指令。读反汇编时先找参数、返回值和控制流，再纠结具体优化手法。</p>
+<table>
+<thead>
+<tr>
+<th>目标</th>
+<th>命令 / 操作</th>
+<th>验收时看什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>构建最小 hello</td>
+<td><code>nasm -f elf64 -g -F dwarf hello.asm -o hello.o</code>；<code>ld hello.o -o hello</code></td>
+<td>生成 <code>hello</code>，运行输出 <code>hello, world</code></td>
+</tr>
+<tr>
+<td>检查退出码</td>
+<td><code>./hello; echo $?</code></td>
+<td>输出换行后显示 <code>0</code></td>
+</tr>
+<tr>
+<td>查看 write 参数</td>
+<td><code>gdb -q ./hello</code>；<code>break _start</code>；<code>run</code>；连续执行四次 <code>si</code>；<code>info registers rax rdi rsi rdx</code></td>
+<td><code>rax=1</code>、<code>rdi=1</code>、<code>rdx=13</code>，<code>rsi</code> 指向消息</td>
+</tr>
+<tr>
+<td>按字节看消息</td>
+<td><code>x/13cb $rsi</code></td>
+<td>看到十二个可见字符和最后的换行字节</td>
+</tr>
+<tr>
+<td>确认返回地址</td>
+<td>在 <code>call</code> 前记录 <code>rsp</code>；<code>si</code> 进入函数后执行 <code>x/gx $rsp</code></td>
+<td>栈顶出现 <code>call</code> 之后那条指令的地址</td>
+</tr>
+<tr>
+<td>对照 C 的栈帧</td>
+<td><code>gcc -O0 -g -fno-pie -no-pie add.c -o add_prog</code>；<code>objdump -d -Mintel add_prog</code></td>
+<td><code>push rbp</code>、参数存入栈帧、结果放入 <code>rax</code></td>
+</tr>
+<tr>
+<td>观察优化差异</td>
+<td>改用 <code>-O2</code> 重新编译并反汇编</td>
+<td>栈帧可能消失，函数可能收缩为 <code>lea rax,[rdi+rsi]</code> 甚至被内联</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：先能构建运行，再用 gdb 看参数与栈，最后拿 <code>-O0</code> / <code>-O2</code> 反汇编对照。</p>
+</p>
+<h2>实战：把 5–7 天拆成能验收的小关</h2>
+<p>验收只盯三件事：hello 能跑；能读懂并改写示例；能用 gdb 跟踪关键指令。前五关是核心必做，后面是进阶与加分。</p>
+<ol>
+<li><strong>第 1 天：</strong>构建 <code>hello</code>，把消息和长度一起改掉，确认输出与退出码。</li>
+<li><strong>第 2 天：</strong>把按位计数的输入从立即数改成 <code>.data</code> 里的字节，用 <code>movzx eax, byte [rel value]</code> 读入，观察寄存器变化。</li>
+<li><strong>第 3 天：</strong>完成按位计数，再用 <code>cmp</code> 和条件跳转写一个求 1 到 100 之和的循环。</li>
+<li><strong>第 4 天：</strong>写 <code>add_two</code>，再改成递归阶乘；用纸画出每次 <code>call</code> 后栈上的返回地址。</li>
+<li><strong>第 5 天：</strong>反汇编自己写的 C 函数，分别看 <code>-O0</code> 与 <code>-O2</code>，指出参数、返回值和栈帧。</li>
+<li><strong>第 6–7 天：</strong>用 gdb 单步；再挑字符串、表达式求值、atoi/itoa 或简单加密中的一两个做扩展。</li>
+</ol>
+<h3>用 gdb 把“猜”变成“看见”</h3>
+<p>用前面的带调试信息命令生成 <code>hello</code>，然后执行 <code>gdb -q ./hello</code>：</p>
+<pre data-no-enhance="1"><code>break _start
+run
+si
+si
+si
+si
+info registers rip rax rdi rsi rdx
+x/13cb $rsi
+continue</code></pre>
+<p>连续 <code>si</code> 到 <code>syscall</code> 之前，<code>info registers</code> 能确认 <code>rax=1</code>、<code>rdi=1</code>、<code>rsi</code> 指向消息、<code>rdx=13</code>；<code>x/13cb $rsi</code> 会逐字节显示内存。调试函数时，在 <code>call add_two</code> 前记录 <code>rsp</code> 和 <code>rip</code>，单步进入后再用 <code>x/gx $rsp</code> 查看返回地址。若终端支持，<code>layout asm</code> 可以把当前指令和寄存器并排显示。</p>
+<h3>进阶关：字符串、表达式与加分项</h3>
+<p>字符串长度函数可以把“内存读取、循环、函数返回”合在一起。下面这个完整程序让 <code>my_strlen</code> 返回 3，最后用退出码显示结果：</p>
+<pre data-no-enhance="1"><code class="language-asm">global _start
+
+section .data
+text: db "asm", 0
+
+section .text
+_start:
+    lea rdi, [rel text]
+    call my_strlen
+    mov edi, eax
+    mov eax, 60
+    syscall
+
+my_strlen:
+    xor eax, eax
+.next:
+    cmp byte [rdi + rax], 0
+    je .done
+    inc rax
+    jmp .next
+.done:
+    ret</code></pre>
+<p>运行后 <code>echo $?</code> 应为 <code>3</code>。<code>strcpy</code> 可以用同样的逐字节循环，但要注意目标缓冲区足够大，且源和目标重叠时不能简单地从低地址往高地址拷贝。</p>
+<p>表达式求值建议先只支持 <code>12+30</code> 这种“数字、运算符、数字”的形式：用 atoi 逐个字符累加出整数，再根据运算符调用加法或乘法函数。要支持括号，再改成递归下降或双栈；不要一开始就追求完整 C 表达式。</p>
+<p><code>atoi</code> 要处理可选正负号和非法字符，<code>itoa</code> 则反复除以 10、把余数倒序输出，并留意负数、最小有符号数取负溢出等边界。简单加密可以从 XOR 开始：同一个密钥异或两次就恢复原文，适合练位运算，但它不是可用于真实场景的加密算法。</p>
+<p>把核心功能列成本地待办，每完成一项就构建运行一次。卡住时再看 <a href="https://github.com/0xAX/asm" target="_blank" rel="noopener nofollow">0xAX/asm</a> 的目录和逐章示例；先只借鉴组织方式，能独立跑通后再对照自己的内存布局与调用顺序。</p>
+</p>
+<h2>易错点：先看错误写法</h2>
+<ul>
+<li><strong>错：</strong>把消息地址放进 <code>edi</code> 就想输出。<strong>对：</strong><code>rdi</code> 是文件描述符，地址放 <code>rsi</code>，字节数放 <code>rdx</code>。</li>
+<li><strong>错：</strong>以为字符串有 <code>\0</code> 就自动知道长度。<strong>对：</strong><code>write</code> 只认 <code>rdx</code>；<code>\0</code> 是 C 字符串的约定，不是内核的边界。</li>
+<li><strong>错：</strong>以为 <code>call</code> 会自动传参并保存所有寄存器。<strong>对：</strong><code>call</code> 只压返回地址；参数和寄存器保存责任由 ABI 规定。</li>
+<li><strong>错：</strong>以为 <code>jz</code> 直接检查 <code>eax</code> 是不是 0。<strong>对：</strong><code>jz</code> 检查前一条 <code>test</code> 或 <code>cmp</code> 留下的 ZF。</li>
+<li><strong>错：</strong>把某次 <code>-O0</code> 的反汇编当成唯一答案。<strong>对：</strong>ABI 稳定，但寄存器分配、栈帧和地址会随编译器与优化级别变化。</li>
+</ul>
+</p>
+<h2>再深入一点：边界与继续练习</h2>
+<ul>
+<li><strong>系统调用细节：</strong>原始系统调用返回负值表示错误，不会自动帮你设置 C 的 <code>errno</code>；参数寄存器与普通 C 调用也有差异，接 libc 时不要混用。</li>
+<li><strong>字符串边界：</strong>自己写拷贝函数时先确认容量；重叠区域要改用反向拷贝或 memmove 思路，而不是盲目前向复制。</li>
+<li><strong>表达式与转换：</strong>先让解析器支持两个数，再加入优先级、括号和错误处理。atoi/itoa 的难点通常不是循环，而是符号、溢出和负数边界。</li>
+<li><strong>优化对照：</strong>把同一段 C 分别放到 <code>-O0</code> 和 <code>-O2</code> 下反汇编，观察栈帧如何消失、函数如何内联；用 Compiler Explorer 可以快速比较不同编译器的选择。</li>
+<li><strong>调试习惯：</strong>不要只看最终输出。断在 <code>call</code> 前后看 <code>rsp</code>，断在跳转前看标志，断在系统调用前看参数，才能把“结果不对”缩小到一条指令。</li>
+</ul>
+</p>
+<h2>一句话记住</h2>
+<p><strong>汇编不是魔法：寄存器是操作数，寻址是算地址，跳转看标志，函数靠 <code>call</code>/<code>ret</code> 与调用约定；C 的每一行，最后都落成这几件事。</strong></p>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://www.nasm.us/doc/" target="_blank" rel="noopener">NASM 手册</a>：查伪指令、寻址写法和 ELF64 输出格式。</li>
+<li><a href="https://man7.org/linux/man-pages/man2/syscall.2.html" target="_blank" rel="noopener">Linux man-pages: syscall(2)</a>：系统调用约定和寄存器参数。</li>
+<li><a href="https://gitlab.com/x86-psABIs/x86-64-ABI" target="_blank" rel="noopener">System V AMD64 ABI</a>：参数、栈对齐和寄存器保存规则。</li>
+<li><a href="https://sourceware.org/gdb/documentation/" target="_blank" rel="noopener">GDB 文档</a>：断点、单步、寄存器与内存查看。</li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/practice-asm-x64/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/practice-asm-x64/" title="练习：跟着示例集写 x86-64 汇编" target="_blank" rel="external">https://www.pingquan.vip/practice-asm-x64/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/39404/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/39404/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/39407/" title="练习：从零写一个引导扇区 / 迷你内核"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/39347/" title="练习：用 Go 写一个并发网页爬虫"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>do { } while (0) 的妙用 | 麒麟科技</title>
+  <meta name="description" content="这篇讲解写给写过 C/C++ 宏、或在内核/开源代码里见过 …">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="do { } while (0) 的妙用">
+  <meta property="og:url" content="https://www.pingquan.vip/while-0-%e7%9a%84%e4%bd%bf%e7%94%a8/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇讲解写给写过 C/C++ 宏、或在内核/开源代码里见过 …">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/while-0-%e7%9a%84%e4%bd%bf%e7%94%a8/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/while-0-e79a84e4bdbfe794a8-diagram.png">
+  <meta property="article:published_time" content="2014-12-25T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T04:18:55">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="C++进阶">
+  <meta property="article:tag" content="基础补强">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/while-0-e79a84e4bdbfe794a8-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-15800" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/while-0-%e7%9a%84%e4%bd%bf%e7%94%a8/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">do { } while (0) 的妙用</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/while-0-%e7%9a%84%e4%bd%bf%e7%94%a8/" target="_blank">
+            <time datetime="2014-12-25T09:00:00" itemprop="datePublished">2014-12-25</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c%e8%bf%9b%e9%98%b6/" rel="tag" target="_blank">C++进阶</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%9f%ba%e7%a1%80%e8%a1%a5%e5%bc%ba/" rel="tag" target="_blank">基础补强</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/while-0-%e7%9a%84%e4%bd%bf%e7%94%a8/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/while-0-%e7%9a%84%e4%bd%bf%e7%94%a8/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/while-0-%e7%9a%84%e4%bd%bf%e7%94%a8/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇讲解写给写过 C/C++ 宏、或在内核/开源代码里见过 <code>do { ... } while (0)</code> 的同学：我们从“它为什么不是循环”讲起，逐步看到它怎样驯服宏、组织错误处理。建议边读边把代码敲一遍。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>说清 <code>do { ... } while (0)</code> 为何只执行一次，却仍是合法循环语句。</li>
+<li>写出能安全跟在 <code>if</code>/<code>else</code> 后的多语句宏。</li>
+<li>用 <code>break</code> 代替 <code>goto</code>，做函数收尾时的统一清理。</li>
+<li>判断空宏、局部变量隔离等场景，并写出可编译的示例。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/while-0-e79a84e4bdbfe794a8-diagram.png" alt="先建立直觉：一个只执行一次的“语句容器”（示意图）" width="2000" height="1200" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：一个只执行一次的“语句容器”</figcaption></figure>
+<h2>先建立直觉：一个只执行一次的“语句容器”</h2>
+<p>普通花括号能把多条语句装在一起，但它在 C/C++ 里是“复合语句”，语法上不像函数调用那样天然需要结尾分号。可以把它想象成扎线：<code>do { ... } while (0)</code> 先把几根线捆成一束，再让这一束能像单根线一样插入电路；外面的 <code>if</code> 无论怎么接，里面都不会散开。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th><code>do { ... } while (0)</code></th>
+<th><code>while (0) { ... }</code></th>
+<th><code>{ ... }</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>执行顺序</td>
+<td>先执行体，再判断 <code>0</code>，至少执行 1 次</td>
+<td>先判断 <code>0</code>，循环体执行 0 次</td>
+<td>按顺序执行 1 次</td>
+</tr>
+<tr>
+<td>是否是单条语句</td>
+<td>是，结尾分号属于循环语法</td>
+<td>是，但不适合需要执行动作的宏</td>
+<td>是复合语句；调用宏时写分号易产生空语句</td>
+</tr>
+<tr>
+<td>配合 <code>if/else</code></td>
+<td>安全，<code>else</code> 不会错配</td>
+<td>安全，但宏体不会执行</td>
+<td>常因 <code>{ ... };</code> 截断 <code>else</code></td>
+</tr>
+<tr>
+<td><code>break</code> 支持</td>
+<td>支持，可跳出后继续后续清理</td>
+<td>支持，但体不会进入</td>
+<td>不支持</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：先体后判至少一次；宏里要执行就用 <code>do...while(0)</code>。</p>
+<h2>从最简单的用法开始</h2>
+<p>先看一个完整程序，验证它只执行一次：</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+#define SAY_TWICE() 
+    do { 
+        std::cout &lt;&lt; "第一次" &lt;&lt; std::endl; 
+        std::cout &lt;&lt; "第二次" &lt;&lt; std::endl; 
+    } while (0)
+
+int main() {
+    SAY_TWICE();
+    return 0;
+}</code></pre>
+<p>预期输出：</p>
+<pre><code class="language-text">第一次
+第二次</code></pre>
+<p>宏展开后就是 <code>do { 两条输出; } while (0);</code>。程序先进入循环体执行两条输出，再判断 <code>while(0)</code> 为假，于是退出。它确实是循环，只是条件恒假，所以体只跑一遍。</p>
+<h2>再往下看：它怎样把一串动作伪装成一条语句</h2>
+<p>宏的本质是预处理阶段的文本替换。假如定义：</p>
+<pre><code class="language-cpp">#define DOSOMETHING() 
+    do { 
+        foo1(); 
+        foo2(); 
+    } while (0)
+
+if (n &gt; 0)
+    DOSOMETHING();
+else
+    clean();</code></pre>
+<p>预处理后得到的是：</p>
+<pre><code class="language-cpp">if (n &gt; 0)
+    do { foo1(); foo2(); } while (0);
+else
+    clean();</code></pre>
+<p>整个 <code>do...while</code> 是一条语句，因此外层 <code>if</code> 控制的是“调用 <code>foo1</code> 和 <code>foo2</code> 的完整块”。如果宏只是裸写 <code>foo1(); foo2();</code>，展开后 <code>foo2();</code> 会跑到 <code>if</code> 外面，无论 <code>n</code> 是否大于 0 都会执行。</p>
+<p>它还能避免 <code>else</code> 配错：当宏内部自带 <code>if</code> 时，写成 <code>if (isReady) PRINT_STRING(isDoc); else doOtherThing();</code>，没有包裹的话，<code>else</code> 会错误地跟宏内部的 <code>if</code> 配对；用 <code>do...while(0)</code> 把内部 <code>if</code> 包住后，<code>else</code> 就只属于外层。</p>
+<details>
+<summary>先想 10 秒：为什么它结尾的分号不会造成“多余空语句”？</summary>
+<p>因为 <code>do...while(0);</code> 的分号是这条循环语句自身语法的一部分，不是额外多出来的空语句。所以它后面再跟 <code>else</code> 时，<code>else</code> 仍能找到配对的 <code>if</code>；而 <code>if (...) { ... };</code> 的分号才是独立空语句，会截断 <code>else</code>。</p>
+</details>
+<h2>对比</h2>
+<table>
+<thead>
+<tr>
+<th>方案</th>
+<th>能否像一条语句</th>
+<th>与 <code>if/else</code> 搭配</th>
+<th>适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>裸写多条语句</td>
+<td>不能，会散开</td>
+<td>只控制第一条，易出错</td>
+<td>几乎不用于多语句宏</td>
+</tr>
+<tr>
+<td><code>{ ... }</code> 复合语句</td>
+<td>能装语句，但结尾分号尴尬</td>
+<td><code>if</code> 后展开成 <code>{...};</code>，常编译失败</td>
+<td>函数体内普通块</td>
+</tr>
+<tr>
+<td><code>do { ... } while (0)</code></td>
+<td>能，且调用点写分号像函数</td>
+<td>安全，<code>else</code> 不会错配</td>
+<td>多语句宏、统一收尾</td>
+</tr>
+<tr>
+<td>GCC <code>({ ... })</code> 语句表达式</td>
+<td>能，还可求值</td>
+<td>安全</td>
+<td>仅 GNU C/C++ 扩展，可移植性差</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：多条语句想当一句，先 <code>do</code> 包住，再 <code>while(0)</code> 收尾加分号。</p>
+<h2>实战：安全地释放指针</h2>
+<p>用一个可运行示例，把“删除并置空”封装成可调用形态：</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+#define DELETE_POINTER(p) 
+    do { 
+        if (p != nullptr) { 
+            delete p; 
+            p = nullptr; 
+        } 
+    } while (0)
+
+int main() {
+    int* p = new int(5);
+    DELETE_POINTER(p);
+    std::cout &lt;&lt; std::boolalpha &lt;&lt; (p == nullptr) &lt;&lt; std::endl;
+    return 0;
+}</code></pre>
+<p>预期输出：</p>
+<pre><code class="language-text">true</code></pre>
+<p>这里宏整体是一条语句，调用时写 <code>DELETE_POINTER(p);</code>，读起来像函数。即使传入的指针已经是空指针，内部的 <code>if</code> 也会跳过删除，不会误操作。</p>
+<details>
+<summary>先想 10 秒：如果这里改用 <code>{ ... }</code>，下面这样写会怎样？</summary>
+<p><code>if (needClean) { if (p) delete p; };</code> 中最后的分号成为空语句，后面若再接 <code>else</code> 就会找不到对应的 <code>if</code>。所以单纯加花括号并不能获得“调用像函数”的效果。</p>
+</details>
+<h2>易错点</h2>
+<ul>
+<li><strong>错：</strong>给多语句宏用 <code>{ ... }</code>，然后在调用处写 <code>if (a) MACRO(); else ...</code>。展开成 <code>if (a) { ... };</code> 后，分号截断 <code>else</code>。<strong>对：</strong>改用 <code>do { ... } while (0)</code>，让结尾分号属于循环本身。</li>
+<li><strong>错：</strong>多行宏忘了每行末尾加反斜杠，导致宏定义在换行处断开。<strong>对：</strong>除最后一行外，每行都以 <code></code> 结尾。</li>
+<li><strong>错：</strong>以为 <code>while(0)</code> 会让宏体不执行。<strong>对：</strong>条件是先执行体、后判断，所以体至少执行一次。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>常见写法</th>
+<th>作用 / 注意点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>多语句宏安全包装</td>
+<td><code>#define M() do { a(); b(); } while (0)</code></td>
+<td>在 <code>if/else</code> 中整体只占一条语句，不会散开</td>
+</tr>
+<tr>
+<td>空宏消除警告</td>
+<td><code>#define EMPTY_MACRO do {} while (0)</code></td>
+<td>展开后不产生悬空分号，避免空语句警告</td>
+</tr>
+<tr>
+<td>局部变量隔离</td>
+<td><code>do { int tmp = calc(); use(tmp); } while (0);</code></td>
+<td>临时变量只在块内可见，不与外部同名变量冲突</td>
+</tr>
+<tr>
+<td>统一收尾 / 提前退出</td>
+<td><code>do { if (fail) break; ... } while (0); free(p);</code></td>
+<td><code>break</code> 只跳出本循环，<code>free(p)</code> 仍会执行</td>
+</tr>
+</tbody>
+</table>
+<p>要点：需要执行用 <code>do...while(0)</code>；空宏写 <code>do {} while (0)</code>；临时变量和收尾都依赖这个“单语句容器”。</p>
+<h2>再深入一点：break、空宏与局部变量</h2>
+<p>函数需要统一释放资源时，可以用 <code>break</code> 跳出“只跑一次的循环”，比 <code>goto</code> 更结构化：</p>
+<pre><code class="language-cpp">#include &lt;cstdlib&gt;
+#include &lt;iostream&gt;
+
+int demo() {
+    void* ptr = std::malloc(64);
+    do {
+        if (ptr == nullptr) {
+            std::cout &lt;&lt; "分配失败" &lt;&lt; std::endl;
+            break;
+        }
+        std::cout &lt;&lt; "已分配，准备清理" &lt;&lt; std::endl;
+    } while (0);
+    std::free(ptr);
+    return 0;
+}
+
+int main() {
+    return demo();
+}</code></pre>
+<p>预期输出：</p>
+<pre><code class="language-text">已分配，准备清理</code></pre>
+<p><code>break</code> 只跳出最近的循环，所以会直接落到 <code>while(0)</code> 后的 <code>std::free(ptr)</code>，收尾逻辑仍会执行。</p>
+<p>空宏会因“只有分号”引发警告，可写成 <code>#define EMPTYMICRO do {} while (0)</code>。若某段复杂操作需要临时变量、又不想新增函数，可以放进 <code>do { int tmp = ...; ... } while (0);</code>，这些变量不会与块外同名变量冲突。</p>
+<h2>一句话记住</h2>
+<p><code>do { ... } while (0);</code> 是一个只执行一次、允许 <code>break</code>、还能让调用点写分号的“单语句容器”，专门用来驯服宏和统一收尾。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/preprocessor/replace">cppreference：预处理器与宏替换</a></li>
+<li>do&#8230;while(0) 用法讨论</li>
+<li><a href="http://www.spongeliu.com/">Sponge Liu 博客</a></li>
+<li><a href="http://www.cnblogs.com/flying_bat/archive/2008/01/18/1044693.html">do&#8230;while(0) 相关参考</a></li>
+<li><a href="http://blog.csdn.net/chenhu_doc/article/details/856468">do&#8230;while(0) 的更多场景</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：15800），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/while-0-%e7%9a%84%e4%bd%bf%e7%94%a8/" title="do { } while (0) 的妙用" target="_blank" rel="external">https://www.pingquan.vip/while-0-%e7%9a%84%e4%bd%bf%e7%94%a8/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/15800/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/15800/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3386/" title="Java 循环结构 – for, while 及 do…while"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/39359/" title="练习：用 Slim 写一个 REST API"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

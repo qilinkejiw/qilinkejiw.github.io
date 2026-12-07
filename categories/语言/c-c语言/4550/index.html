@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>三目运算符：cmov 与分支的性能取舍 | 麒麟科技</title>
+  <meta name="description" content="这篇写给已经会写 if、想知道“三目到底快不快”的 C++ …">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="三目运算符：cmov 与分支的性能取舍">
+  <meta property="og:url" content="https://www.pingquan.vip/%e5%85%b6%e4%bb%96/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇写给已经会写 if、想知道“三目到底快不快”的 C++ …">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/%e5%85%b6%e4%bb%96/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/e585b6e4bb96-diagram.png">
+  <meta property="article:published_time" content="2015-12-04T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T07:09:28">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="CPU缓存">
+  <meta property="article:tag" content="内存优化">
+  <meta property="article:tag" content="性能优化">
+  <meta property="article:tag" content="数据结构">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/e585b6e4bb96-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-4550" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/%e5%85%b6%e4%bb%96/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">三目运算符：cmov 与分支的性能取舍</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/%e5%85%b6%e4%bb%96/" target="_blank">
+            <time datetime="2015-12-04T09:00:00" itemprop="datePublished">2015-12-04</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/cpu%e7%bc%93%e5%ad%98/" rel="tag" target="_blank">CPU缓存</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%86%85%e5%ad%98%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">内存优化</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">性能优化</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%95%b0%e6%8d%ae%e7%bb%93%e6%9e%84/" rel="tag" target="_blank">数据结构</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/%e5%85%b6%e4%bb%96/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/%e5%85%b6%e4%bb%96/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/%e5%85%b6%e4%bb%96/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇写给已经会写 <code>if</code>、想知道“三目到底快不快”的 C++ 初学者：先掌握求值规则，再理解编译器策略，最后用汇编和基准验证。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能说明 <code>cond ? a : b</code> 的求值顺序、共同结果类型，以及什么情况下不能提前算另一路。</li>
+<li>能判断什么时候无分支的选择更快，什么时候普通分支更省。</li>
+<li>能用汇编检查条件传送或条件跳转，并用基准测试比较随机与可预测数据。</li>
+<li>能把嵌套或夹带复杂动作的三目改写成更清楚的 <code>if</code>。</li>
+</ul>
+<h2>先建立直觉：二选一，还是两边都先备好</h2>
+<p>把条件选择想成取餐：普通分支像看牌子后只排一条队；另一种做法叫<strong>条件传送</strong>，不跳转，直接按条件选中一个值，实现上常把两份都先做好。预测准时，只走一条更省；条件乱跳时，排错队代价高，先备两份反而可能更稳。</p>
+<p>CPU 会猜分支方向，这叫<strong>分支预测</strong>；猜错后要丢弃<strong>流水线</strong>（CPU 重叠执行多条指令的机制）里已经做的工作，称为<strong>预测失败</strong>。三目的取舍，就是“猜错贵”还是“多算贵”。</p>
+<details>
+<summary>先想 10 秒：条件随机时，为什么“没有跳转”不一定更快？</summary>
+<p>少了预测失败，但准备两份候选值要更多指令、寄存器和访存；某一路很贵时，省下的误判成本可能远小于多做的计算。</p>
+</details>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>条件运算符 <code>cond ? a : b</code></th>
+<th><code>if</code> 语句</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>语法类别</td>
+<td>表达式，本身产生一个值</td>
+<td>语句，不产生值</td>
+</tr>
+<tr>
+<td>求值规则</td>
+<td>只求值被选中的一路</td>
+<td>只执行命中的分支</td>
+</tr>
+<tr>
+<td>最合适场景</td>
+<td>在两个简单候选值里选一个</td>
+<td>多步操作、复杂流程、带副作用的动作</td>
+</tr>
+<tr>
+<td>可读性</td>
+<td>简单选择更紧凑；嵌套后易难读</td>
+<td>配合 <code>else if</code>，多分支更清楚</td>
+</tr>
+<tr>
+<td>机器码关系</td>
+<td>编译器可能生成分支或 cmov，不由语法决定</td>
+<td>同样可能被优化成分支或 cmov</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>只选“值”用三目，要做“事”交给 <code>if</code>。</strong></p>
+<h2>从最简单的用法开始</h2>
+<p><code>cond ? a : b</code> 先看 <code>cond</code>：非零取 <code>a</code>，为零取 <code>b</code>。语言只求值被选中的一路；但若提前计算另一路不改变程序可观察结果，编译器可以这样优化。</p>
+<p><strong>副作用</strong>指表达式除了给出结果，还改变外部可见状态，例如打印、分配内存、构造或析构对象。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;string&gt;
+
+int main() {
+    int x = -7;
+    int magnitude = x &gt; 0 ? x : -x;
+    std::cout &lt;&lt; magnitude &lt;&lt; 'n';
+
+    bool ready = false;
+    std::string state = ready ? std::string{"go"} : std::string{"wait"};
+    std::cout &lt;&lt; state &lt;&lt; 'n';
+}
+</code></pre>
+<p>预期输出是 <code>7</code> 和 <code>wait</code>。三目是表达式，适合在两个值里选一个；需要多步操作时，通常交给 <code>if</code> 语句。</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/e585b6e4bb96-diagram.png" alt="再往下看：编译器怎样把选择变成指令（原理）（示意图）" width="2000" height="1280" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：再往下看：编译器怎样把选择变成指令（原理）</figcaption></figure>
+<h2>再往下看：编译器怎样把选择变成指令（原理）</h2>
+<p><strong>条件传送</strong>（conditional move，cmov）按条件把某个寄存器的值写进目标，不改变控制流，也就没有这条分支的预测失败。简单整数选择常变成“先算两个候选值，再 cmov”，有时还会化成位运算。</p>
+<p>是否这样做取决于三点：两路能否安全地无条件执行、目标 CPU 架构有没有类似指令、编译器的<strong>成本模型</strong>（估算各方案代价的规则）是否认为划算。函数调用、可能抛异常、分配内存、构造或析构对象、可能解引用空指针的表达式，都会改变行为或触发故障，通常只能保留分支。</p>
+<details>
+<summary>先想 10 秒：为什么不能把 <code>p-&gt;value</code> 无条件读出来再选？</summary>
+<p><code>p</code> 为空时，这个读取会在未被选中的路径上触发非法访问；编译器不能为了方便而制造原本不存在的故障。</p>
+</details>
+<p>cmov 常更快：条件难猜；两路都短且无副作用；结果要马上参与后续计算。可能更慢：一路很贵；两路都访存，增加带宽和缓存压力；额外寄存器搬移让指令数上升。</p>
+<h2>对比：分支与条件传送</h2>
+<p>下面比较的是机器码策略，不是两个语法关键字；同一个三目也可能生成任一列。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>普通分支（jcc）</th>
+<th>条件传送（cmov）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>条件可预测性</td>
+<td>高度可预测时开销低</td>
+<td>难预测时可避开预测失败</td>
+</tr>
+<tr>
+<td>路径代价</td>
+<td>只执行选中一路</td>
+<td>往往要准备两个候选值</td>
+</tr>
+<tr>
+<td>副作用与异常</td>
+<td>容易保持原语义</td>
+<td>不能安全地把两路都提前执行</td>
+</tr>
+<tr>
+<td>内存访问</td>
+<td>通常只碰选中的路径</td>
+<td>可能两路都取数，增加带宽与缓存压力</td>
+</tr>
+<tr>
+<td>指令与寄存器</td>
+<td>分支代码有时更紧凑</td>
+<td>可能多出搬移，指令数增加</td>
+</tr>
+<tr>
+<td>可读性</td>
+<td>多步逻辑更自然</td>
+<td>只适合两个简单值</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>条件难猜、两路便宜且无副作用，才考虑条件传送；否则让分支保持简单，最终以汇编和基准为准。</strong></p>
+<h2>实战：让编译器和计数器回答</h2>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+struct Item { int value; };
+
+int abs_like(int x) {
+    return x &gt; 0 ? x : -x;
+}
+
+int read_or_zero(const Item* p) {
+    return p ? p-&gt;value : 0;
+}
+
+int main() {
+    Item item{42};
+    std::cout &lt;&lt; abs_like(-7) &lt;&lt; 'n';
+    std::cout &lt;&lt; read_or_zero(nullptr) &lt;&lt; 'n';
+    std::cout &lt;&lt; read_or_zero(&amp;item) &lt;&lt; 'n';
+}
+</code></pre>
+<p>预期输出三行：<code>7</code>、<code>0</code>、<code>42</code>。保存为 <code>ternary.cpp</code>，用 <code>g++ -O2 -S ternary.cpp -o -</code> 查看汇编，搜索 <code>cmov</code> 和 <code>jle</code> 一类条件跳转（统称 jcc）。再让同一逻辑的基准程序 <code>bench</code> 分别处理随机条件与排序后的可预测条件，用 <code>perf stat -e branches,branch-misses ./bench</code> 比较耗时和预测失败率。</p>
+<p>若编译器为 <code>if</code> 保留了分支且条件高度可预测，普通 <code>if</code> 往往更好；条件随机且两路都短时，三目更容易得到稳定的 cmov 选择。固定机器与编译选项，多轮取中位数。</p>
+<h2>易错点（先错后对）</h2>
+<p><strong>误区一：三目一定比 if 快。</strong>不对。它只是表达式语法，是否无分支由编译器决定；即使生成 cmov，也可能因双份计算更慢。</p>
+<p><strong>误区二：写成三目就能强制 cmov。</strong>不对。带函数调用、异常、对象构造析构或空指针风险的候选值不能随便提前执行，编译器会保留保护分支。</p>
+<p><strong>误区三：嵌套三目更短就更好。</strong>不对。像 <code>a ? (b ? f() : g()) : (c ? h() : k())</code> 这样的写法把判断顺序和副作用藏在一行里，应改成 <code>if</code>/<code>else if</code>。性能优化不该以可读性为代价；确实需要 cmov 时，先确认汇编里没有分支，再用基准证明收益。</p>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>示例</th>
+<th>类型或后果</th>
+<th>建议</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>两个 <code>int</code></td>
+<td><code>x &gt; 0 ? x : -x</code></td>
+<td>结果类型为 <code>int</code></td>
+<td>注意 <code>INT_MIN</code> 取负溢出</td>
+</tr>
+<tr>
+<td><code>int</code> 与 <code>double</code> 混合</td>
+<td><code>flag ? 1 : 2.5</code></td>
+<td>共同类型为 <code>double</code>；即使 <code>flag</code> 为真也不会得到 <code>int</code></td>
+<td>先明确“按什么类型选”</td>
+</tr>
+<tr>
+<td>指针判空后解引用</td>
+<td><code>p ? p-&gt;value : 0</code></td>
+<td>空指针时读值会触发非法访问，编译器通常保留保护分支</td>
+<td>不要假设两侧会被无条件计算</td>
+</tr>
+<tr>
+<td>两路构造对象</td>
+<td><code>ready ? std::string{"go"} : std::string{"wait"}</code></td>
+<td>只构造被选中的一路，构造/析构是副作用</td>
+<td>对象操作多时用 <code>if</code> 更清楚</td>
+</tr>
+<tr>
+<td>取负的最小 <code>int</code></td>
+<td><code>-INT_MIN</code></td>
+<td>超出 <code>int</code> 表示范围，行为未定义</td>
+<td>改用更宽类型或标准库绝对值</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>先看共同类型，再查边界与副作用；优化前先保证正确。</strong></p>
+<h2>再深入一点：正确性与边界</h2>
+<p>两个候选值会先按共同类型转换：<code>flag ? 1 : 2.5</code> 的类型是 <code>double</code>，即使 <code>flag</code> 为真也不会得到 <code>int</code>。所以“选谁”和“按什么类型选”是两件事。</p>
+<p>边界也要小心：<code>x &gt; 0 ? x : -x</code> 遇到 <code>INT_MIN</code>（<code>int</code> 能表示的最小值）时，<code>-INT_MIN</code> 不可表示，行为未定义；需要更宽的类型或标准库的绝对值函数。对象场景同理：如果两个分支各自构造 <code>std::string</code>，构造与析构是副作用，通常会保留分支；若只是先选字符串字面量、再构造一个对象，则不能一概而论。</p>
+<p>最后，x86 的 cmov、ARM 的 CSEL 只是不同架构的实现选项；C++ 标准不保证任何一种。类型、成本模型和目标架构都会改变结果。</p>
+<h2>一句话记住</h2>
+<p>三目决定“值选谁”，cmov 决定“要不要先备两份”；是否值得，取决于条件是否难猜、路径是否昂贵、有没有副作用。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/language/operator_other">cppreference：条件运算符</a></li>
+<li>内存分配器的性能是另一个独立主题：<a href="https://www.pingquan.vip/?p=43716" target="_blank" rel="noopener">tcmalloc：线程缓存分配器实践</a>。</li>
+<li>同系列：<a href="https://www.pingquan.vip/?p=43692" target="_blank" rel="noopener">CPU 与内存</a>、<a href="https://www.pingquan.vip/?p=4542" target="_blank" rel="noopener">上一篇</a>、<a href="https://www.pingquan.vip/?p=4546" target="_blank" rel="noopener">下一篇</a>、<a href="https://www.pingquan.vip/?p=43139" target="_blank" rel="noopener">知识地图</a>。</li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：4550），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/%e5%85%b6%e4%bb%96/" title="三目运算符：cmov 与分支的性能取舍" target="_blank" rel="external">https://www.pingquan.vip/%e5%85%b6%e4%bb%96/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4550/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4550/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4555/" title="分支预测：为什么“可能”比“随机”更快"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4546/" title="虚函数的开销：一次间接调用值多少钱"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

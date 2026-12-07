@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>C++11 的底层实现：新语法是怎样被“翻译”成旧语法的 | 麒麟科技</title>
+  <meta name="description" content="这篇面向已经会写 C++11 语法、但想知道「编译器与标准库到底做了什么」的读者：读完后，你会用「脱糖」和「运行时结构」两把尺子，判断一段新语法编译后大致变成什么、代价落在哪里。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="C++11 的底层实现：新语法是怎样被“翻译”成旧语法的">
+  <meta property="og:url" content="https://www.pingquan.vip/cpp11-v2-overview-desugar/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇面向已经会写 C++11 语法、但想知道「编译器与标准库到底做了什么」的读者：读完后，你会用「脱糖」和「运行时结构」两把尺子，判断一段新语法编译后大致变成什么、代价落在哪里。">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/cpp11-v2-overview-desugar/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-overview-desugar-diagram.png">
+  <meta property="article:published_time" content="2021-06-22T09:00:00">
+  <meta property="article:modified_time" content="2026-11-09T05:58:46">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++11">
+  <meta property="article:tag" content="编译器">
+  <meta property="article:tag" content="脱糖">
+  <meta property="article:tag" content="语法糖">
+  <meta property="article:tag" content="语言机制">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-overview-desugar-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-48618" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/cpp11-v2-overview-desugar/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">C++11 的底层实现：新语法是怎样被“翻译”成旧语法的</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/cpp11-v2-overview-desugar/" target="_blank">
+            <time datetime="2021-06-22T09:00:00" itemprop="datePublished">2021-06-22</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c11/" rel="tag" target="_blank">C++11</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%96%e8%af%91%e5%99%a8/" rel="tag" target="_blank">编译器</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e8%84%b1%e7%b3%96/" rel="tag" target="_blank">脱糖</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e8%af%ad%e6%b3%95%e7%b3%96/" rel="tag" target="_blank">语法糖</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e8%af%ad%e8%a8%80%e6%9c%ba%e5%88%b6/" rel="tag" target="_blank">语言机制</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/cpp11-v2-overview-desugar/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/cpp11-v2-overview-desugar/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/cpp11-v2-overview-desugar/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇面向已经会写 C++11 语法、但想知道「编译器与标准库到底做了什么」的读者：读完后，你会用「脱糖」和「运行时结构」两把尺子，判断一段新语法编译后大致变成什么、代价落在哪里。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能把 lambda、range-for、auto、nullptr、enum class、static_assert、=default/=delete 各自改写成等价的旧语法形态。</li>
+<li>能说清 std::function、shared_ptr、std::thread、chrono 的内部结构与调用链。</li>
+<li>能判断一个特性是零成本还是有运行时代价，并指出代价来源。</li>
+<li>能写一个只提供 begin()/end() 的类型，让它自然支持 range-for，并解释为什么它不是新容器。</li>
+</ul>
+<h2>先建立直觉：脱糖与零成本</h2>
+<p>先记住两个词：脱糖（desugaring）和零成本（zero-cost abstraction）。脱糖是指编译器前端把新写法翻译成更基础、更老的写法，再交给后面的阶段；糖衣化了，剩下的是 C++03 也能表达的构造。零成本是指：你不用某个特性，它不产生任何代码；你用了，生成的代码不比你手写同一件事更差。注意后半句不是「没有代价」，而是「不额外亏」。</p>
+<p>所以看 C++11 要分两层。语言层是编译器必须认识的新语法：lambda、range-for、auto、nullptr、enum class、static_assert、=default/=delete。它们最终都要落到编译器内部的抽象语法树（AST，源代码结构的内存表示）上，而那份树可以用旧语法描述。库层是标准库新增的组件：std::function、shared_ptr、thread、chrono。它们没有编译器魔法，就是头文件里的模板和类，实例化后成为普通函数与数据。</p>
+<blockquote>
+<p>一条实用的判断链：这段新语法在 AST 里变成了什么？这个库组件在内存里放了什么？调用时经过了哪几次跳转？</p>
+</blockquote>
+</p>
+<h2>从最小例子开始</h2>
+<p>看一段最常见的代码：</p>
+<pre><code class="language-cpp">std::vector&lt;int&gt; v = {1, 2, 3};
+int sum = 0;
+for (int x : v) sum += x;
+auto add = [&amp;sum](int x) { sum += x; };
+add(4);</code></pre>
+<p>这里出现了 initializer_list、range-for、auto 和 lambda。我们只盯后三个。编译器前端不会为 range-for 发明一条「范围循环指令」，也不会把 lambda 变成某种运行时对象；它把两者改写成老语法。大致形状如下（名字和构造细节由实现决定）：</p>
+<pre><code class="language-cpp">// range-for 的大致展开
+{
+    auto&amp;&amp; __range = v;
+    auto __first = begin(__range);
+    auto __last  = end(__range);
+    for (; __first != __last; ++__first) {
+        int x = *__first;
+        sum += x;
+    }
+}
+
+// lambda 的大致展开
+struct __closure_1 {
+    int&amp; sum;
+    void operator()(int x) const { sum += x; }
+};
+__closure_1 add = { sum };   // 实际如何构造由实现决定
+add(4);</code></pre>
+<p>第一段展开说明 range-for 的本质：先绑定范围，再取 begin 和 end，然后就是普通的 <code>!=</code>、<code>*</code>、<code>++</code> 循环。第二段说明 lambda 的本质：捕获列表变成数据成员，函数体变成 <code>operator()</code>。两者都不需要新的运行时支持。</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-overview-desugar-diagram.png" alt="原理：编译器与标准库做了什么（示意图）" width="2000" height="1120" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：原理：编译器与标准库做了什么</figcaption></figure>
+<h2>原理：编译器与标准库做了什么</h2>
+<h3>lambda：捕获变成成员，函数体变成 operator()</h3>
+<p>标准规定，每个 lambda 表达式都产生一个唯一的、无名的闭包类类型；捕获列表里的每一项成为该类的数据成员，函数体成为 <code>operator()</code>。默认情况下这个 <code>operator()</code> 是 const 的，所以按值捕获的成员在函数体里不能直接改，除非加 mutable。捕获为空的 lambda 还有一个到函数指针的转换函数，因此可以传给 C 风格回调；有捕获时没有这个转换，因为函数指针只有一个代码地址，没地方放捕获的状态。</p>
+<p>调用链是：调用点 → 闭包类的 <code>operator()</code> → 访问捕获成员。由于闭包类型在调用点可见，<code>operator()</code> 通常被内联，最后就是几条普通指令。</p>
+</p>
+<details>
+<summary>先想 10 秒：有捕获的 lambda 为什么不能转成函数指针？</summary>
+<p>函数指针只保存代码地址，不保存状态。无捕获的闭包没有状态，转换后调用时不需要额外数据；有捕获的闭包必须把捕获的值或引用带在对象里，函数指针的调用约定没有这个位置，所以标准不提供这种转换。</p>
+</details>
+<h3>range-for：只是一个迭代器协议</h3>
+<p>标准规定的展开形状是：先求值范围表达式并绑定到一个引用，再调用 begin 和 end 得到两个迭代器，然后循环直到两者相等，每次解引用并自增。查找 begin/end 时先找成员函数，找不到再用参数依赖查找（ADL）找自由函数。这意味着 range-for 不是容器特性，而是迭代器协议：只要类型提供能配对的 <code>begin()</code>/<code>end()</code>，返回的迭代器支持 <code>!=</code>、<code>*</code>、<code>++</code>，它就能被遍历。标准容器和 initializer_list 走同一套成员/ADL 查找规则；数组是 range-for 的特例，begin-expr/end-expr 直接由数组边界确定。</p>
+<h3>auto 与 decltype：只发生在编译期</h3>
+<p><code>auto</code> 使用模板实参推导的规则：顶层 const 和引用会被丢掉，数组和函数会退化成指针。所以 <code>const std::string&amp;</code> 用 auto 接会得到一份拷贝。<code>decltype</code> 不同，它保留表达式的引用性和 cv 限定。两者都只发生在编译期，编译器在 AST 里直接把类型定下来，运行时没有「查询类型」这一步。</p>
+<h3>nullptr、enum class、static_assert、=default/=delete</h3>
+<p><code>nullptr</code> 的类型是 <code>std::nullptr_t</code>，不是整数 0。它能隐式转换成任意指针类型，但不能转换成整数，于是 <code>f(int)</code> 与 <code>f(void*)</code> 的重载不会再因为传 0 而选错。它的运行时表示通常就是一个空指针值，没有额外对象。</p>
+<p><code>enum class</code> 把枚举名放进枚举自己的作用域，并且不隐式转换成整数；底层类型可以显式指定，默认是 int，因此大小确定，也可以前置声明。普通 enum 的名字会泄漏到外层作用域，底层类型由实现选择。</p>
+<p><code>static_assert</code> 的条件必须是编译期常量表达式，失败时前端直接给诊断，不生成运行时代码。C++11 要求带字符串消息，单参数写法是 C++17 才有的。</p>
+<p><code>=default</code> 让编译器按规则生成特殊成员函数；<code>=delete</code> 把函数标记为删除。被删除的函数仍参与重载决议，一旦被选中就报错，这比「只声明不定义」更早发现问题，也允许我们精确禁止某些转换。</p>
+</p>
+<h3>标准库：模板实例化加运行时结构</h3>
+<p><code>std::function</code> 是类型擦除（type erasure）的典型：它要装下任意可调用对象，又要在不知道具体类型的情况下调用。常见实现是一个抽象基类声明虚的调用、拷贝、销毁接口；一个模板派生类 holder&lt;F&gt; 保存具体的 F；function 对象持有指向基类的指针。调用时经过一次虚函数间接跳转。为了让小对象不堆分配，实现常做小对象优化（SBO），把可调用对象放进内部缓冲区——这是常见实现策略，不是标准保证。</p>
+</p>
+<p><code>shared_ptr</code> 由两个指针组成：一个指向对象，一个指向控制块。控制块里有强引用计数、弱引用计数、删除器和分配器。拷贝 shared_ptr 增加强计数，最后一个强引用销毁对象，最后一个弱引用销毁控制块。计数更新必须避免数据竞争，常见实现用原子操作；<code>make_shared</code> 常把对象和控制块放在一次分配里，少一次堆分配，但布局仍是实现细节。</p>
+<p><code>std::thread</code> 是对操作系统线程的 RAII 封装：构造时创建线程（系统调用），对象里保存线程句柄；析构时如果线程仍可 join，就调用 std::terminate，所以必须 join 或 detach。代价包括线程栈（常见实现默认保留数 MB 虚拟地址空间）、调度和上下文切换。</p>
+<p><code>chrono</code> 的 <code>duration&lt;Rep, Period&gt;</code> 把「数值加单位」编码进类型，<code>duration_cast</code> 在编译期用比例算出换算系数；运行时通常只是一次整数乘除，没有「单位对象」在内存里。</p>
+<h2>自己动手：实现一个简化版</h2>
+<p>下面用一个只提供 <code>begin()</code>/<code>end()</code> 的 <code>mini::range</code> 验证上面的说法。它不继承任何基类，也不是容器，只是一个能产生 0 到 stop-1 的迭代器工厂。程序同时写出 range-for 版本和等价的迭代器版本，输出应当一致。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;vector&gt;
+#include &lt;cstddef&gt;
+
+namespace mini {
+
+class range {
+public:
+    class iterator {
+    public:
+        explicit iterator(int value) : value_(value) {}
+
+        int operator*() const { return value_; }
+
+        iterator&amp; operator++() {
+            ++value_;
+            return *this;
+        }
+
+        bool operator!=(const iterator&amp; other) const {
+            return value_ != other.value_;
+        }
+
+    private:
+        int value_;
+    };
+
+    explicit range(int stop) : stop_(stop) {}
+
+    iterator begin() const { return iterator(0); }
+    iterator end() const { return iterator(stop_); }
+
+private:
+    int stop_;
+};
+
+} // namespace mini
+
+int main() {
+    mini::range r(5);
+
+    long sum_range_for = 0;
+    for (int x : r) {
+        sum_range_for += x;
+    }
+
+    long sum_manual = 0;
+    for (mini::range::iterator it = r.begin(); it != r.end(); ++it) {
+        int x = *it;
+        sum_manual += x;
+    }
+
+    std::vector&lt;int&gt; v;
+    v.push_back(10);
+    v.push_back(20);
+    v.push_back(30);
+
+    int sum_vector = 0;
+    for (int x : v) {
+        sum_vector += x;
+    }
+
+    std::cout &lt;&lt; "range-for sum: " &lt;&lt; sum_range_for &lt;&lt; '\n';
+    std::cout &lt;&lt; "manual sum:    " &lt;&lt; sum_manual &lt;&lt; '\n';
+    std::cout &lt;&lt; "vector sum:    " &lt;&lt; sum_vector &lt;&lt; '\n';
+    return 0;
+}</code></pre>
+<p>预期输出：<code>range-for sum: 10</code>、<code>manual sum: 10</code>、<code>vector sum: 60</code>。</p>
+<p>两个循环调用的是同一对 <code>begin()</code>/<code>end()</code>，做的是同样的 <code>!=</code>、<code>*</code>、<code>++</code>。差别只在写法：range-for 把迭代器变量藏起来了。<code>mini::range</code> 没有存储元素，每次解引用只是返回当前整数值，所以它证明了 range-for 是语法约定，不是「新容器」。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>对象</th>
+<th>编译后或实现手法</th>
+<th>运行时代价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>语法</td>
+<td>lambda（无捕获）</td>
+<td>唯一闭包类，可转换为函数指针</td>
+<td>零成本，调用通常内联</td>
+</tr>
+<tr>
+<td>语法</td>
+<td>lambda（有捕获）</td>
+<td>闭包类，捕获成为数据成员</td>
+<td>与手写仿函数相同</td>
+</tr>
+<tr>
+<td>语法</td>
+<td>range-for</td>
+<td>begin/end 加迭代器循环</td>
+<td>零成本，迭代器操作可内联</td>
+</tr>
+<tr>
+<td>语法</td>
+<td>auto / decltype</td>
+<td>编译期推导，AST 中已是具体类型</td>
+<td>零成本</td>
+</tr>
+<tr>
+<td>语法</td>
+<td>nullptr</td>
+<td>std::nullptr_t 类型的值</td>
+<td>零成本</td>
+</tr>
+<tr>
+<td>语法</td>
+<td>enum class</td>
+<td>有作用域、固定底层类型的枚举</td>
+<td>零成本</td>
+</tr>
+<tr>
+<td>语法</td>
+<td>static_assert</td>
+<td>前端诊断，不生成代码</td>
+<td>零成本</td>
+</tr>
+<tr>
+<td>语法</td>
+<td>=default / =delete</td>
+<td>编译器生成或标记删除</td>
+<td>零成本</td>
+</tr>
+<tr>
+<td>标准库</td>
+<td>unique_ptr</td>
+<td>指针加析构时 delete</td>
+<td>相对裸指针零成本</td>
+</tr>
+<tr>
+<td>标准库</td>
+<td>shared_ptr</td>
+<td>对象指针加控制块加强弱计数</td>
+<td>原子操作、额外分配、间接访问</td>
+</tr>
+<tr>
+<td>标准库</td>
+<td>std::function</td>
+<td>抽象基类加模板 holder 加虚调用</td>
+<td>间接调用，可能堆分配</td>
+</tr>
+<tr>
+<td>标准库</td>
+<td>std::thread</td>
+<td>操作系统线程句柄的 RAII 封装</td>
+<td>线程栈、调度、系统调用</td>
+</tr>
+<tr>
+<td>标准库</td>
+<td>chrono duration</td>
+<td>类型化的 Rep 与 Period，编译期换算</td>
+<td>通常零成本</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：语法看 AST，库看内存；编译期定类型，运行期管生命周期。</p>
+</p>
+<h2>对比：C++11 特性、实现手法与运行时代价</h2>
+<p>把语言层和库层放在一起看，代价的分布很清楚：编译期完成的事情通常零成本，运行期要管理生命周期或跨边界调用的事情才有成本。</p>
+<p>零成本不等于「没有开销」。<code>unique_ptr</code> 相对裸指针不增加存储（空删除器可被优化掉），但删除动作本身仍要执行；无捕获 lambda 可以内联，但如果存进 <code>std::function</code>，就被类型擦除包了一层；<code>constexpr</code> 在编译期求值时不生成运行时代码，可一旦运行期参数参与，它仍是普通函数调用。异常也是同理：不抛时可能几乎没有额外指令（常见零开销异常模型），抛掷时要做栈展开，代价很高。</p>
+<h2>易错点：先错后对</h2>
+<p><strong>错：</strong>在 range-for 里往同一个容器 push_back，以为循环会拍快照。<strong>对：</strong>它只是迭代器循环，扩容可能让迭代器失效，继续使用就是未定义行为；需要下标循环或先复制一份。</p>
+<p><strong>错：</strong>用 <code>auto s = get_name();</code> 接一个返回 <code>const std::string&amp;</code> 的函数，以为 s 是引用。<strong>对：</strong>auto 按值推导，引用和顶层 const 都被丢掉，这里发生拷贝；要引用就写 <code>auto&amp;</code>。</p>
+<p><strong>错：</strong>返回一个按引用捕获局部变量的 lambda，觉得闭包对象活下来就安全。<strong>对：</strong>闭包里的引用成员仍指向已经销毁的栈对象，调用时是悬空引用。</p>
+<details>
+<summary>先想 10 秒：shared_ptr 的计数是线程安全的，是否意味着它指向的对象可以随便多线程读写？</summary>
+<p>不是。计数保护的是控制块和对象生命周期，不是对象内容。多个线程同时写同一个对象仍然需要互斥或其他同步；计数本身的原子操作还会带来缓存行争用。</p>
+</details>
+<h2>边界与现代 C++</h2>
+<p>很多今天看起来「新」的东西，仍是同一条思路的延伸。C++14 加了泛型 lambda、初始化捕获、<code>decltype(auto)</code> 和更宽松的 constexpr；C++17 加了 constexpr if、结构化绑定、单参数 static_assert；C++20 加了 concepts、ranges，并允许 lambda 出现在未求值上下文；C++23 补上了范围 for 对临时范围的生命周期延长。它们大多仍在编译期脱糖，没有引入新的运行时。</p>
+<p>需要警惕的是把实现细节当保证：SBO 的缓冲区多大、控制块怎么布局、线程栈默认多大、普通 enum 的底层类型是什么，都由实现决定。标准只规定可观察行为，不规定某家编译器的具体布局。</p>
+<h2>一句话记住</h2>
+</p>
+<blockquote>
+<p>C++11 的新语法在编译期被改写成旧语法，新标准库组件只是模板加运行时结构的封装；零成本的意思是「不用不付、用了不亏」，而不是「全都免费」。</p>
+</blockquote>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://stroustrup.com/C++11FAQ.html">Stroustrup：C++11 FAQ</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/lambda">cppreference：Lambda 表达式</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/range-for">cppreference：范围 for 循环</a></li>
+</p>
+<li><a href="https://zh.cppreference.com/w/cpp/language/auto">cppreference：auto 说明符</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/nullptr">cppreference：nullptr</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/enum">cppreference：枚举</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/static_assert">cppreference：static_assert</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/utility/functional/function">cppreference：std::function</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/memory/shared_ptr">cppreference：std::shared_ptr</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/thread/thread">cppreference：std::thread</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/chrono/duration">cppreference：std::chrono::duration</a></li>
+</ul>
+<p>其他参考：<a href="https://zhuanlan.zhihu.com/p/139515439" target="_blank" rel="noopener">知乎《C++11 新特性》</a>；<a href="https://github.com/YingnanHan/Analysis-of-the-Core-Features-of-Modern-C-Language/blob/main/03.05%20lambda%E8%A1%A8%E8%BE%BE%E5%BC%8F%E4%B8%AD%E7%9A%84%E7%B1%BB%E5%9E%8B%E6%8E%A8%E5%AF%BC/%E6%BA%90.cpp" target="_blank" rel="noopener">GitHub：lambda 表达式中的类型推导（源.cpp）</a>。</p>
+</p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/?p=48618），并保留原文链接。</p>
+</div>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/cpp11-v2-overview-desugar/" title="C++11 的底层实现：新语法是怎样被“翻译”成旧语法的" target="_blank" rel="external">https://www.pingquan.vip/cpp11-v2-overview-desugar/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48618/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48618/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48619/" title="Lambda 表达式到底生成了什么：匿名类、闭包布局与手写脱糖"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/5138/" title="shared_from_this"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

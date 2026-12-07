@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>读反汇编：编译器把 C 变成了什么 | 麒麟科技</title>
+  <meta name="description" content="这篇面向已经会写 C/C++、但还没系统读过机器码的人。读法…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="读反汇编：编译器把 C 变成了什么">
+  <meta property="og:url" content="https://www.pingquan.vip/reading-disassembly/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇面向已经会写 C/C++、但还没系统读过机器码的人。读法…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/reading-disassembly/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/reading-disassembly-diagram.png">
+  <meta property="article:published_time" content="2012-08-23T09:00:00">
+  <meta property="article:modified_time" content="2026-11-15T12:32:24">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="objdump">
+  <meta property="article:tag" content="优化">
+  <meta property="article:tag" content="反汇编">
+  <meta property="article:tag" content="汇编">
+  <meta property="article:tag" content="编译器">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/reading-disassembly-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-48055" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/reading-disassembly/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">读反汇编：编译器把 C 变成了什么</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/reading-disassembly/" target="_blank">
+            <time datetime="2012-08-23T09:00:00" itemprop="datePublished">2012-08-23</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/objdump/" rel="tag" target="_blank">objdump</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">优化</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%8f%8d%e6%b1%87%e7%bc%96/" rel="tag" target="_blank">反汇编</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%b1%87%e7%bc%96/" rel="tag" target="_blank">汇编</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%96%e8%af%91%e5%99%a8/" rel="tag" target="_blank">编译器</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/reading-disassembly/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/reading-disassembly/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/reading-disassembly/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇面向已经会写 C/C++、但还没系统读过机器码的人。读法不是背指令，而是从数据流、调用约定和优化决策三个角度还原编译器的选择。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>用寄存器与栈帧解释一段简单函数的反汇编。</li>
+<li>区分 <code>-O0</code>、<code>-O2</code>、<code>-O3</code>、<code>-Os</code> 和 <code>-g</code> 各自改变了什么。</li>
+<li>看懂条件跳转、间接调用和异常元数据背后的结构。</li>
+<li>用 <code>perf</code> 找到真实热点，而不是靠静态数指令猜性能。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>观察信号</th>
+<th>回答的问题</th>
+<th>怎么读</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>perf report 的 self</td>
+<td>时间主要花在哪个函数自身</td>
+<td>先找占比最高的 self，再与 children 区分，避免把被调函数耗时算到调用者头上</td>
+</tr>
+<tr>
+<td>perf report 的 children</td>
+<td>某个调用链整体有多重</td>
+<td>适合找入口函数和调用路径，但不能直接当作该函数自身的计算成本</td>
+</tr>
+<tr>
+<td>perf annotate</td>
+<td>热点落在循环体、访存还是间接调用</td>
+<td>结合源码行和采样密度看，不要只按静态指令条数猜</td>
+</tr>
+<tr>
+<td>branch-misses</td>
+<td>条件跳转和间接调用是否频繁预测失败</td>
+<td>占比高时检查数据相关分支、虚调用和难以预测的循环出口</td>
+</tr>
+<tr>
+<td>cache-misses</td>
+<td>热点是否被访存或缓存层级拖慢</td>
+<td>结合数据布局、遍历顺序和工作集大小判断，而不是只看指令数</td>
+</tr>
+<tr>
+<td>IPC</td>
+<td>每个周期能完成多少条指令</td>
+<td>IPC 低可能是依赖链、分支停顿或缓存等待；IPC 高也不保证程序更快</td>
+</tr>
+<tr>
+<td>-g 与 -fno-omit-frame-pointer</td>
+<td>能否还原源码行和完整调用栈</td>
+<td>-g 提供行号信息，帧指针便于采样回溯；两者都应与优化构建一起使用</td>
+</tr>
+<tr>
+<td>-fno-devirtualize</td>
+<td>能否观察到本来会被消除的虚调用</td>
+<td>只在专门研究调用形态时使用，常规性能测试应保留编译器优化</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：先采样找 self，再注解看指令，最后用分支、缓存和 IPC 解释为什么慢。</p>
+</p>
+<h2>先建立直觉：菜谱与成品菜</h2>
+<p>C/C++ 源码像菜谱，编译器像厨师：标准只要求做出来的菜满足可观察行为，并不规定先切菜还是先热锅。优化可以合并步骤、换锅、提前准备；ABI 则像厨房设备规范，规定参数放哪个寄存器、返回值放哪里。更关键的是，一旦程序触发未定义行为，编译器有权假设那种情况不会发生，于是名正言顺地删掉或改写代码。</p>
+<p>因此，反汇编看到的是“某次编译后的实现”，不是语句的一一翻译。以下以 Linux x86-64、GCC 为主，读反汇编时用 <code>objdump -Mintel</code>；自己写探针可用 NASM。两者都按 Intel 顺序显示“目标，源”，而 AT&amp;T/GAS 默认把源放在前面，混看时极易反向理解。</p>
+</p>
+<h2>从最简单的用法开始</h2>
+<p><code>noinline</code> 只是阻止函数被内联，<code>extern "C"</code> 让符号名保持稳定，方便观察：</p>
+<pre data-no-enhance="1"><code class="language-cpp">#include &lt;cstdio&gt;
+
+extern "C" __attribute__((noinline))
+long sum_sq(int n) {
+    long s = 0;
+    for (int i = 0; i &lt; n; ++i)
+        s += 1L * i * i;
+    return s;
+}
+
+int main() {
+    std::printf("%ld\n", sum_sq(8));
+    return 0;
+}</code></pre>
+<pre data-no-enhance="1"><code>g++ -O0 -g probe.cpp -o probe_O0
+g++ -O2 -g probe.cpp -o probe_O2
+./probe_O2
+objdump -d -Mintel -C --disassemble=sum_sq probe_O2</code></pre>
+<p>预期输出是 <code>140</code>：从 0 到 7 的平方和为 140。下面只保留典型骨架，真实指令随 GCC 版本变化：</p>
+<pre data-no-enhance="1"><code>-O0：push rbp; mov rbp,rsp; sub rsp,0x18
+     mov DWORD PTR [rbp-0x14],edi
+     mov QWORD PTR [rbp-0x8],0
+     mov DWORD PTR [rbp-0xc],0
+.Lloop: movsxd rdx,DWORD PTR [rbp-0xc]
+     mov eax,DWORD PTR [rbp-0xc]; cdqe
+     imul rax,rdx
+     add QWORD PTR [rbp-0x8],rax
+     inc DWORD PTR [rbp-0xc]
+     mov eax,DWORD PTR [rbp-0xc]
+     cmp eax,DWORD PTR [rbp-0x14]; jl .Lloop
+
+-O2：xor edx,edx; xor eax,eax
+     test edi,edi; jle .Ldone
+.Lloop: movsxd rcx,eax
+     imul rcx,rcx
+     add rdx,rcx
+     inc eax
+     cmp edi,eax; jg .Lloop
+.Ldone: mov rax,rdx; ret</code></pre>
+<p>在 System V ABI 下，第一个整数参数在 <code>edi</code>，返回值在 <code>rax</code>。O0 把 <code>n</code>、<code>i</code>、<code>s</code> 分别放在栈上的三个位置，反复访存；O2 则把 <code>n</code> 留在 <code>edi</code>，<code>i</code> 放进 <code>eax</code>，<code>s</code> 放进 <code>rdx</code>。<code>movsxd</code> 与 <code>cdqe</code> 都是 32 位到 64 位的符号扩展，<code>imul</code> 做乘法，<code>cmp</code> 配 <code>jl</code> 做有符号比较。O2 还常把判断挪到循环底部，减少一次无条件跳转。</p>
+<details>
+<summary>先想 10 秒：为什么同一份源码可能生成完全不同的指令？</summary>
+<p>因为标准约束的是可观察行为，不是指令序列。GCC 可以内联、合并计算、调整循环，甚至把固定规律的循环向量化或改写成公式。读汇编要抓数据流和边界，不能背某一版输出。</p>
+</details>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/reading-disassembly-diagram.png" alt="再往下看：指令背后的约定（示意图）" width="2000" height="1260" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：再往下看：指令背后的约定</figcaption></figure>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>速查 / 读法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>整数参数</td>
+<td>System V x86-64 依次使用 rdi、rsi、rdx、rcx、r8、r9；32 位形式为 edi、esi、edx、ecx、r8d、r9d</td>
+</tr>
+<tr>
+<td>返回值</td>
+<td>通常放在 rax；32 位整数看 eax，指针和 64 位整数看 rax</td>
+</tr>
+<tr>
+<td>被调用者保存寄存器</td>
+<td>rbx、rbp、r12–r15、rsp；函数若要使用，需先保存并在返回前恢复</td>
+</tr>
+<tr>
+<td>帧指针省略</td>
+<td>O2 常见 rbp 不再充当帧指针；不能用是否出现 push rbp 判断函数入口</td>
+</tr>
+<tr>
+<td>符号扩展</td>
+<td>movsxd 把 32 位有符号数扩展到 64 位；cdqe 把 eax 符号扩展到 rax</td>
+</tr>
+<tr>
+<td>有符号比较</td>
+<td>jl、jle、jg、jge 分别表示小于、小于等于、大于、大于等于时跳转</td>
+</tr>
+<tr>
+<td>无符号比较</td>
+<td>jb、jbe、ja、jae 分别表示低于、低于等于、高于、高于等于时跳转</td>
+</tr>
+<tr>
+<td>零值判断</td>
+<td>test reg, reg 后接 je / jne 很常见；test 只更新标志位，不改寄存器值</td>
+</tr>
+<tr>
+<td>栈保护</td>
+<td>入口附近读取 fs:0x28 的 canary，返回前比较；比较失败通常转入报错路径</td>
+</tr>
+<tr>
+<td>控制流保护</td>
+<td>endbr64 是 CET 的间接跳转合法入口标记，不代表普通业务逻辑</td>
+</tr>
+<tr>
+<td>虚调用</td>
+<td>先从对象取出 vptr，再通过表中的槽位间接调用，例如 mov rax, [rdi] 后 call [rax+偏移]</td>
+</tr>
+<tr>
+<td>异常元数据</td>
+<td>.gcc_except_table 与 landing pad 描述异常发生时的跳转目标；正常路径通常不额外检查</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：先认寄存器和 ABI，再认比较与跳转，最后才看这一条指令在业务上做了什么。</p>
+</p>
+<h2>再往下看：指令背后的约定</h2>
+<h3>函数边界不等于 <code>push rbp</code></h3>
+<p>典型的未优化序言会保存旧帧指针、建立新帧指针、减小 <code>rsp</code> 给局部变量腾空间，结尾再用 <code>leave</code> 或等价指令恢复。但 O2 常省略帧指针，序言可能只剩保存几个被调用者保存寄存器；叶子函数甚至完全没有序言。开启栈保护后，可在入口附近看到从 <code>fs:0x28</code> 读取 canary，并在返回前比较；CET 开启时还可能出现 <code>endbr64</code>，它只是控制流保护标记。判断函数边界应结合符号表、调试信息和调用关系。</p>
+<h3>比较、跳转和被改写的结构</h3>
+<p>条件通常落成“比较或测试，再条件跳转”。有符号比较用 <code>jl</code>/<code>jg</code>，无符号比较用 <code>jb</code>/<code>ja</code>，判断是否为零常用 <code>test</code>。编译器会把 <code>while</code>、<code>for</code> 规范成循环头、循环体和出口，还可能底部测试、展开多轮、用 <code>cmov</code> 消除分支，或用 <code>lea</code> 一次完成乘加。因此，一条条件跳转未必对应源码里的 <code>if</code>，也可能是在检查空指针、循环退出或栈保护。</p>
+<h3>虚调用与“零成本”异常</h3>
+<p>对象首字段可放 <code>vptr</code>，它指向 <code>vtable</code>；虚调用就是取地址后间接跳转。<code>call QWORD PTR [rax+0x10]</code> 通常表示先解引用对象取得 <code>vptr</code>，再调用表中的槽位。<code>0x10</code> 只是示意偏移，真实布局由 ABI 和编译器决定。第二次调用前重新读取 <code>vptr</code>，是因为被调函数可能改动对象。间接调用会带来分支预测和指令缓存压力；若类型可证明唯一，LTO、PGO 或 <code>final</code> 能让编译器去虚化，甚至内联。</p>
+<p>异常的“零成本”是指正常执行路径通常不增加检查分支，不是零体积、零抛出代价。编译器依赖 <code>.gcc_except_table</code> 和 landing pad 描述“哪段代码抛异常时跳到哪里”。真正抛出时，还要分配异常对象、调用 <code>__cxa_throw</code>、展开栈、匹配 RTTI，并经过 <code>__cxa_begin_catch</code>、<code>__cxa_end_catch</code>。热路径上别拿异常做普通控制流；<code>noexcept</code> 能帮助优化，<code>-fno-exceptions</code> 则要求整个程序都不依赖异常。</p>
+<details>
+<summary>先想 10 秒：不抛异常时，<code>try/catch</code> 真的完全免费吗？</summary>
+<p>正常路径通常没有额外分支，但程序仍要携带异常表、landing pad 等元数据，增加体积和指令缓存压力；抛出时更有分配、展开和类型匹配成本。所以它更像楼里的消防通道：平时不走，但图纸和出口必须保留。</p>
+</details>
+</p>
+<h2>对比：优化级别在替你做什么决定</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>-O0</th>
+<th>-O1/-O2</th>
+<th>-O3/-Os</th>
+<th>-g</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>主要目标</td>
+<td>尽量保留源码结构</td>
+<td>内联、公共子表达式消除、强度削减、尾调用</td>
+<td>更积极展开与向量化，或优先缩小体积</td>
+<td>只增加调试信息</td>
+</tr>
+<tr>
+<td>变量位置</td>
+<td>常来回读写栈内存</td>
+<td>尽量放进寄存器</td>
+<td>按性能或体积策略决定</td>
+<td>不改变优化行为</td>
+</tr>
+<tr>
+<td>典型用途</td>
+<td>对照源码学习</td>
+<td>发行版与性能测试基准</td>
+<td>调优或嵌入式体积优化</td>
+<td>配合优化级别定位源码行</td>
+</tr>
+</tbody>
+</table>
+<p><strong>口诀：</strong>O0 看结构，O2 看常态，O3 赌收益，Os 省空间，<code>-g</code> 只添地图不改变路线。</p>
+</p>
+<h2>实战：从 <code>perf</code> 找到真热点</h2>
+<p>静态反汇编只能说明“可能发生什么”，热点必须采样。用优化构建并保留符号，需要完整调用栈时再加帧指针：</p>
+<pre data-no-enhance="1"><code>g++ -O2 -g -fno-omit-frame-pointer probe.cpp -o probe_prof
+perf record -F 999 -g -- ./probe_prof
+perf report
+perf annotate --stdio
+perf stat -d -- ./probe_prof</code></pre>
+<p>先在 <code>perf report</code> 看 self 占比，再区分自身耗时和被调函数耗时；进入 <code>perf annotate</code> 看采样落在哪些循环体、间接调用或访存指令；最后结合 <code>branch-misses</code>、<code>cache-misses</code> 和 IPC 判断瓶颈。短程序往往采样太少，应换成足够长的负载。PIE 会让运行地址变化，但 perf 能借助符号和调试信息还原到函数与源码行。若要专门观察虚调用，可加 <code>-fno-devirtualize</code> 阻止编译器提前消除它。</p>
+</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>错：</strong>-O0 能代表真实性能。<strong>对：</strong>它主要便于对照结构，性能结论应来自真实优化构建。</li>
+<li><strong>错：</strong><code>volatile</code> 能当原子操作。<strong>对：</strong>它只限制部分优化，多线程同步要用标准原子类型或锁。</li>
+<li><strong>错：</strong>没有 <code>push rbp</code> 就不是函数入口。<strong>对：</strong>O2 常省帧指针，应看符号、调用边界和调试信息。</li>
+<li><strong>错：</strong>AT&amp;T 与 Intel 只是写法不同。<strong>对：</strong>操作数顺序相反，读 GCC 输出时加 <code>-Mintel</code> 最稳。</li>
+<li><strong>错：</strong>虚调用永远间接、异常永远零成本。<strong>对：</strong>类型确定时可能直接调用；异常只是正常路径少分支，抛出仍很贵。</li>
+<li><strong>错：</strong>指令越少越快。<strong>对：</strong>缓存命中、分支预测和依赖链往往更决定性能。</li>
+</ul>
+</p>
+<h2>再深入一点：编译器为何能这样改</h2>
+<p>前端先把源码变成语法树，再降为中间表示；中端在 IR 上做内联、常量折叠、公共子表达式消除、循环变换；寄存器分配通常归后端；后端再按 System V ABI 选择指令并安排栈帧。C/C++ 标准规定的是抽象行为，所以只要外部结果一致，内部就能重排。优化级别越高，编译器越敢把变量放进寄存器、合并重复计算、把调用改成跳转，甚至把循环改造成向量指令。理解这条流水线，比记某条 <code>imul</code> 出现几次有用得多。</p>
+</p>
+<h2>一句话记住</h2>
+<p>反汇编读的是“ABI 约束下的数据流与优化决策”，不是把每条机器指令硬翻译回一行 C。</p>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/language/as_if" target="_blank" rel="noopener">cppreference：as-if 规则</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/ub" target="_blank" rel="noopener">cppreference：未定义行为</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/reading-disassembly/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/reading-disassembly/" title="读反汇编：编译器把 C 变成了什么" target="_blank" rel="external">https://www.pingquan.vip/reading-disassembly/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48055/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48055/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48057/" title="汇编视角的安全：栈溢出、ROP 与缓解"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48053/" title="汇编级性能：流水线、缓存与指令选择"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

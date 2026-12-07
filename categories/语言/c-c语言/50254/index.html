@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>容器的线程安全：标准保证与工程做法 | 麒麟科技</title>
+  <meta name="description" content="这篇写给已经会用 std::vector、std::map，…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="容器的线程安全：标准保证与工程做法">
+  <meta property="og:url" content="https://www.pingquan.vip/stl-23-thread-safety/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇写给已经会用 std::vector、std::map，…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/stl-23-thread-safety/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/stl-23-thread-safety-diagram.png">
+  <meta property="article:published_time" content="2024-07-26T09:00:00">
+  <meta property="article:modified_time" content="2026-11-15T12:32:49">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="mutex">
+  <meta property="article:tag" content="STL">
+  <meta property="article:tag" content="并发">
+  <meta property="article:tag" content="数据竞争">
+  <meta property="article:tag" content="线程安全">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/stl-23-thread-safety-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-50254" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/stl-23-thread-safety/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">容器的线程安全：标准保证与工程做法</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/stl-23-thread-safety/" target="_blank">
+            <time datetime="2024-07-26T09:00:00" itemprop="datePublished">2024-07-26</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/mutex/" rel="tag" target="_blank">mutex</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/stl/" rel="tag" target="_blank">STL</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%b9%b6%e5%8f%91/" rel="tag" target="_blank">并发</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%95%b0%e6%8d%ae%e7%ab%9e%e4%ba%89/" rel="tag" target="_blank">数据竞争</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%ba%bf%e7%a8%8b%e5%ae%89%e5%85%a8/" rel="tag" target="_blank">线程安全</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/stl-23-thread-safety/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/stl-23-thread-safety/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/stl-23-thread-safety/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇写给已经会用 <code>std::vector</code>、<code>std::map</code>，却还没认真想过「多线程能不能直接共享容器」的 C++ 学习者；建议按「直觉 → 用法 → 原理 → 进阶」顺序读，代码都能直接编译验证。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能复述标准对容器线程安全的三条承诺，并判断一段代码是否越界。</li>
+<li>能指出哪些成员函数属于写操作，并说清「边写边读」为什么是未定义行为。</li>
+<li>能用 <code>std::mutex</code> 与 <code>std::shared_mutex</code> 保护容器，并识别 check-then-act 竞态。</li>
+<li>能解释「解锁后返回迭代器」为什么是接口设计错误。</li>
+</p>
+<li>能按读写比例在全局锁、读写锁、分段锁、线程本地容器之间做选择。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/stl-23-thread-safety-diagram.png" alt="先建立直觉：把容器想成一座图书馆（示意图）" width="2000" height="1120" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：把容器想成一座图书馆</figcaption></figure>
+<h2>先建立直觉：把容器想成一座图书馆</h2>
+<p>把 STL 容器想成一座图书馆。读者可以同时进馆看同一本书，互不干扰；但只要有人要搬书架、抽走一本书、重排目录，就必须清场，或者至少拦住正在伸出的手。</p>
+<p>标准给出的承诺正是这个意思：<strong>不同书架互不影响；同一个书架允许多人同时看，但不允许有人在改的时候还有人在看。</strong>「有人在改」这件事，标准完全交给程序员处理。</p>
+</p>
+<p>还有一个容易忽略的细节：管理员说「这排书的内容没变」（const 成员函数），并不代表没人在搬书。const 只描述这个函数自己改不改，不描述别人在干什么。</p>
+<h2>从最简单的用法开始</h2>
+<p>先看一个最小例子：四个线程同时往同一个 <code>std::vector</code> 里 <code>push_back</code>。</p>
+<pre><code class="language-cpp">#include &lt;thread&gt;
+#include &lt;vector&gt;
+#include &lt;iostream&gt;
+
+int main() {
+    std::vector&lt;int&gt; data;
+    auto worker = [&amp;data](int base) {
+        for (int i = 0; i &lt; 1000; ++i) {
+            data.push_back(base + i);
+        }
+    };
+    std::thread t1(worker, 0), t2(worker, 1000),
+                t3(worker, 2000), t4(worker, 3000);
+    t1.join(); t2.join(); t3.join(); t4.join();
+    std::cout &lt;&lt; "size = " &lt;&lt; data.size() &lt;&lt; '\n';
+}</code></pre>
+<p>预期输出不是固定数字：<code>size</code> 可能小于 4000，元素可能丢失，也可能直接崩溃。多个线程同时修改同一块内部状态属于数据竞争，标准对结果不作任何承诺。</p>
+<p>加一把互斥量，让修改排队：</p>
+<pre><code class="language-cpp">#include &lt;mutex&gt;
+#include &lt;thread&gt;
+#include &lt;vector&gt;
+#include &lt;iostream&gt;
+
+int main() {
+    std::vector&lt;int&gt; data;
+    std::mutex m;
+    auto worker = [&amp;](int base) {
+        for (int i = 0; i &lt; 1000; ++i) {
+            std::lock_guard&lt;std::mutex&gt; lk(m);
+            data.push_back(base + i);
+        }
+    };
+    std::thread t1(worker, 0), t2(worker, 1000),
+                t3(worker, 2000), t4(worker, 3000);
+    t1.join(); t2.join(); t3.join(); t4.join();
+    std::cout &lt;&lt; "size = " &lt;&lt; data.size() &lt;&lt; '\n';
+}</code></pre>
+<p>预期输出稳定为 <code>size = 4000</code>，元素顺序不确定，但一个不少。锁保护的是<strong>这一段访问过程</strong>，不是容器对象本身；所有碰这个容器的地方都必须用同一把锁。</p>
+</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>标准保证</th>
+<th>需要你自己同步</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>两个线程都只读同一容器</td>
+<td>安全</td>
+<td>否，但必须确保无人写</td>
+</tr>
+<tr>
+<td>两个线程各操作不同容器</td>
+<td>安全，可同时读写</td>
+<td>否</td>
+</tr>
+<tr>
+<td>一个线程写、另一个线程读同一容器</td>
+<td>不保证，属于数据竞争</td>
+<td>是</td>
+</tr>
+<tr>
+<td>两个线程同时写同一容器的不同元素</td>
+<td>安全（std::vector&lt;bool&gt; 除外）</td>
+<td>否；修改同一元素或容器结构时需同步</td>
+</tr>
+<tr>
+<td>只调用 const 成员函数</td>
+<td>不因 const 而变安全</td>
+<td>是，若有并发写</td>
+</tr>
+<tr>
+<td>用 atomic 成员记录 size</td>
+<td>只保护该原子变量</td>
+<td>容器本身仍需锁</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：读读免锁，异器免锁，其余一律自己锁。</p>
+<h2>再往下看：标准到底保证了什么</h2>
+<p>C++11 起，标准只给三条承诺，可以压缩成两句话：<strong>不同容器互不干扰；同一容器允许多人同时看，但不允许有人在改。</strong></p>
+<ul>
+<li>多个线程同时读同一容器：安全，前提是没有任何线程在写。</li>
+<li>不同容器被不同线程同时读写：安全，各管各的。</li>
+<li>同一容器的结构修改或同一元素的写操作：标准不提供保护，必须由你串行化；不同元素的并发修改是安全的（std::vector&lt;bool&gt; 除外）。</li>
+</ul>
+<p>哪些算写？<code>insert</code>、<code>erase</code>、<code>clear</code>、<code>reserve</code>、<code>push_back</code>，以及非 const 的 <code>operator[]</code>。再推广一步：任何可能改变容器大小、容量或内部指针的调用都算写。写的同时有另一个线程读同一容器，就是数据竞争——在 C++ 里这是未定义行为，不是「读到旧值」这么温和。</p>
+</p>
+<p>写还带来第二个问题：<strong>迭代器与引用可能失效</strong>。<code>push_back</code> 触发扩容时，旧元素被搬到新内存，之前拿到的迭代器、指针、引用全部作废。即使某次插入没有搬移元素（例如 <code>map</code> 新增节点），跨线程使用同一个迭代器仍然要同步，因为标准不保证「读到一半不被改」。</p>
+<details>
+<summary>先想 10 秒：两个线程都只调用 <code>size()</code>，一定安全吗？</summary>
+<p>不一定。若同时有第三个线程在 <code>push_back</code>，<code>size()</code> 读的内部指针正被改写，这仍是数据竞争。安全前提是「没有任何写」，而不是「我调用的函数看起来只是读」。</p>
+</details>
+<p>这也是 const 成员函数不等于线程安全的原因：const 只承诺「这个函数不修改对象的逻辑状态」，它完全可能读取内部指针、计数器和缓冲区；另一个线程此时写入，就会撞车。</p>
+<h2>对比：四种保护方式的取舍</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>std::mutex 全局锁</th>
+<th>std::shared_mutex 读写锁</th>
+<th>分段锁</th>
+<th>线程本地容器 + 合并</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>适合的读写比例</td>
+<td>读写都少，或临界区极短</td>
+<td>读多写少</td>
+<td>写也较多、键分布均匀</td>
+<td>写多，最终只需汇总结果</td>
+</tr>
+<tr>
+<td>并发度</td>
+<td>1，整容器串行</td>
+<td>读并发，写独占</td>
+<td>约为段数</td>
+<td>接近线程数，无共享写</td>
+</tr>
+<tr>
+<td>实现难度</td>
+<td>低</td>
+<td>低到中</td>
+<td>中，要选哈希并处理扩容</td>
+<td>低到中，要设计合并阶段</td>
+</tr>
+<tr>
+<td>主要风险</td>
+<td>争用高、粒度粗</td>
+<td>写者可能饥饿；读者持有过久会拖慢写</td>
+<td>跨段操作（size、遍历）不一致</td>
+<td>内存翻倍，合并有额外开销</td>
+</tr>
+<tr>
+<td>典型场景</td>
+<td>配置表、小 map</td>
+<td>缓存、路由表</td>
+<td>高并发计数器、会话表</td>
+<td>日志聚合、批量统计</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：读多写少上读写锁，写多争用就分片，批量写入先本地再合并；先定所有权，再谈锁。</p>
+</p>
+<details>
+<summary>先想 10 秒：分段锁把 16 个桶分给 16 把锁，为什么 <code>size()</code> 仍可能不准？</summary>
+<p>因为 size 要汇总所有段，需要跨段一致；你逐段累加，只能得到「拼接起来的瞬间值」。要精确 size，通常得额外维护原子计数，或接受它是近似值。</p>
+</details>
+<h2>实战：给词频统计加一把锁</h2>
+</p>
+<p>下面的类把「查找、插入、自增」放进同一个临界区，避免两个线程同时判断「这个词不存在」。</p>
+<pre><code class="language-cpp">#include &lt;mutex&gt;
+#include &lt;string&gt;
+#include &lt;thread&gt;
+#include &lt;vector&gt;
+#include &lt;unordered_map&gt;
+#include &lt;iostream&gt;
+
+class WordCount {
+public:
+    void add(const std::string&amp; w) {
+        std::lock_guard&lt;std::mutex&gt; lk(m_);
+        ++counts_[w];
+    }
+    long get(const std::string&amp; w) const {
+        std::lock_guard&lt;std::mutex&gt; lk(m_);
+        auto it = counts_.find(w);
+        return it == counts_.end() ? 0 : it-&gt;second;
+    }
+private:
+    mutable std::mutex m_;
+    std::unordered_map&lt;std::string, long&gt; counts_;
+};
+
+int main() {
+    WordCount wc;
+    std::vector&lt;std::thread&gt; ts;
+    for (int i = 0; i &lt; 4; ++i) {
+        ts.emplace_back([&amp;wc] {
+            for (int k = 0; k &lt; 1000; ++k) wc.add("hello");
+        });
+    }
+    for (auto&amp; t : ts) t.join();
+    std::cout &lt;&lt; wc.get("hello") &lt;&lt; '\n';
+}</code></pre>
+<p>预期输出：<code>4000</code>。三个细节值得注意：锁包住的是完整访问过程；<code>get</code> 是 const 成员却仍要加锁，所以互斥量声明为 <code>mutable</code>；<code>++counts_[w]</code> 天然把判断与修改合并成一步。</p>
+<p>若写成先 <code>count</code> 判断、解锁后再插入，两个线程可能都判断「不存在」，或者一个刚插入、另一个把它覆盖。正确做法是锁内完成，或使用 <code>try_emplace</code> 这类一步到位的接口。</p>
+<h2>易错点（先错后对）</h2>
+<p><strong>错：</strong>只读接口可以随便并发。<strong>对：</strong>先确认没有写线程；有写就必须加锁，或用读写锁让读者共享、写者独占。</p>
+<p><strong>错：</strong>先 <code>find</code> 判断不存在，解锁后再 <code>insert</code>。<strong>对：</strong>判断与插入必须在同一临界区，或用 <code>try_emplace</code> 原子地「没有才插入」。</p>
+<p><strong>错：</strong>加锁后把 <code>begin()</code> 或元素引用返回给调用者。<strong>对：</strong>解锁后别人可以 <code>erase</code>、<code>clear</code> 或触发扩容，迭代器立刻可能失效；应返回副本、值，或提供「在锁内使用」的回调接口。</p>
+<p><strong>错：</strong>用 <code>std::atomic&lt;std::size_t&gt;</code> 记录元素个数，就以为容器安全了。<strong>对：</strong>原子只保护那个计数器，容器内部的指针、桶数组、长度字段照样会被并发改写。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>std 容器 + 互斥量</th>
+<th>TBB concurrent_vector / concurrent_hash_map</th>
+<th>folly::ConcurrentHashMap</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>来源</td>
+<td>C++ 标准库</td>
+<td>Intel oneTBB，非标准</td>
+<td>Meta Folly，非标准</td>
+</tr>
+<tr>
+<td>并发方式</td>
+<td>自己加锁，锁外无并发</td>
+<td>容器内部细粒度同步</td>
+<td>分片锁 + 安全内存回收</td>
+</tr>
+<tr>
+<td>语义差异</td>
+<td>沿用 STL 迭代器与引用规则</td>
+<td>增长不搬移已有元素，接口自成一套</td>
+<td>不提供 STL 风格的并发安全迭代器</td>
+</tr>
+<tr>
+<td>适合场景</td>
+<td>写少、逻辑简单</td>
+<td>并行填充大容器</td>
+<td>高并发、读多写少</td>
+</tr>
+<tr>
+<td>迁移成本</td>
+<td>低</td>
+<td>中高，类型与接口都要改</td>
+<td>中高，需引入依赖并理解其语义</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：并发容器换的是语义，不只是换头文件。</p>
+</p>
+<h2>再深入一点：并发容器、历史坑与工程取舍</h2>
+<p>历史坑：C++11 之前有些实现让 <code>std::string</code> 使用写时复制（COW，copy-on-write），多个 string 共享同一块字符缓冲。C++11 起标准明确禁止 <code>std::string</code> 采用 COW，所以「读同一个 string 的共享缓冲会竞争」这条老结论，不要套到现代标准库上；老代码、老编译器仍可能踩到，迁移时要确认实现版本。</p>
+<p>std 没有并发容器。TBB 的 <code>concurrent_vector</code>、<code>concurrent_hash_map</code>，以及 <code>folly::ConcurrentHashMap</code> 提供更细粒度的同步，但语义与 STL 不同：例如 TBB 的 <code>concurrent_vector</code> 增长时不搬移已有元素，旧引用仍可用；<code>concurrent_hash_map</code> 用 accessor 管理元素生命周期。换库不是换头文件，代码要跟着改。</p>
+<p>工程上的顺序建议：先明确谁拥有容器、活多久，再按读写比例选锁；读多写少用 <code>std::shared_mutex</code>，写多且键分散用分段锁，批量写入用线程本地容器最后合并；高并发且要求极低延迟时，才考虑无锁结构。最后一条硬规则：<strong>不要设计「加锁后返回内部迭代器」的接口</strong>。</p>
+<h2>一句话记住</h2>
+<p>标准只保证「同时读」和「不同容器」；同一容器的写，锁要包住整段访问，迭代器别递到锁外。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/container">cppreference 中文：容器库</a></li>
+</p>
+<li><a href="https://zh.cppreference.com/w/cpp/thread">cppreference 中文：并发支持库</a></li>
+</p>
+<li><a href="https://zh.cppreference.com/w/cpp/string/basic_string">cppreference 中文：std::basic_string</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/stl-23-thread-safety/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/stl-23-thread-safety/" title="容器的线程安全：标准保证与工程做法" target="_blank" rel="external">https://www.pingquan.vip/stl-23-thread-safety/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/50254/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/50254/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/50314/" title="有序 vector 替代关联容器：用连续内存换查找速度"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/50253/" title="map 插入接口怎么选：operator[]、insert、emplace、try_emplace"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

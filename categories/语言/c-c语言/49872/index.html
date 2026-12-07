@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>内联：从基础规则到性能技巧 | 麒麟科技</title>
+  <meta name="description" content="这篇写给已经会写 C++ 函数、却从没算过「一次调用值多少钱…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="内联：从基础规则到性能技巧">
+  <meta property="og:url" content="https://www.pingquan.vip/cpp-inline-performance/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇写给已经会写 C++ 函数、却从没算过「一次调用值多少钱…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/cpp-inline-performance/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-inline-performance-diagram.png">
+  <meta property="article:published_time" content="2015-12-04T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T07:09:07">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="内联">
+  <meta property="article:tag" content="函数调用">
+  <meta property="article:tag" content="性能优化">
+  <meta property="article:tag" content="编译器优化">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-inline-performance-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-49872" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/cpp-inline-performance/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">内联：从基础规则到性能技巧</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/cpp-inline-performance/" target="_blank">
+            <time datetime="2015-12-04T09:00:00" itemprop="datePublished">2015-12-04</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%86%85%e8%81%94/" rel="tag" target="_blank">内联</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%87%bd%e6%95%b0%e8%b0%83%e7%94%a8/" rel="tag" target="_blank">函数调用</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">性能优化</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%96%e8%af%91%e5%99%a8%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">编译器优化</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/cpp-inline-performance/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/cpp-inline-performance/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/cpp-inline-performance/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇写给已经会写 C++ 函数、却从没算过「一次调用值多少钱」的读者；按直觉、最小例子、原理、边界的顺序往下读，代码都能直接编译。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能说出一次普通调用在机器层面多出哪些指令，并指出内联消掉了哪几类。</li>
+<li>能正确写 <code>inline</code>（保证定义可见），并验证编译器是否真的展开了。</li>
+<li>能用「调用点数量、单次开销、代码增量」三项算清某个函数该不该内联。</li>
+<li>能识别虚函数、递归、含静态变量、跨模块这四类内联陷阱。</li>
+<li>能为热路径单独做一个内联版本，其余调用点保持普通调用。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-inline-performance-diagram.png" alt="先建立直觉：内联是「把答案抄进稿子」（示意图）" width="2000" height="1360" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：内联是「把答案抄进稿子」</figcaption></figure>
+</p>
+<h2>先建立直觉：内联是「把答案抄进稿子」</h2>
+<p>写报告时你要一个数字，可以打电话问同事，也可以直接把答案抄进稿子。抄进去省了拨号、等待、复述；但同一个答案抄到十份稿子里，稿子就厚十倍，翻起来也慢。内联的取舍全在这个比喻里。</p>
+<p>一次普通调用，除了真正干活的计算，还有一串搬运：实参放进寄存器或栈、保存返回地址、跳过去、建立栈帧、返回时恢复现场、再把返回值搬回来。对一个只有一两行代码的 <code>getX()</code>，这些搬运的代价可能比函数体本身还大。内联就是让编译器把函数体摊在调用点上，用顺序执行的指令取代这次往返。注意：这不是设计问题，纯粹是速度问题。</p>
+</p>
+<h2>从最简单的用法开始</h2>
+<pre><code class="language-cpp">#include &lt;cstdio&gt;
+
+struct Point {
+    int x = 0;
+    int getX() const { return x; }   // 类内定义，本身已隐式 inline
+    void setX(int v) { x = v; }
+};
+
+inline int square(int v) { return v * v; }   // 显式 inline，只是建议
+
+int main() {
+    Point p;
+    p.setX(7);
+    std::printf("%d %dn", p.getX(), square(p.getX()));
+}
+</code></pre>
+<p>预期输出：<code>7 49</code>。这里有两个容易被忽略的事实：类内定义的成员函数自动带内联语义；<code>inline</code> 关键字本身不保证展开，它只是告诉编译器「展开大概更快」，编译器没有义务照办。真正让内联成为可能的前提是：调用点能看到函数体。</p>
+<details>
+<summary>先想 10 秒：把 <code>inline</code> 写在头文件声明上，定义却放在 .cpp 里，别的文件调用它会怎样？</summary>
+<p>那个文件只看到签名、看不到函数体，编译器无从展开，通常属于 ODR 违规并可能链接失败，而不是可靠的普通调用；<code>inline</code> 的函数定义必须对每个使用它的翻译单元可见。跨模块的精简函数要么放头文件，要么依赖全局优化（LTO）。</p>
+</details>
+</p>
+<h2>再往下看：内联到底省了什么</h2>
+<p>展开时，编译器把形参映射进调用者的局部变量空间，把每个 <code>return</code> 改写成「写入结果 + 跳到代码块末尾」；如果函数有多个返回点，通常会被收成一个块尾分支，本质上是编译器替你生成的 goto。原本可执行文件里每个外联方法只存一份代码，内联后每个调用点各留一份。</p>
+<p>更大的收益来自第二半——跨调用优化。函数体被搬进调用者之后，实参的常量值、类型信息第一次和函数内部「挨在一起」，编译器才能做常量传播、死代码消除和公共子表达式合并。比如一个恒等缩放函数在实参是常量时，整段会塌缩成一条 <code>reg0 = 1.0</code>；不内联时编译器看不到实参，只能老老实实发一次调用。又比如 <code>parse_hex</code> 遇到字面量参数，内联后整个解析过程可以直接算成一个常数。优化得好的话，内联块与前后代码的边界会完全消失，方法里大部分代码在优化后根本不存在。</p>
+<p>要记住「调用」还藏着第二份额外开销：如果函数返回对象，除了调用/返回本身，还有一次拷贝构造。内联配合返回值优化（RVO）能把这份拷贝也消掉；当返回值变量与内联体处在同一个 <code>try</code> 块内时，异常路径下的优化也有可能实现，但这类分析要跨越调用边界，代价高、实现复杂，多数编译器还做不到。</p>
+<p>现实中的量级：一个只有一行的方法，调用一次也可能耗掉 20 个时钟周期，内联后这些周期全省，每个调用点还少掉一整段调用序列（12 个调用点就少 12 份）。某些示例里整体快了 8 倍，代码反而小了 30 字节，约一成。但别把这当通例：编译器擅长在小代码窗口内优化，单个函数内部它很能干，一旦跨越调用边界就吃力；甚至「在块尾补一条 return」这种常见写法，也会让它放弃优化。</p>
+</p>
+<h2>对比：三种做法的取舍</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>外联调用</th>
+<th>全部内联</th>
+<th>选择性内联</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>调用/返回指令</td>
+<td>每次都有</td>
+<td>消失</td>
+<td>热路径消失，其余保留</td>
+</tr>
+<tr>
+<td>跨调用优化</td>
+<td>几乎没有</td>
+<td>全部可获得</td>
+<td>只在热路径获得</td>
+</tr>
+<tr>
+<td>代码尺寸</td>
+<td>一份</td>
+<td>随调用点线性甚至指数上升</td>
+<td>增量可控</td>
+</tr>
+<tr>
+<td>指令缓存压力</td>
+<td>小</td>
+<td>易挤爆</td>
+<td>只热点区变大</td>
+</tr>
+<tr>
+<td>重新编译耦合</td>
+<td>仅函数自身</td>
+<td>所有调用者</td>
+<td>热路径的调用者</td>
+</tr>
+<tr>
+<td>调试与栈回溯</td>
+<td>清晰</td>
+<td>栈里看不到被调函数</td>
+<td>两版分别调试</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>热、小、调用点少就展开；冷、大、调用点多就调用。</strong></p>
+</p>
+<h2>实战：给热路径开双版本</h2>
+<p>C++ 的内联机制没有「只在这两处展开、其余照旧」的开关，标准做法是写两份：一份内联版供热点用，一份普通版供其他调用点。<code>inline_</code> 前缀就够用。</p>
+<pre><code class="language-cpp">#include &lt;cstdio&gt;
+
+static inline int inline_scale(int v) { return v * 3 + 1; }  // 热点版本
+static int scale(int v) { return inline_scale(v); }           // 普通版本
+
+int main() {
+    long long sum = 0;
+    for (int i = 0; i &lt; 1000000; ++i) sum += inline_scale(i &amp; 7);
+    for (int i = 0; i &lt; 5; ++i)       sum += scale(i);
+    std::printf("%lldn", sum);
+}
+</code></pre>
+<p>预期输出：<code>11500035</code>。第一种循环里每轮只做三次算术，调用开销会占掉可观比例，值得展开；第二种只跑五次，让它走普通调用即可。用编译选项全局关掉内联，会让这种「按调用点区分」的设想直接失效，所以别把内联决策交给一个全局开关。</p>
+<p>下面这笔账是决策的核心。假设某方法源码 550 字节，其中 50 字节是调用/返回序列，共有 12 个调用点：</p>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>数值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>每个调用点净增</td>
+<td>500 字节</td>
+</tr>
+<tr>
+<td>12 个调用点合计</td>
+<td>6000 字节</td>
+</tr>
+<tr>
+<td>扣掉保留的外联版本</td>
+<td>净增约 5450 字节</td>
+</tr>
+<tr>
+<td>换回的时间收益</td>
+<td>每次调用约一成</td>
+</tr>
+</tbody>
+</table>
+<p>这笔交易只有在 12 个调用点都足够热、并且时间确实耗在这里时才划算。若代码增量属于非常大的方法，即便调用频率高、动态代码占比大，内联后的收益也会被缓存失效吃掉。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>优先内联</th>
+<th>保持普通调用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>代码规模</td>
+<td>一行到几行的小函数</td>
+<td>大函数、多分支或逻辑复杂</td>
+</tr>
+<tr>
+<td>调用频率</td>
+<td>动态热路径，且调用点少</td>
+<td>冷路径，或静态调用点很多</td>
+</tr>
+<tr>
+<td>跨调用优化收益</td>
+<td>能触发常量传播、死代码消除、公共子表达式合并</td>
+<td>实参信息几乎无优化空间</td>
+</tr>
+<tr>
+<td>代码尺寸变化</td>
+<td>唯一调用点，或增量可控</td>
+<td>随调用点线性甚至指数上升</td>
+</tr>
+<tr>
+<td>维护成本</td>
+<td>实现稳定、很少改动</td>
+<td>实现易变，每次修改都要重编调用者</td>
+</tr>
+<tr>
+<td>验证方式</td>
+<td>反汇编确认 call 消失；-O2 下小函数也可能自动展开</td>
+<td>保留调用序列，调用图更完整</td>
+</tr>
+</tbody>
+</table>
+</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>错：写了 <code>inline</code> 就一定会展开。</strong> 对：在 <code>-O0</code> 下它常被完全忽略；反过来 <code>-O2</code> 下没写 <code>inline</code> 的小函数也可能被自动展开。验证方式是看反汇编里还有没有 <code>call</code>。</li>
+<li><strong>错：内联一定更快、代码一定更小。</strong> 对：四处热点各展开一次，缓存占用就是原来的四倍；几个较大例程互相内联甚至会指数膨胀，四个方法展开后代码多出 70KB、膨胀 37 倍，这才是「不能全内联」的头号原因。</li>
+<li><strong>错：性能工具能看到全部调用。</strong> 对：内联把调用点从调用图里抹掉了，基于配置表的统计会漏算；反过来，内联优化本身也可能引入错误，概率不高但确实存在。</li>
+<li><strong>错：按静态调用次数拍板。</strong> 对：一个方法静态有 20 个调用点，可能只有 1 个在热点里，内联其余 19 个纯属浪费。此时应按动态频率加权。</li>
+<li><strong>错：直接递归方法也照内联。</strong> 对：编译器会沿递归反复尝试展开，只能靠深度上限截断，代码迅速膨胀；更合理的做法是改写成迭代或利用尾递归消除。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>情形</th>
+<th>编译器通常表现</th>
+<th>处理建议</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>虚函数</td>
+<td>运行期才确定目标实现，静态展开困难</td>
+<td>热路径用最终类，或借助 PGO 去虚拟化</td>
+</tr>
+<tr>
+<td>直接递归</td>
+<td>沿递归反复尝试展开，靠深度上限截断，易快速膨胀</td>
+<td>改写为迭代，或利用尾递归消除</td>
+</tr>
+<tr>
+<td>间接递归</td>
+<td>A 调 B、B 又调 A 时有时能被展开</td>
+<td>只对确有收益的小规模递归尝试</td>
+</tr>
+<tr>
+<td>含静态变量的函数</td>
+<td>可能拒绝内联；标准要求静态局部变量在所有调用点共享同一实例，复制是编译器缺陷</td>
+<td>拆成三个 .cpp 编译链接验证，不可靠则避免内联</td>
+</tr>
+<tr>
+<td>跨模块：头声明 + .cpp 定义</td>
+<td>调用点看不到函数体，只能普通调用</td>
+<td>定义放头文件，或启用 LTO</td>
+</tr>
+<tr>
+<td>返回对象</td>
+<td>除调用与返回外，还多一次拷贝构造</td>
+<td>内联配合 RVO，把这份拷贝一并消掉</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：虚函数不指望，递归先改写，静态变量要验证，跨模块放头文件。</p>
+</p>
+<h2>再深入一点：尺寸、递归与生命周期</h2>
+<p>两条经验规则：能缩小代码量的内联可取；显著增大代码量的内联不可取。实现易变、需要频繁改动的方法也不宜内联，否则每改一次都要重编所有调用者。只有唯一调用点的函数是特例——不必管大小和频率，内联后代码总量不会变大，还可能因省掉参数搬运而更小更快，可惜编译器的这类支持还不完善。另外，叶方法（不调用别人）内联的增量可以准确算出来，非叶的内部方法才是膨胀失控的来源。</p>
+<p>递归要分情况：直接递归一般应避免内联；间接递归（A 调 B、B 又调 A）有时能被展开；尾递归更适合让编译器转成迭代，这对删除、搜索这类小递归的热点收益很大。旧式 <code>#define</code> 宏也能手工展开，效果类似，但维护极易出错：复制 4 次是 4 倍体积，复制 8 次就是 8 倍体积。</p>
+<p>还有两个隐患。其一，含静态变量的方法：部分编译器直接拒绝内联，部分会内联但错误地让每个调用点各得一份静态变量，这是编译器缺陷，标准要求所有调用点共享同一实例；验证办法是把测试代码拆成三个 .cpp 分别编译再链接，结果不对就说明编译器在这一块不可靠。其二，内联还会降低调用深度，间接省下栈帧与上下文恢复的成本，这部分收益常常不体现在指令计数里。</p>
+<details>
+<summary>先想 10 秒：内联不是应该让代码变大吗，为什么会变小？</summary>
+<p>因为展开同时打开了优化开关：唯一调用点不用保留第二份代码，参数搬运消失，常量传播把整段逻辑塌缩成几条指令，用不到的分支被删掉。只要省下的指令多于复制成本，体积就会下降。</p>
+</details>
+</p>
+<h2>一句话记住</h2>
+<blockquote><p>内联一半省在调用指令上，一半省在跨调用优化上；它用代码尺寸换时间，所以这笔钱只花在真正的热路径上。</p></blockquote>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/language/inline">cppreference 中文：inline 说明符</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/function">cppreference 中文：函数定义与声明</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：49872），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/cpp-inline-performance/" title="内联：从基础规则到性能技巧" target="_blank" rel="external">https://www.pingquan.vip/cpp-inline-performance/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49872/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49872/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49875/" title="编码优化与设计优化：先局部提速，再改系统结构"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49870/" title="返回值优化与临时对象：拷贝究竟在哪一步发生"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

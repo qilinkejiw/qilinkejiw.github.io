@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>filesystem：路径、遍历与错误处理 | 麒麟科技</title>
+  <meta name="description" content="写给已经会用一点 C++、准备用 C++17 的 std::…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="filesystem：路径、遍历与错误处理">
+  <meta property="og:url" content="https://www.pingquan.vip/cpp-adv-filesystem/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="写给已经会用一点 C++、准备用 C++17 的 std::…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/cpp-adv-filesystem/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-adv-filesystem-diagram.png">
+  <meta property="article:published_time" content="2018-08-11T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T03:58:53">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="C++17">
+  <meta property="article:tag" content="filesystem">
+  <meta property="article:tag" content="文件">
+  <meta property="article:tag" content="路径">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-adv-filesystem-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-50449" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/cpp-adv-filesystem/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">filesystem：路径、遍历与错误处理</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/cpp-adv-filesystem/" target="_blank">
+            <time datetime="2018-08-11T09:00:00" itemprop="datePublished">2018-08-11</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c17/" rel="tag" target="_blank">C++17</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/filesystem/" rel="tag" target="_blank">filesystem</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%96%87%e4%bb%b6/" rel="tag" target="_blank">文件</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e8%b7%af%e5%be%84/" rel="tag" target="_blank">路径</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/cpp-adv-filesystem/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/cpp-adv-filesystem/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/cpp-adv-filesystem/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>写给已经会用一点 C++、准备用 C++17 的 <code>std::filesystem</code> 处理真实目录的同学：请按「直觉 → 最小例子 → 原理 → 实战」的顺序读，每段代码都可以照敲一遍再改一改。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能说清 <code>path</code> 为什么不能当字符串用，并用 <code>parent_path()</code>、<code>filename()</code>、<code>operator/</code> 完成拆分与拼接。</li>
+<li>能判断一段遍历代码扫的是一层还是整棵子树，并在需要时控制「跳过某个子目录」。</li>
+<li>能在「抛异常」和「传 <code>error_code</code>」两套接口之间做选择，并知道错误码只覆盖哪一步。</li>
+<li>能写出在 Linux 与 Windows 上都不依赖分隔符写法的路径处理代码。</li>
+<li>能识别路径比较、符号链接、窄/宽字符转换这三个常见坑。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-adv-filesystem-diagram.png" alt="先建立直觉：文件系统库在替你做三件事（示意图）" width="2000" height="1280" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：文件系统库在替你做三件事</figcaption></figure>
+</p>
+<h2>先建立直觉：文件系统库在替你做三件事</h2>
+<p>把它想成一个办事窗口：你递进去一张写着地址的纸条，它先帮你把纸条拆成「目录 / 文件名 / 后缀」这些部件；然后你让它把某个抽屉里的东西列成清单；万一抽屉打不开（没权限、盘被拔了），它得把失败原因告诉你。</p>
+<p>三件事对应三个主角：<code>path</code> 负责地址的解析与拼接，迭代器负责列清单，错误处理负责报告失败。把这三层分开看，很多「它怎么不按我想的运行」的疑问会立刻消失。</p>
+<details>
+<summary>先想 10 秒：为什么标准库不让人直接传 <code>const char*</code>？</summary>
+<p>因为地址的内部表示因平台而异：POSIX 上就是一串 <code>char</code>，Windows 上原生是 <code>wchar_t</code>。只收字符串，编码、分隔符、拼接规则就全压给调用者了；用一个专门类型把这些包住，代码才可能跨平台。</p>
+</details>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>先完全不碰磁盘，只做拆分和拼接：</p>
+<pre><code class="language-cpp">#include &lt;filesystem&gt;
+#include &lt;iostream&gt;
+namespace fs = std::filesystem;
+
+int main() {
+    fs::path p = "/data/logs/app.log";
+    std::cout &lt;&lt; p.filename().string() &lt;&lt; 'n';
+    std::cout &lt;&lt; p.parent_path().string() &lt;&lt; 'n';
+    std::cout &lt;&lt; p.extension().string() &lt;&lt; 'n';
+    std::cout &lt;&lt; (p.parent_path() / "app.bak").string() &lt;&lt; 'n';
+}
+</code></pre>
+<p>预期输出：</p>
+<pre><code>app.log
+/data/logs
+.log
+/data/logs/app.bak
+</code></pre>
+<p>注意 <code>filename()</code> 返回的仍然是 <code>path</code>，想打印要先 <code>.string()</code>；这里的 <code>/</code> 不是除法，而是「接上一个路径部件」，它会按平台规则放分隔符。</p>
+</p>
+<h2>再往下看：path 是路径类型，不是字符串</h2>
+<p>直觉上我们以为 <code>"/data/logs/app.log"</code> 只是一段文字，但 <code>path</code> 在构造时就把它切成了元素序列：根目录、<code>data</code>、<code>logs</code>、<code>app.log</code>。标准把路径看作「根名 + 根目录 + 若干文件名」的组合（根名就是 Windows 上的 <code>C:</code> 那种东西）。</p>
+<p>这个模型直接决定三件事：</p>
+<ul>
+<li><strong>比较</strong>：比的是元素序列，所以 <code>path("a/b")</code> 与 <code>path("a/./b")</code> 不相等（<code>.</code> 是个实实在在的元素）；而 <code>a//b</code> 的连续分隔符会被合并，于是与 <code>a/b</code> 相等。</li>
+<li><strong>拼接</strong>：<code>operator/</code> 只在需要时才插分隔符，你塞一整段带分隔符的字符串进去很容易拼出双斜杠。</li>
+<li><strong>字符类型</strong>：<code>path::value_type</code> 在 POSIX 上是 <code>char</code>，在 Windows 上是 <code>wchar_t</code>。把 <code>path</code> 当 <code>std::string</code> 到处传，必然在某个平台上翻车。</li>
+</ul>
+<details>
+<summary>先想 10 秒：<code>path("a/b") == path("a/b/")</code> 成立吗？</summary>
+<p>不成立。结尾的分隔符让后者多出一个空的文件名元素。想判断「是不是同一个位置」，要绝对化后再 <code>lexically_normal()</code>，或者干脆用 <code>equivalent()</code> 问操作系统。</p>
+</details>
+<p>再看遍历。<code>directory_iterator</code> 是<strong>单遍输入迭代器</strong>：只能从头走到尾一次，不能回头，也不能先存一堆迭代器留着以后用——需要保留就拷出 <code>path</code>。它只列当前目录的直接子项，不含 <code>.</code> 和 <code>..</code>。而 <code>recursive_directory_iterator</code> 碰到子目录会自动深入，<code>depth()</code> 告诉你当前层号，<code>disable_recursion_pending()</code> 能让它放弃进入当前这个子目录。</p>
+</p>
+<h2>对比：枚举方式与错误处理</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th><code>directory_iterator</code></th>
+<th><code>recursive_directory_iterator</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>遍历范围</td>
+<td>只列当前目录的直接子项</td>
+<td>当前目录加上所有可达子目录</td>
+</tr>
+<tr>
+<td>迭代器类别</td>
+<td>输入迭代器，单遍</td>
+<td>输入迭代器，单遍</td>
+</tr>
+<tr>
+<td>顺序保证</td>
+<td>未指定</td>
+<td>未指定，兄弟目录之间也不保证</td>
+</tr>
+<tr>
+<td>目录符号链接</td>
+<td>不涉及</td>
+<td>默认不进入，加 <code>follow_directory_symlink</code> 才进</td>
+</tr>
+<tr>
+<td>权限不足</td>
+<td>抛异常或返回错误码</td>
+<td>可用 <code>skip_permission_denied</code> 直接跳过</td>
+</tr>
+<tr>
+<td>额外能力</td>
+<td>无</td>
+<td><code>depth()</code>、<code>pop()</code>、<code>disable_recursion_pending()</code></td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>只要一层用前者，要深挖用后者；顺序一律别假设，先收集再排序。</strong></p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>抛异常版（不带 <code>error_code</code> 参数）</th>
+<th>错误码版（尾部加 <code>error_code&amp;</code>）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>失败时发生什么</td>
+<td>抛 <code>std::filesystem::filesystem_error</code></td>
+<td>不抛，返回 <code>false</code> 或把原因写进 <code>ec</code></td>
+</tr>
+<tr>
+<td>适合场景</td>
+<td>失败就该中断的主流程</td>
+<td>要统计、跳过、继续跑的批处理</td>
+</tr>
+<tr>
+<td>覆盖面</td>
+<td>整个调用</td>
+<td>只覆盖这一回调用，下一次要重新查</td>
+</tr>
+<tr>
+<td>检查方式</td>
+<td><code>try</code> 包住并 <code>catch</code></td>
+<td>调用完立刻 <code>if (ec) { ... }</code></td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>出错就停用异常版，出错继续用错误码版，而 <code>ec</code> 必须每次调用后马上查。</strong></p>
+</p>
+<h2>实战：安全地遍历一棵目录树</h2>
+<p>假设磁盘上有这样一棵树（枚举顺序不确定，所以代码最后自己排了序）：</p>
+<pre><code>demo/
+├── a/
+│   ├── b/
+│   │   └── y.txt
+│   └── x.txt
+└── c.log
+</code></pre>
+<pre><code class="language-cpp">#include &lt;algorithm&gt;
+#include &lt;filesystem&gt;
+#include &lt;iostream&gt;
+#include &lt;vector&gt;
+namespace fs = std::filesystem;
+
+int main() {
+    const fs::path root = "demo";
+    std::error_code ec;
+    std::vector&lt;fs::path&gt; files;
+
+    fs::recursive_directory_iterator it{root, fs::directory_options::none, ec}, end;
+    if (ec) {
+        std::cout &lt;&lt; "中止：" &lt;&lt; ec.message() &lt;&lt; 'n';
+    } else {
+        while (it != end) {
+            if (it-&gt;is_regular_file(ec)) {
+                files.push_back(it-&gt;path());
+            } else if (ec) {
+                std::cout &lt;&lt; "中止：" &lt;&lt; ec.message() &lt;&lt; 'n';
+                break;
+            }
+            it.increment(ec);
+            if (ec) {
+                std::cout &lt;&lt; "中止：" &lt;&lt; ec.message() &lt;&lt; 'n';
+                break;
+            }
+        }
+    }
+
+    std::sort(files.begin(), files.end());
+    for (const auto&amp; f : files)
+        std::cout &lt;&lt; fs::relative(f, root).string() &lt;&lt; 'n';
+}
+</code></pre>
+<p>预期输出：</p>
+<pre><code>a/b/y.txt
+a/x.txt
+c.log
+</code></pre>
+<p>三个要点：构造时传 <code>ec</code> 只接得住「起始目录打不开」这类错误；遍历中出的错要走 <code>increment(ec)</code>；先全部收集再 <code>sort</code>，输出才与平台无关。</p>
+</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li>错：<code>for (auto&amp; e : fs::directory_iterator("x"))</code> 以为它会递归。对：它只扫一层，要深挖请换 <code>recursive_directory_iterator</code>。</li>
+<li>错：<code>p.c_str()</code> 拿去做 <code>const char*</code> 用。对：那是平台原生字符，Windows 上是 <code>const wchar_t*</code>；要窄字符串用 <code>p.string()</code>，要交给系统 API 用 <code>p.native()</code>。</li>
+<li>错：<code>fs::path p = dir + "/" + name;</code> 手工拼分隔符。对：<code>fs::path p = dir / name;</code>。</li>
+<li>错：<code>recursive_directory_iterator it{p, ec};</code> 后面写 <code>++it</code>，以为不会抛。对：<code>++it</code> 走的是抛异常的重载，全程无异常要写 <code>it.increment(ec)</code>。</li>
+<li>错：<code>exists(p)</code> 为真就把 <code>p</code> 当普通文件读。对：它只说明「那儿有东西」，还可能是个目录或符号链接；用 <code>is_regular_file()</code> 看类型。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>选项</th>
+<th>作用</th>
+<th>典型用法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>directory_options::none</code></td>
+<td>默认行为：遇到无权限目录就失败</td>
+<td>受控目录、脚本内固定路径</td>
+</tr>
+<tr>
+<td><code>directory_options::skip_permission_denied</code></td>
+<td>跳过打不开的目录，继续遍历</td>
+<td>扫描用户可写目录、全盘查找</td>
+</tr>
+<tr>
+<td><code>directory_options::follow_directory_symlink</code></td>
+<td>把目录符号链接当作子目录进入</td>
+<td>同步软链目录时，需自行防环防止无限递归</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：默认最安全，权限问题用 <code>skip_permission_denied</code>，跟随软链一定要加深度兜底。</p>
+</p>
+<h2>再深入一点：编码、符号链接与性能</h2>
+<p>编码：<code>u8string()</code> 在 C++20 起返回 <code>std::u8string</code>（元素是 <code>char8_t</code>），C++17 返回 <code>std::string</code>。跨标准版本编译的代码别假设它的类型。</p>
+<p>符号链接：递归迭代器默认不跟随目录符号链接，这是防环路的基本保护。开了 <code>follow_directory_symlink</code> 之后，请自己加层数上限，或用 <code>disable_recursion_pending()</code> 兜底。</p>
+<p>性能：每次通过 <code>directory_entry</code> 查状态都可能触发一次系统调用（它会缓存部分结果，缓存失效后要重查）。批量判断类型时，先把 <code>path</code> 拷出来再处理，避免反复解引用同一个目录项对象。</p>
+</p>
+<h2>一句话记住</h2>
+<p><code>path</code> 管「地址怎么拆怎么拼」，迭代器管「清单怎么走」，错误码管「走不动了还能不能继续」——三者分清，大半问题就没了。</p>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp">cppreference 中文</a>：查 <code>std::filesystem::path</code>、<code>directory_iterator</code>、<code>recursive_directory_iterator</code> 的完整成员与重载。</li>
+<li><a href="https://zh.cppreference.com/w/cpp/filesystem/path">std::filesystem::path</a>：元素序列、比较与 <code>u8string()</code> 的标准措辞。</li>
+<li><a href="https://zh.cppreference.com/w/cpp/filesystem/directory_iterator">std::filesystem::directory_iterator</a>：<code>increment(error_code&amp;)</code> 与错误码覆盖范围的说明。</li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：50449），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/cpp-adv-filesystem/" title="filesystem：路径、遍历与错误处理" target="_blank" rel="external">https://www.pingquan.vip/cpp-adv-filesystem/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/50449/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/50449/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2726/" title="Python3 math.erf() 方法 – 求一个数的误差函数值"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2540/" title="python 怎么使用pip进行包管理"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

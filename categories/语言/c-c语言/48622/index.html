@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>完美转发与可变参数模板：std::forward、参数包展开与手写 emplace_back | 麒麟科技</title>
+  <meta name="description" content="学完你能做什么 看到 T&amp;&amp; 时，能判断它是不是转发引用，而不是凭名字猜。 能用引用折叠推导左值/右值调用中的 T，并解释 std::forward&lt;T&gt; 为什么能保留值类别。 能写出 C…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="完美转发与可变参数模板：std::forward、参数包展开与手写 emplace_back">
+  <meta property="og:url" content="https://www.pingquan.vip/cpp11-v2-perfect-forward/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="学完你能做什么 看到 T&amp;&amp; 时，能判断它是不是转发引用，而不是凭名字猜。 能用引用折叠推导左值/右值调用中的 T，并解释 std::forward&lt;T&gt; 为什么能保留值类别。 能写出 C…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/cpp11-v2-perfect-forward/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-perfect-forward-diagram.png">
+  <meta property="article:published_time" content="2021-06-22T09:00:00">
+  <meta property="article:modified_time" content="2026-10-29T09:59:01">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++11">
+  <meta property="article:tag" content="emplace_back">
+  <meta property="article:tag" content="可变参数模板">
+  <meta property="article:tag" content="完美转发">
+  <meta property="article:tag" content="模板">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-perfect-forward-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-48622" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/cpp11-v2-perfect-forward/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">完美转发与可变参数模板：std::forward、参数包展开与手写 emplace_back</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/cpp11-v2-perfect-forward/" target="_blank">
+            <time datetime="2021-06-22T09:00:00" itemprop="datePublished">2021-06-22</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c11/" rel="tag" target="_blank">C++11</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/emplace_back/" rel="tag" target="_blank">emplace_back</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%8f%af%e5%8f%98%e5%8f%82%e6%95%b0%e6%a8%a1%e6%9d%bf/" rel="tag" target="_blank">可变参数模板</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%ae%8c%e7%be%8e%e8%bd%ac%e5%8f%91/" rel="tag" target="_blank">完美转发</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%a8%a1%e6%9d%bf/" rel="tag" target="_blank">模板</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/cpp11-v2-perfect-forward/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/cpp11-v2-perfect-forward/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/cpp11-v2-perfect-forward/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>写给已经会用 C++11 语法、但想把“能写”升级为“能解释编译器如何推导、标准库如何转发”的读者；读完后你能独立实现一个固定缓冲区的 emplace_back，并用构造计数验证它。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>看到 <code>T&amp;&amp;</code> 时，能判断它是不是转发引用，而不是凭名字猜。</li>
+<li>能用引用折叠推导左值/右值调用中的 <code>T</code>，并解释 <code>std::forward&lt;T&gt;</code> 为什么能保留值类别。</li>
+<li>能写出 C++11 的参数包展开与递归终止，不用 C++17 折叠表达式。</li>
+<li>能实现 <code>mini::make_unique</code> 与固定缓冲区版 <code>emplace_back</code>，并读懂构造、拷贝、移动计数。</li>
+<li>能指出 <code>forward</code>、<code>move</code>、参数包和 <code>emplace</code> 的常见误用及其原因。</li>
+</ul>
+<h2>先建立直觉：转发引用是“值类别的通道”</h2>
+<p>普通模板参数按值传递会丢掉引用；普通右值引用若模板参数不参与推导，就只能接右值。转发引用特殊在：函数模板写成 <code>T&amp;&amp;</code> 且 <code>T</code> 由调用推导时，编译器会把实参原本是左值还是右值记录进 <code>T</code>。参数 <code>x</code> 在函数体内虽然是个有名字的变量，但 <code>std::forward&lt;T&gt;(x)</code> 可以把“左值性/右值性”继续交给下一层。</p>
+<p>值类别不是数据类型。<code>std::forward</code> 不搬运对象，只做一次强制转换，让重载决议看到原本的类别；真正的拷贝或移动发生在下一层被选中的构造函数或赋值函数里。</p>
+<h2>从最小例子开始</h2>
+<p>先看只做转发的最小函数模板。它不拥有对象，只把参数交给 <code>sink</code>：</p>
+<pre><code class="language-cpp">template&lt;class T&gt;
+void relay(T&amp;&amp; x) {
+    sink(std::forward&lt;T&gt;(x));
+}</code></pre>
+<p>调用 <code>relay(a)</code>（<code>a</code> 是左值）时，若 <code>T=int</code>，形参就是 <code>int&amp;&amp;</code>，接不住左值；编译器只能让 <code>T=int&amp;</code>，形参类型经折叠成为 <code>int&amp;</code>。调用 <code>relay(42)</code> 时，<code>T=int</code>，形参是 <code>int&amp;&amp;</code>。<code>sink</code> 若分别有左值引用与右值引用重载，就会看到不同的值类别。</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-perfect-forward-diagram.png" alt="原理：编译器与标准库做了什么（示意图）" width="2000" height="1320" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：原理：编译器与标准库做了什么</figcaption></figure>
+<h2>原理：编译器与标准库做了什么</h2>
+<h3>推导、折叠与改写</h3>
+<p>语言标准给出的核心规则有两条：转发引用遇到左值实参时，模板参数推导为 <code>U&amp;</code>；遇到右值实参时，推导为 <code>U</code>。随后引用折叠把 <code>&amp; + &amp;&amp;</code> 变成 <code>&amp;</code>，把 <code>&amp;&amp; + &amp;&amp;</code> 变成 <code>&amp;&amp;</code>。因此同一份模板源码，会被编译器实例化成不同签名的函数。</p>
+<pre><code class="language-cpp">template&lt;class T&gt;
+void relay(T&amp;&amp; x) { sink(std::forward&lt;T&gt;(x)); }
+
+// 下面是展开后的等价示意，不是要求你手写特化。
+
+// 对左值 a：
+void relay&lt;int&amp;&gt;(int&amp; x) {
+    sink(static_cast&lt;int&amp;&gt;(x));
+}
+
+// 对右值 42：
+void relay&lt;int&gt;(int&amp;&amp; x) {
+    sink(static_cast&lt;int&amp;&amp;&gt;(x));
+}</code></pre>
+<p><code>std::forward&lt;T&gt;</code> 的语言效果可以理解为返回 <code>static_cast&lt;T&amp;&amp;&gt;(x)</code>；常见标准库实现就是这一行强制转换。关键不在转换语法，而在 <code>T</code> 已经保存了原始值类别：<code>T</code> 为 <code>U&amp;</code> 时，<code>T&amp;&amp;</code> 折叠成 <code>U&amp;</code>；<code>T</code> 为 <code>U</code> 时，<code>T&amp;&amp;</code> 就是 <code>U&amp;&amp;</code>。所以 forward 是“有条件”的。</p>
+<p><code>std::move(x)</code> 则先去掉引用，再加 <code>&amp;&amp;</code>，无条件得到右值。它不移动任何字节，只让重载决议选择移动构造或移动赋值。对左值调用 move，等于把左值伪装成右值；对左值调用 forward，则仍可能得到左值。</p>
+<h3>参数包与调用链</h3>
+<p>可变参数模板用 <code>template&lt;class... Ts&gt;</code> 声明类型包，用 <code>Ts&amp;&amp;... args</code> 声明函数参数包；<code>sizeof...(Ts)</code> 在编译期得到元素个数。包展开要求模式后面跟省略号，例如 <code>std::forward&lt;Args&gt;(args)...</code> 会为每个参数生成一次 forward。C++11 没有折叠表达式，常见两种展开手法是递归到空包终止，或借助 <code>initializer_list</code> 的顺序展开。</p>
+<pre><code class="language-cpp">// 递归版的核心形态
+void consume_all() {}
+
+template&lt;class T, class... Rest&gt;
+void consume_all(T&amp;&amp; first, Rest&amp;&amp;... rest) {
+    consume(std::forward&lt;T&gt;(first));
+    consume_all(std::forward&lt;Rest&gt;(rest)...);
+}
+
+// initializer_list 展开
+template&lt;class... Ts&gt;
+void consume_all_pack(Ts&amp;&amp;... xs) {
+    int expand[] = {0, (consume(std::forward&lt;Ts&gt;(xs)), 0)...};
+    (void)expand;
+}</code></pre>
+<p>递归版每层取走第一个参数，剩余参数继续递归；空包时选择无参基函数。数组展开版把每个调用包进逗号表达式，再放进初始化列表，借初始化顺序逐项展开。</p>
+</p>
+<p>真正的容器里，存储通常由分配器提供。<code>emplace_back</code> 把 <code>args...</code> 原样转发给 <code>allocator_traits&lt;A&gt;::construct</code> 或等价构造步骤，在 <code>data()+size()</code> 指向的已分配、未构造区域上直接构造 <code>T</code>；常见实现最终就是 placement new。调用链可以写成：<code>emplace_back(42)</code> → <code>Args=int</code>、参数类型为 <code>int&amp;&amp;</code> → <code>forward&lt;int&gt;(arg)</code> → placement new 到槽位 → <code>T(int)</code> 构造函数。</p>
+<p>内存里先是一段原始字节和记录已构造个数的 <code>size</code>；构造后该槽位才成为 <code>T</code> 对象，<code>size</code> 加一。收益是省掉“先构造临时 T 再移动进容器”的一步；代价是模板实例化、可能的代码膨胀，以及转发引用可能参与重载竞争。若参数本来就是 T 右值，<code>push_back</code> 也只多一次移动，emplace 不是永远更快。</p>
+<p>如果 T 的构造函数自己按值接收参数，那么参数内部的拷贝或移动仍会发生；完美转发只保证容器这一层不额外造 T。</p>
+</p>
+<details>
+<summary>先想 10 秒：为什么 relay(a) 里 T 是 int&amp;，而不是 int？</summary>
+<p>因为 <code>a</code> 是左值。若 <code>T=int</code>，<code>T&amp;&amp;</code> 只能是 <code>int&amp;&amp;</code>，接不住左值；编译器让 <code>T=int&amp;</code>，再通过引用折叠把形参变成 <code>int&amp;</code>。原始值类别被编码在 T 里。</p>
+</details>
+<h2>自己动手：实现一个简化版</h2>
+<p>下面用固定容量 raw buffer 模拟 vector 的存储，实现 <code>mini::make_unique</code> 与 <code>MiniVector::emplace_back</code>。代码保持 C++11，打印构造、拷贝、移动次数；<code>push_back</code> 的两种重载保留下来，便于对照路径。</p>
+<pre><code class="language-cpp">#include &lt;cstddef&gt;
+#include &lt;iostream&gt;
+#include &lt;memory&gt;
+#include &lt;new&gt;
+#include &lt;stdexcept&gt;
+#include &lt;type_traits&gt;
+#include &lt;utility&gt;
+
+namespace mini {
+
+struct Tracked {
+    static int ctor;
+    static int copy;
+    static int move;
+    int value;
+
+    explicit Tracked(int v) : value(v) { ++ctor; }
+    Tracked(const Tracked&amp; other) : value(other.value) { ++copy; }
+    Tracked(Tracked&amp;&amp; other) noexcept : value(other.value) { ++move; }
+
+    static void reset() { ctor = copy = move = 0; }
+    static void dump(const char* tag) {
+        std::cout &lt;&lt; tag &lt;&lt; ": ctor=" &lt;&lt; ctor
+                  &lt;&lt; ", copy=" &lt;&lt; copy
+                  &lt;&lt; ", move=" &lt;&lt; move &lt;&lt; '\n';
+    }
+};
+
+int Tracked::ctor = 0;
+int Tracked::copy = 0;
+int Tracked::move = 0;
+
+template&lt;class T, class... Args&gt;
+std::unique_ptr&lt;T&gt; make_unique(Args&amp;&amp;... args) {
+    return std::unique_ptr&lt;T&gt;(new T(std::forward&lt;Args&gt;(args)...));
+}
+
+template&lt;class T, std::size_t N&gt;
+class MiniVector {
+public:
+    MiniVector() : size_(0) {}
+    ~MiniVector() { clear(); }
+
+    MiniVector(const MiniVector&amp;) = delete;
+    MiniVector&amp; operator=(const MiniVector&amp;) = delete;
+
+    template&lt;class... Args&gt;
+    T&amp; emplace_back(Args&amp;&amp;... args) {
+        ensure_room();
+        void* where = static_cast&lt;void*&gt;(&amp;buf_[size_]);
+        T* obj = new (where) T(std::forward&lt;Args&gt;(args)...);
+        ++size_;
+        return *obj;
+    }
+
+    void push_back(const T&amp; value) {
+        ensure_room();
+        new (static_cast&lt;void*&gt;(&amp;buf_[size_])) T(value);
+        ++size_;
+    }
+
+    void push_back(T&amp;&amp; value) {
+        ensure_room();
+        new (static_cast&lt;void*&gt;(&amp;buf_[size_])) T(std::move(value));
+        ++size_;
+    }
+
+private:
+    void ensure_room() {
+        if (size_ == N) {
+            throw std::length_error("MiniVector is full");
+        }
+    }
+
+    void clear() {
+        for (std::size_t i = 0; i &lt; size_; ++i) {
+            T* p = reinterpret_cast&lt;T*&gt;(&amp;buf_[i]);
+            p-&gt;~T();
+        }
+        size_ = 0;
+    }
+
+    typename std::aligned_storage&lt;sizeof(T), alignof(T)&gt;::type buf_[N];
+    std::size_t size_;
+};
+
+} // namespace mini
+
+int main() {
+    typedef mini::Tracked T;
+
+    mini::Tracked::reset();
+    {
+        std::unique_ptr&lt;T&gt; p = mini::make_unique&lt;T&gt;(7);
+        mini::Tracked::dump("make_unique");
+    }
+
+    mini::Tracked::reset();
+    {
+        mini::MiniVector&lt;T, 4&gt; v;
+        T a(1);
+        v.push_back(a);
+        mini::Tracked::dump("push_back(lvalue)");
+    }
+
+    mini::Tracked::reset();
+    {
+        mini::MiniVector&lt;T, 4&gt; v;
+        v.push_back(T(2));
+        mini::Tracked::dump("push_back(rvalue)");
+    }
+
+    mini::Tracked::reset();
+    {
+        mini::MiniVector&lt;T, 4&gt; v;
+        v.emplace_back(3);
+        mini::Tracked::dump("emplace_back(int)");
+    }
+
+    mini::Tracked::reset();
+    {
+        mini::MiniVector&lt;T, 4&gt; v;
+        T a(4);
+        v.emplace_back(a);
+        mini::Tracked::dump("emplace_back(lvalue)");
+    }
+}</code></pre>
+<p>预期输出：</p>
+<pre><code class="language-cpp">make_unique: ctor=1, copy=0, move=0
+push_back(lvalue): ctor=1, copy=1, move=0
+push_back(rvalue): ctor=1, copy=0, move=1
+emplace_back(int): ctor=1, copy=0, move=0
+emplace_back(lvalue): ctor=1, copy=1, move=0</code></pre>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>对象：std::move</th>
+<th>对象：std::forward</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>作用</td>
+<td>无条件把实参转成右值</td>
+<td>按显式模板实参 T 还原值类别</td>
+</tr>
+<tr>
+<td>常见实现</td>
+<td><code>static_cast&lt;remove_reference&lt;T&gt;::type&amp;&amp;&gt;(t)</code></td>
+<td><code>static_cast&lt;T&amp;&amp;&gt;(t)</code></td>
+</tr>
+<tr>
+<td>接左值</td>
+<td>也变右值，可能被移动</td>
+<td>T 为左值引用时仍是左值</td>
+</tr>
+<tr>
+<td>接右值</td>
+<td>仍是右值</td>
+<td>T 为非引用类型时仍是右值</td>
+</tr>
+<tr>
+<td>典型位置</td>
+<td>明确要交出所有权或最后一次使用</td>
+<td>转发引用向下传递参数</td>
+</tr>
+<tr>
+<td>是否移动对象</td>
+<td>不移动，只改值类别</td>
+<td>不移动，只改值类别</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：move 无条件，forward 看 T；push 先有对象，emplace 就地长出来。</p>
+<h2>对比：std::move 与 std::forward、push_back 与 emplace_back</h2>
+<p>先抓住两个轴：值类别是否由 <code>T</code> 决定；对象是在容器外先成形，还是在容器内直接成形。move 适合“我确定不再需要这个对象”的场合；forward 适合“我不知道调用者给了左值还是右值，只知道要原样传下去”。push_back 的实参必须已经是 T，或能隐式转成 T；emplace_back 接受构造 T 的任意实参，所以 explicit 构造也能被直接调用。</p>
+</p>
+<p>再用计数看：<code>push_back(T(2))</code> 是 1 次 T 构造加 1 次移动；<code>emplace_back(2)</code> 是 1 次 T 构造。若直接 <code>push_back(std::move(existing))</code>，两者都只多一次移动，差距没有想象中大。</p>
+<h2>易错点：先错后对</h2>
+<ol>
+<li>对非转发引用使用 forward。判断标准不是拼写，而是 <code>T</code> 是否在函数模板中被推导；<code>void f(std::string&amp;&amp;)</code> 只接右值，<code>std::forward&lt;std::string&gt;</code> 不会让它恢复左值。更常见的错误是在按值参数 <code>template&lt;class T&gt; void f(T x)</code> 里写 <code>forward&lt;T&gt;(x)</code>，把局部副本当右值。</li>
+<li>对转发引用使用 move。写 <code>sink(std::move(x))</code> 会把左值也送成右值，下一层可能搬走调用者的资源；应写 <code>sink(std::forward&lt;T&gt;(x))</code>。</li>
+<li>参数包展开位置不对。正确形态是 <code>std::forward&lt;Args&gt;(args)...</code>；把省略号放进模板实参，或拆散成对模式，通常直接编译失败。</li>
+</p>
+<li>C++11 的函数实参求值顺序未指定。<code>emplace_back(f(), g())</code> 中 f、g 谁先谁后不可依赖；有副作用就拆成临时变量。</li>
+</p>
+<li>以为 emplace 只会更安全。<code>emplace_back</code> 做直接初始化，会考虑 explicit 构造函数：<code>push_back(1)</code> 可能因 explicit 而拒绝，<code>emplace_back(1)</code> 却可能接受。写泛型包装时，转发引用还可能抢走本应走拷贝或移动的重载。</li>
+</ol>
+<details>
+<summary>先想 10 秒：emplace_back 一定比 push_back 快吗？</summary>
+<p>不一定。参数已经是 T 右值时，push_back 只多一次移动，emplace 也要在槽位构造；真正省下的是“非 T 实参先隐式转成 T 临时对象”的那一步。若发生扩容，两者都要搬移旧元素。</p>
+</details>
+<h2>边界与现代 C++</h2>
+<ul>
+<li><code>std::make_unique</code> 是 C++14 才进入标准的设施；这里的 <code>mini::make_unique</code> 只用于演示完美转发。</li>
+<li>C++17 的折叠表达式可以直接写 <code>(consume(std::forward&lt;Ts&gt;(xs)), ...)</code>，省掉递归和数组展开；C++17 还强化了复制消除，构造计数可能与本例不同。</li>
+<li>C++20 的 concepts 与 requires 可以约束转发引用，避免它抢走不该接的重载；C++11 只能用 <code>enable_if</code> 等 SFINAE 手法。</li>
+</p>
+<li>真实标准库的 vector 还要处理分配器、扩容与异常安全；常见实现通过 <code>allocator_traits::construct</code> 构造元素，是否直接 placement new 属于实现策略。</li>
+</p>
+<li>本文的 MiniVector 不扩容、不处理异常回滚，只展示核心机制；不要把示例计数当成所有标准库实现的固定行为。</li>
+</ul>
+<h2>一句话记住</h2>
+<blockquote>
+<p><code>T&amp;&amp;</code> 只有在推导时才是转发引用；<code>T</code> 记住值类别，<code>forward&lt;T&gt;</code> 把它原样交出去，<code>emplace_back</code> 再把这份原样直接送进 placement new。</p>
+</blockquote>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://stroustrup.com/C++11FAQ.html">Stroustrup: C++11 FAQ</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/reference">cppreference：引用与引用折叠</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/utility/forward">cppreference：std::forward</a></li>
+</p>
+<li><a href="https://zh.cppreference.com/w/cpp/language/parameter_pack">cppreference：参数包</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/container/vector/emplace_back">cppreference：vector::emplace_back</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/memory/unique_ptr/make_unique">cppreference：make_unique</a></li>
+</ul>
+<p>其他参考：<a href="https://zhuanlan.zhihu.com/p/139515439" target="_blank" rel="noopener">知乎《C++11 新特性》</a>；<a href="https://github.com/YingnanHan/Analysis-of-the-Core-Features-of-Modern-C-Language/blob/main/03.05%20lambda%E8%A1%A8%E8%BE%BE%E5%BC%8F%E4%B8%AD%E7%9A%84%E7%B1%BB%E5%9E%8B%E6%8E%A8%E5%AF%BC/%E6%BA%90.cpp" target="_blank" rel="noopener">GitHub：lambda 表达式中的类型推导（源.cpp）</a>。</p>
+</p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/?p=48622），并保留原文链接。</p>
+</div>
+</p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/cpp11-v2-perfect-forward/" title="完美转发与可变参数模板：std::forward、参数包展开与手写 emplace_back" target="_blank" rel="external">https://www.pingquan.vip/cpp11-v2-perfect-forward/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48622/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48622/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48623/" title="std::function 的类型擦除：虚表、控制块与手写 mini_function"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48621/" title="右值引用与移动语义：引用折叠、std::move 的真相与手写 movable buffer"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

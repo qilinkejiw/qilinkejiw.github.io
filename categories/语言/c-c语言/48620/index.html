@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>auto 与 decltype 的推导规则：编译器在编译期做了什么 | 麒麟科技</title>
+  <meta name="description" content="学完你能做什么 判断 auto、auto&amp;、const auto&amp;、auto&amp;&amp; 各推导出什么，并说清 const、引用、数组和函数发生了什么。 用“声明类型”和“表达式值类别”两条线…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="auto 与 decltype 的推导规则：编译器在编译期做了什么">
+  <meta property="og:url" content="https://www.pingquan.vip/cpp11-v2-auto-decltype/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="学完你能做什么 判断 auto、auto&amp;、const auto&amp;、auto&amp;&amp; 各推导出什么，并说清 const、引用、数组和函数发生了什么。 用“声明类型”和“表达式值类别”两条线…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/cpp11-v2-auto-decltype/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-auto-decltype-diagram.png">
+  <meta property="article:published_time" content="2021-06-22T09:00:00">
+  <meta property="article:modified_time" content="2026-10-29T09:59:00">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="auto">
+  <meta property="article:tag" content="C++11">
+  <meta property="article:tag" content="decltype">
+  <meta property="article:tag" content="模板">
+  <meta property="article:tag" content="类型推导">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-auto-decltype-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-48620" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/cpp11-v2-auto-decltype/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">auto 与 decltype 的推导规则：编译器在编译期做了什么</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/cpp11-v2-auto-decltype/" target="_blank">
+            <time datetime="2021-06-22T09:00:00" itemprop="datePublished">2021-06-22</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/auto/" rel="tag" target="_blank">auto</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c11/" rel="tag" target="_blank">C++11</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/decltype/" rel="tag" target="_blank">decltype</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%a8%a1%e6%9d%bf/" rel="tag" target="_blank">模板</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%b1%bb%e5%9e%8b%e6%8e%a8%e5%af%bc/" rel="tag" target="_blank">类型推导</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/cpp11-v2-auto-decltype/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/cpp11-v2-auto-decltype/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/cpp11-v2-auto-decltype/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>写给已经会写 C++11、但想把“类型从哪里来”弄明白的读者：读完你能解释常见 auto/decltype 写法，并亲手做出编译期类型探测工具。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>判断 <code>auto</code>、<code>auto&amp;</code>、<code>const auto&amp;</code>、<code>auto&amp;&amp;</code> 各推导出什么，并说清 const、引用、数组和函数发生了什么。</li>
+</p>
+<li>用“声明类型”和“表达式值类别”两条线索解释 <code>decltype(x)</code> 与 <code>decltype((x))</code>。</li>
+<li>指出 C++11 的 <code>auto x{1}</code> 与 C++17 的版本边界。</li>
+<li>写出 <code>type_tag</code>、deduce 重载和基于 <code>declval</code> 的 traits，并用静态断言验证结论。</li>
+</ul>
+<h2>先建立直觉：类型是编译期算出来的答案</h2>
+<p><code>auto</code> 和 <code>decltype</code> 都不是运行时函数。可以把编译器想成一位阅卷人：它读声明、建符号表，再对初始化表达式或 <code>decltype</code> 的操作数求“类型答案”。<code>auto</code> 问的是“若按模板参数来填，这里应填什么”；<code>decltype</code> 问的是“这个表达式的类型是什么，值类别又是什么”。</p>
+<p>这里的“类型”不会像整数那样存进变量。普通对象里只有值；引用在常见实现里可能表示为地址；类型本身主要活在编译器的语法树、符号表和模板实例中。因此代价主要花在编译期：模板实例化、重载解析和错误诊断，而不是运行时的一次函数调用。</p>
+</p>
+<h2>从最小例子开始</h2>
+<pre><code class="language-cpp">int x = 7;
+const int cx = 9;
+auto a = cx;            // int
+auto&amp; b = cx;           // const int&amp;
+auto&amp;&amp; c = x;            // int&amp;
+decltype(x) d = 0;      // int
+decltype((x)) e = x;    // int&amp;
+</code></pre>
+<p>片段中，<code>cx</code> 是 <code>const int</code>。<code>auto a = cx</code> 按值拿走一个副本，丢掉顶层 const，所以 <code>a</code> 是 <code>int</code>；<code>auto&amp; b = cx</code> 保留 const，得到 <code>const int&amp;</code>。<code>decltype(x)</code> 看的是变量声明，答案是 <code>int</code>；<code>decltype((x))</code> 看的是加了括号的表达式，而具名变量作表达式是左值，所以得到 <code>int&amp;</code>。这两个操作数都不会被求值。</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-auto-decltype-diagram.png" alt="原理：编译器与标准库做了什么（示意图）" width="2000" height="1240" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：原理：编译器与标准库做了什么</figcaption></figure>
+<h2>原理：编译器与标准库做了什么</h2>
+<p>先分清三层：语言标准规定“应推出哪个类型”；编译器怎样表示 AST（抽象语法树）、是否生成临时模板，是常见实现；标准库 traits（类型特征）是调用编译器内建，还是用 SFINAE（替换失败不是错误）拼出来，是实现策略。</p>
+<h3>auto：占位符套用模板实参推导</h3>
+<p>标准规定 <code>auto</code> 的推导规则与模板实参推导一致。<code>auto x = e;</code> 可理解为先用一个按值形参 <code>template&lt;class T&gt; void probe(T);</code> 接收 e，求出 T，再声明 T x；<code>auto&amp; x = e;</code> 对应形参 <code>T&amp;</code>。编译器内部通常只把它当作占位类型，在语义分析时求解，不必真的生成那个函数模板。</p>
+<p>按值推导会丢掉顶层 const/volatile（修饰对象本身的限定）和引用，因为副本是独立对象；数组退化为指向首元素的指针，函数退化为函数指针。<code>auto&amp;</code> 用引用形参去匹配，既保留引用也保留 const；<code>const auto&amp;</code> 还能绑定临时量，临时量的生命周期随该引用延长。<code>auto&amp;&amp;</code> 在变量声明的推导上下文里是转发引用（能根据实参保持左值/右值属性）：实参是左值时，推导出的 T 是 U&amp;，套上 T&amp;&amp; 后引用折叠为 U&amp;；实参是右值时，T 是 U，结果是 U&amp;&amp;。</p>
+<details>
+<summary>先想 10 秒：auto&amp;&amp; 一定是右值引用吗？</summary>
+<p>不一定。它和具体实参有关：<code>int x; auto&amp;&amp; r = x;</code> 中 r 是 <code>int&amp;</code>；只有右值初始化时才是 <code>int&amp;&amp;</code>。</p>
+</details>
+<p><code>auto</code> 只是把类型求解搬到编译期，初始化表达式该执行仍会执行：<code>auto y = f();</code> 中 f 的调用照常发生，<code>decltype</code> 的操作数才不求值。</p>
+</p>
+<p>花括号还有一条 C++11 特有规则：<code>auto x{1}</code> 与 <code>auto x = {1}</code> 都推出 <code>std::initializer_list&lt;int&gt;</code>。C++17 改成 <code>auto x{1}</code> 推出 <code>int</code>，而 <code>auto x = {1}</code> 仍是 initializer_list；多元素花括号仍是 initializer_list。这就是“代码没改，标准版本一换结果就变”的边界。</p>
+<h3>decltype：先看声明形态，再看值类别</h3>
+<p><code>decltype</code> 的操作数不被求值。若操作数是未加括号的 id-expression（直接写变量名或成员名的那类表达式）或未加括号的成员访问，结果就是它声明时的类型；其它表达式则按值类别决定：lvalue 得 T&amp;，xvalue 得 T&amp;&amp;，prvalue 得 T。这里的 lvalue 可粗略看作有身份、能取地址的表达式；xvalue 是即将失效、可被移动的表达式；prvalue 是纯右值或临时结果。</p>
+</p>
+<p>于是 <code>int x</code> 时，<code>decltype(x)</code> 是 int，<code>decltype((x))</code> 是 int&amp;；<code>decltype(s.m)</code> 是成员声明类型，<code>decltype((s.m))</code> 往往带上引用。</p>
+<details>
+<summary>先想 10 秒：为什么多一对括号就变了？</summary>
+<p>因为 <code>decltype</code> 先辨认语法形态。裸变量名走“声明类型”通道；加上括号后就是普通表达式，按左值/右值通道处理，而具名变量作表达式是左值，所以出现 T&amp;。</p>
+</details>
+<p>常见流程是：解析源文件构建 AST，查符号表，做模板推导与重载解析，再类型检查、生成中间表示；<code>auto</code> 等待占位类型的解，<code>decltype</code> 直接计算表达式类型和值类别。标准库的 <code>std::declval&lt;T&gt;()</code> 通常只有声明没有定义，专门用于 <code>decltype</code> 这样的不求值上下文；<code>std::is_assignable</code> 等 traits 常见实现会调用编译器内建，也可用 SFINAE 模拟。用 <code>typeid(T).name()</code> 打印类型名虽然方便调试，但返回字符串是实现定义的，不可移植，不能拿来决定业务逻辑。</p>
+<h2>自己动手：实现一个简化版</h2>
+<p>下面按 C++11 写一个完整程序：<code>type_tag</code> 把常见类型映射成人能读的标签，<code>deduce_value</code>、<code>deduce_lref</code>、<code>deduce_fwd</code> 复现三种匹配方式；<code>mini::declval</code> 只声明不定义，traits 在 <code>decltype</code> 里试探表达式是否合法。标签字符串是我们自己起的，真实类型由编译器实例化决定。</p>
+<pre><code class="language-cpp">#include &lt;initializer_list&gt;
+#include &lt;iostream&gt;
+#include &lt;type_traits&gt;
+#include &lt;vector&gt;
+
+template&lt;class T&gt;
+struct type_tag {
+    static const char* name() { return "未知类型"; }
+};
+
+template&lt;&gt; struct type_tag&lt;int&gt; {
+    static const char* name() { return "int"; }
+};
+template&lt;&gt; struct type_tag&lt;const int&gt; {
+    static const char* name() { return "const int"; }
+};
+template&lt;&gt; struct type_tag&lt;int&amp;&gt; {
+    static const char* name() { return "int&amp;"; }
+};
+template&lt;&gt; struct type_tag&lt;const int&amp;&gt; {
+    static const char* name() { return "const int&amp;"; }
+};
+template&lt;&gt; struct type_tag&lt;int&amp;&amp;&gt; {
+    static const char* name() { return "int&amp;&amp;"; }
+};
+template&lt;&gt; struct type_tag&lt;int*&gt; {
+    static const char* name() { return "int*"; }
+};
+template&lt;&gt; struct type_tag&lt;int (*)(int)&gt; {
+    static const char* name() { return "int(*)(int)"; }
+};
+template&lt;&gt; struct type_tag&lt;std::initializer_list&lt;int&gt; &gt; {
+    static const char* name() { return "std::initializer_list&lt;int&gt;"; }
+};
+template&lt;&gt; struct type_tag&lt;std::vector&lt;bool&gt;::reference&gt; {
+    static const char* name() { return "std::vector&lt;bool&gt;::reference"; }
+};
+
+template&lt;class T&gt; const char* deduce_value(T) {
+    return type_tag&lt;T&gt;::name();
+}
+template&lt;class T&gt; const char* deduce_lref(T&amp;) {
+    return type_tag&lt;T&amp;&gt;::name();
+}
+template&lt;class T&gt; const char* deduce_fwd(T&amp;&amp;) {
+    return type_tag&lt;T&amp;&amp;&gt;::name();
+}
+
+namespace mini {
+template&lt;class T&gt; T&amp;&amp; declval();
+
+template&lt;class T, class U&gt;
+struct is_assignable {
+    template&lt;class X, class Y&gt;
+    static auto test(int) -&gt; decltype(declval&lt;X&gt;() = declval&lt;Y&gt;(),
+                                      std::true_type());
+    template&lt;class, class&gt;
+    static std::false_type test(...);
+    static const bool value = decltype(test&lt;T, U&gt;(0))::value;
+};
+
+template&lt;class T&gt;
+struct is_copy_constructible {
+    template&lt;class U&gt;
+    static auto test(int) -&gt; decltype(U(declval&lt;const U&amp;&gt;()),
+                                      std::true_type());
+    template&lt;class&gt;
+    static std::false_type test(...);
+    static const bool value = decltype(test&lt;T&gt;(0))::value;
+};
+}
+
+struct Locked {
+    Locked() {}
+    Locked(const Locked&amp;) = delete;
+};
+
+int plus_one(int v) { return v + 1; }
+
+int main() {
+    int x = 7;
+    const int cx = 9;
+    int&amp; rx = x;
+    int data[3] = {0, 1, 2};
+    std::vector&lt;bool&gt; bits(1, true);
+
+    auto by_value = rx;
+    auto&amp; by_ref = x;
+    const auto&amp; c_ref = 11;
+    auto&amp;&amp; fwd_l = x;
+    auto&amp;&amp; fwd_r = 12;
+    auto list_copy = {1, 2};
+    auto list_direct{1};
+    auto p = data;
+    auto fp = plus_one;
+    auto bit = bits[0];
+
+    std::cout &lt;&lt; "auto 值: " &lt;&lt; type_tag&lt;decltype(by_value)&gt;::name() &lt;&lt; '\n';
+    std::cout &lt;&lt; "auto&amp;: " &lt;&lt; type_tag&lt;decltype(by_ref)&gt;::name() &lt;&lt; '\n';
+    std::cout &lt;&lt; "const auto&amp;: " &lt;&lt; type_tag&lt;decltype(c_ref)&gt;::name() &lt;&lt; '\n';
+    std::cout &lt;&lt; "auto&amp;&amp; 左值: " &lt;&lt; type_tag&lt;decltype(fwd_l)&gt;::name() &lt;&lt; '\n';
+    std::cout &lt;&lt; "auto&amp;&amp; 右值: " &lt;&lt; type_tag&lt;decltype(fwd_r)&gt;::name() &lt;&lt; '\n';
+    std::cout &lt;&lt; "auto{1,2}: " &lt;&lt; type_tag&lt;decltype(list_copy)&gt;::name() &lt;&lt; '\n';
+    std::cout &lt;&lt; "auto{1}: " &lt;&lt; type_tag&lt;decltype(list_direct)&gt;::name() &lt;&lt; '\n';
+    std::cout &lt;&lt; "数组: " &lt;&lt; type_tag&lt;decltype(p)&gt;::name() &lt;&lt; '\n';
+    std::cout &lt;&lt; "函数: " &lt;&lt; type_tag&lt;decltype(fp)&gt;::name() &lt;&lt; '\n';
+    std::cout &lt;&lt; "decltype(x): " &lt;&lt; type_tag&lt;decltype(x)&gt;::name() &lt;&lt; '\n';
+    std::cout &lt;&lt; "decltype((x)): " &lt;&lt; type_tag&lt;decltype((x))&gt;::name() &lt;&lt; '\n';
+    std::cout &lt;&lt; "decltype(cx): " &lt;&lt; type_tag&lt;decltype(cx)&gt;::name() &lt;&lt; '\n';
+    std::cout &lt;&lt; "decltype((cx)): " &lt;&lt; type_tag&lt;decltype((cx))&gt;::name() &lt;&lt; '\n';
+    std::cout &lt;&lt; "std::vector&lt;bool&gt; 元素: "
+              &lt;&lt; type_tag&lt;decltype(bit)&gt;::name() &lt;&lt; '\n';
+    std::cout &lt;&lt; "deduce_value(cx): " &lt;&lt; deduce_value(cx) &lt;&lt; '\n';
+    std::cout &lt;&lt; "deduce_lref(cx): " &lt;&lt; deduce_lref(cx) &lt;&lt; '\n';
+    std::cout &lt;&lt; "deduce_fwd(x): " &lt;&lt; deduce_fwd(x) &lt;&lt; '\n';
+    std::cout &lt;&lt; "deduce_fwd(3): " &lt;&lt; deduce_fwd(3) &lt;&lt; '\n';
+
+    static_assert(mini::is_assignable&lt;int&amp;, int&gt;::value, "int&amp; = int");
+    static_assert(!mini::is_assignable&lt;const int&amp;, int&gt;::value,
+                  "const int&amp; = int 应失败");
+    static_assert(mini::is_copy_constructible&lt;int&gt;::value, "int 可复制");
+    static_assert(!mini::is_copy_constructible&lt;Locked&gt;::value,
+                  "Locked 不可复制");
+
+    std::cout &lt;&lt; std::boolalpha;
+    std::cout &lt;&lt; "is_assignable&lt;int&amp;,int&gt;: "
+              &lt;&lt; mini::is_assignable&lt;int&amp;, int&gt;::value &lt;&lt; '\n';
+    std::cout &lt;&lt; "is_assignable&lt;const int&amp;,int&gt;: "
+              &lt;&lt; mini::is_assignable&lt;const int&amp;, int&gt;::value &lt;&lt; '\n';
+    std::cout &lt;&lt; "is_copy_constructible&lt;int&gt;: "
+              &lt;&lt; mini::is_copy_constructible&lt;int&gt;::value &lt;&lt; '\n';
+    std::cout &lt;&lt; "is_copy_constructible&lt;Locked&gt;: "
+              &lt;&lt; mini::is_copy_constructible&lt;Locked&gt;::value &lt;&lt; '\n';
+}
+</code></pre>
+<p>预期输出（C++11 规则下）：</p>
+</p>
+<pre><code class="language-cpp">auto 值: int
+auto&amp;: int&amp;
+const auto&amp;: const int&amp;
+auto&amp;&amp; 左值: int&amp;
+auto&amp;&amp; 右值: int&amp;&amp;
+auto{1,2}: std::initializer_list&lt;int&gt;
+auto{1}: std::initializer_list&lt;int&gt;
+数组: int*
+函数: int(*)(int)
+decltype(x): int
+decltype((x)): int&amp;
+decltype(cx): const int
+decltype((cx)): const int&amp;
+std::vector&lt;bool&gt; 元素: std::vector&lt;bool&gt;::reference
+deduce_value(cx): int
+deduce_lref(cx): const int&amp;
+deduce_fwd(x): int&amp;
+deduce_fwd(3): int&amp;&amp;
+is_assignable&lt;int&amp;,int&gt;: true
+is_assignable&lt;const int&amp;,int&gt;: false
+is_copy_constructible&lt;int&gt;: true
+is_copy_constructible&lt;Locked&gt;: false
+</code></pre>
+<p>最后四个 <code>static_assert</code> 在编译期通过，说明 traits 的答案不是运行时查表；程序运行时只是把事先实例化的标签打印出来。<code>decltype</code> 和 <code>declval</code> 的操作数都没有真实求值。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>auto</th>
+<th>decltype</th>
+<th>模板参数推导</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>输入形态</td>
+<td>占位符 + 初始化表达式</td>
+<td>一个表达式或名字</td>
+<td>实参 + 形参模式</td>
+</tr>
+<tr>
+<td>顶层 const / 引用</td>
+<td>auto 按值丢弃；auto&amp; 保留</td>
+<td>未加括号的 id-expression 取声明类型</td>
+<td>按值形参丢弃；引用形参保留</td>
+</tr>
+<tr>
+<td>数组 / 函数</td>
+<td>auto 按值退化为指针；auto&amp; 仍为引用</td>
+<td>按声明或表达式的真实类型</td>
+<td>按值退化；引用形参不退化</td>
+</tr>
+<tr>
+<td>值类别</td>
+<td>不直接出现在结果中</td>
+<td>lvalue→T&amp;，xvalue→T&amp;&amp;，prvalue→T</td>
+<td>由实参和形参共同决定</td>
+</tr>
+<tr>
+<td>花括号</td>
+<td>C++11 中 auto x{1} 为 std::initializer_list&lt;int&gt;；C++17 改为 int</td>
+<td>花括号列表不能直接作为 decltype 操作数</td>
+<td>通常无法单独推导；initializer_list 形参有特殊规则</td>
+</tr>
+<tr>
+<td>何时用</td>
+<td>局部变量、范围 for、简化长类型</td>
+<td>traits、精确取表达式类型、转发</td>
+<td>泛型函数、类模板与重载</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：auto 先按值净化，decltype 看声明也看值类别。</p>
+<h2>对比：auto、decltype 与模板参数推导</h2>
+<p>三者共享“从表达式看类型”的思想，但入口不同：<code>auto</code> 是声明中的占位符，<code>decltype</code> 是类型查询，模板参数推导服务于泛型实体。最实用的记忆是：按值的地方会净化，引用形参会保留，<code>decltype</code> 还额外报告值类别。</p>
+<h2>易错点：先错后对</h2>
+<p><strong>错：让 auto 从引用初始化，以为还是引用。</strong> 对：<code>T&amp; get(); auto y = get();</code> 中 y 是 T 的副本，不是 T&amp;，大对象会多一次拷贝；要别名写 <code>auto&amp;</code>，只读写 <code>const auto&amp;</code>。范围 for 里 <code>for (auto x : v)</code> 也逐元素拷贝，常改成 <code>for (const auto&amp; x : v)</code>。</p>
+<p><strong>错：以为 <code>auto b = vb[0];</code> 的 b 一定是 bool。</strong> 对：<code>std::vector&lt;bool&gt;</code> 是位压缩特化，<code>operator[]</code> 返回代理对象；auto 按值推得的是 <code>std::vector&lt;bool&gt;::reference</code> 这类代理，而不是 bool。代理能参与条件判断，但若接口要求 bool，就明确写 <code>bool b = vb[0];</code>；不要误以为 auto 会自动做用户定义转换。</p>
+<p><strong>错：在 C++11 里写 <code>auto f() { return 1; }</code> 或 <code>decltype(auto)</code>。</strong> 对：普通函数返回类型推导和 <code>decltype(auto)</code> 是 C++14 的能力；C++11 还要手写返回类型，也没有泛型 lambda 和初始化捕获。升级标准前，先确认目标编译器和构建参数，而不是把 C++14 写法当 C++11。</p>
+<h2>边界与现代 C++</h2>
+<p>C++14 补上普通函数的返回类型推导与 <code>decltype(auto)</code>，后者适合“原样保留引用和 const”的转发；C++17 调整了单元素花括号 auto 的规则；C++20 的简写函数模板让 auto 出现在参数位置，概念又进一步约束推导。跨版本代码要写清标准版本。</p>
+<p>还要记住：<code>auto</code> 的结果由标准规则决定，但引用是否真的占一个指针大小的存储、编译器是否把 trait 做成内建、<code>typeid</code> 的名字长什么样，都不该被当成跨平台契约。把“语言规则、常见实现、标准库策略”分开，才能解释为什么同一段代码在不同版本或不同实现上表现不同。</p>
+<h2>一句话记住</h2>
+<p>auto 是在问“按模板参数该怎么填”，decltype 是在问“这个表达式的声明类型和值类别是什么”；答案都在编译期产生。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://stroustrup.com/C++11FAQ.html">Stroustrup：C++11 FAQ</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/auto">cppreference：auto 说明符</a></li>
+</p>
+<li><a href="https://zh.cppreference.com/w/cpp/language/decltype">cppreference：decltype</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/template_argument_deduction">cppreference：模板实参推导</a></li>
+</p>
+<li><a href="https://zh.cppreference.com/w/cpp/utility/declval">cppreference：std::declval</a></li>
+</ul>
+<p>其他参考：<a href="https://zhuanlan.zhihu.com/p/139515439" target="_blank" rel="noopener">知乎《C++11 新特性》</a>；<a href="https://github.com/YingnanHan/Analysis-of-the-Core-Features-of-Modern-C-Language/blob/main/03.05%20lambda%E8%A1%A8%E8%BE%BE%E5%BC%8F%E4%B8%AD%E7%9A%84%E7%B1%BB%E5%9E%8B%E6%8E%A8%E5%AF%BC/%E6%BA%90.cpp" target="_blank" rel="noopener">GitHub：lambda 表达式中的类型推导（源.cpp）</a>。</p>
+</p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+</p>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/?p=48620），并保留原文链接。</p>
+</div>
+</p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/cpp11-v2-auto-decltype/" title="auto 与 decltype 的推导规则：编译器在编译期做了什么" target="_blank" rel="external">https://www.pingquan.vip/cpp11-v2-auto-decltype/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48620/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48620/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48621/" title="右值引用与移动语义：引用折叠、std::move 的真相与手写 movable buffer"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48619/" title="Lambda 表达式到底生成了什么：匿名类、闭包布局与手写脱糖"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>Rust 函数：参数、返回值与尾表达式 | 麒麟科技</title>
+  <meta name="description" content="这篇写给刚开始学 Rust、已经见过 let 和 println!，却对「函数最后一行为什么不加分号」感到疑惑的读者。建议按直觉、最小例子、原理、边界的顺序阅读，并对照本地 rustc 的输出理解报错。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Rust 函数：参数、返回值与尾表达式">
+  <meta property="og:url" content="https://www.pingquan.vip/8oh71o2f/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇写给刚开始学 Rust、已经见过 let 和 println!，却对「函数最后一行为什么不加分号」感到疑惑的读者。建议按直觉、最小例子、原理、边界的顺序阅读，并对照本地 rustc 的输出理解报错。">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/8oh71o2f/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/8oh71o2f-diagram-1.png">
+  <meta property="article:published_time" content="2016-11-08T09:00:00">
+  <meta property="article:modified_time" content="2026-11-26T13:49:25">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="网络基础">
+  <meta property="article:tag" content="计算机网络">
+  <meta property="article:tag" content="面试">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/8oh71o2f-diagram-1.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-3604" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/8oh71o2f/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">Rust 函数：参数、返回值与尾表达式</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/8oh71o2f/" target="_blank">
+            <time datetime="2016-11-08T09:00:00" itemprop="datePublished">2016-11-08</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bd%91%e7%bb%9c%e5%9f%ba%e7%a1%80/" rel="tag" target="_blank">网络基础</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e8%ae%a1%e7%ae%97%e6%9c%ba%e7%bd%91%e7%bb%9c/" rel="tag" target="_blank">计算机网络</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e9%9d%a2%e8%af%95/" rel="tag" target="_blank">面试</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/8oh71o2f/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/8oh71o2f/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/8oh71o2f/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇写给刚开始学 Rust、已经见过 <code>let</code> 和 <code>println!</code>，却对「函数最后一行为什么不加分号」感到疑惑的读者。建议按直觉、最小例子、原理、边界的顺序阅读，并对照本地 <code>rustc</code> 的输出理解报错。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能写出带入口函数 <code>main</code>、无参数函数和带参数函数的完整程序。</li>
+<li>能解释函数参数为什么必须写类型，而局部变量常常可以省略类型。</li>
+<li>能判断函数末尾的分号会不会改变返回值，并读懂相关编译错误。</li>
+<li>能说清表达式、语句、赋值和 <code>!</code> 类型之间的关系。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/8oh71o2f-diagram-1.png" alt="先建立直觉：函数是一张可重复调用的操作单（示意图）" width="2000" height="1080" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：函数是一张可重复调用的操作单</figcaption></figure>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>普通函数：<code>-&gt; ()</code> 或不写</th>
+<th>普通函数：<code>-&gt; T</code></th>
+<th>发散函数：<code>-&gt; !</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>是否正常返回</td>
+<td>正常返回</td>
+<td>正常返回</td>
+<td>永不正常返回</td>
+</tr>
+<tr>
+<td>交出的值</td>
+<td>空元组 <code>()</code></td>
+<td>类型为 <code>T</code> 的值</td>
+<td>没有值可交</td>
+</tr>
+<tr>
+<td>表达式位置</td>
+<td>可作 <code>()</code> 使用</td>
+<td>必须类型匹配</td>
+<td>可适配任意期望类型</td>
+</tr>
+<tr>
+<td>典型场景</td>
+<td>打印、修改状态</td>
+<td>计算并交付结果</td>
+<td><code>panic!</code>、无限循环</td>
+</tr>
+</tbody>
+</table>
+<p>要点：<code>()</code> 是“正常交回空元组”，<code>!</code> 是“这条路根本不会正常回来”，所以 <code>!</code> 能放进任何类型的位置。</p>
+</p>
+<h2>先建立直觉：函数是一张可重复调用的操作单</h2>
+<p>把函数想成一张写好的操作单：名字用来找到它，参数是这次要递进去的原料，花括号里的内容是步骤，返回值则是交给调用者的成品。需要时按名字叫它，递上参数，然后取回结果。</p>
+<p>一个可以直接运行的程序需要入口函数 <code>main</code>；库形式的 crate 则不一定需要它。下面是最小结构：</p>
+<pre data-no-enhance="1"><code class="language-rust">fn main() {
+    greet();
+}
+
+fn greet() {
+    println!("hello, Rust");
+}</code></pre>
+<p>预期输出：<code>hello, Rust</code>。<code>fn</code> 表示「这里声明一个函数」，后面依次是函数名、参数括号和函数体。即使没有参数，空括号也不能省；函数体由花括号包住。没有写返回类型的函数，默认交出空元组 <code>()</code>。</p>
+</p>
+<h2>从最简单的用法开始：参数、调用与类型标注</h2>
+<p>下面这个函数接收一个整数，再把分数打印出来：</p>
+<pre data-no-enhance="1"><code class="language-rust">fn show_score(score: i32) {
+    println!("score: {}", score);
+}
+
+fn main() {
+    show_score(42);
+}</code></pre>
+<p>预期输出：<code>score: 42</code>。参数的写法和 <code>let</code> 绑定相似：先写名字，冒号后写类型。声明函数时用逗号分隔多个参数，调用时也用逗号分隔实参：</p>
+<pre data-no-enhance="1"><code class="language-rust">fn main() {
+    print_sum(5, 6);
+}
+
+fn print_sum(x: i32, y: i32) {
+    println!("sum = {}", x + y);
+}</code></pre>
+<p>预期输出：<code>sum = 11</code>。注意，函数参数的类型不能像 <code>let n = 5;</code> 那样依赖初始值推算：</p>
+<pre data-no-enhance="1"><code class="language-rust">fn print_sum(x, y) {
+    println!("sum = {}", x + y);
+}</code></pre>
+<p>这段代码无法通过编译。不同版本的 <code>rustc</code> 文案略有差别：老版本可能提示在 <code>)</code> 前期待 <code>:</code> 或其他符号，新版本通常直接提示「期待类型，却遇到逗号」。变的只是错误文字，规则没有变：参数类型必须出现在签名里。</p>
+<p>这是有意设计的。局部变量可以从初始值得到约束，而函数签名是给调用者看的固定契约；同一个函数可能被很多地方调用，编译器不能反过来从每个调用点猜出一套参数类型。像 Haskell 这样的语言提供了更强的类型推断，Rust 则选择显式签名，以换取更清晰的接口和更稳定的错误信息。函数体内部仍然大量使用局部类型推断。</p>
+<details>
+<summary>先想 10 秒：调用处已经传了 <code>5</code> 和 <code>6</code>，编译器为什么不能替参数猜类型？</summary>
+<p>一个调用点也许足够，但同一个函数可能有多个调用点，甚至接收不同类型。函数体只能依据确定的签名进行类型检查；如果每个调用者都提出不同猜测，函数究竟该按哪一种编译？Rust 因此要求签名先独立成立，而不是让函数声明依赖调用现场。</p>
+</details>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/8oh71o2f-diagram.png" alt="再往下看：返回值、尾表达式与分号（示意图）" width="2000" height="1320" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：再往下看：返回值、尾表达式与分号</figcaption></figure>
+</p>
+<h2>再往下看：返回值、尾表达式与分号</h2>
+<p>要返回结果，就在参数括号后写箭头 <code>-&gt;</code>，再写返回类型。箭头由减号和大于号组成：</p>
+<pre data-no-enhance="1"><code class="language-rust">fn add_one(x: i32) -&gt; i32 {
+    x + 1
+}
+
+fn main() {
+    println!("{}", add_one(41));
+}</code></pre>
+<p>预期输出：<code>42</code>。签名位置只能写一个返回类型；如果要交付多个结果，可以用元组或结构体把它们打包成一个值。</p>
+<p>关键在函数体的最后一行：<code>x + 1</code> 后面没有分号，它作为「尾表达式」成为整个块的值，也就是函数的返回值。给最后一行加上分号后，它就从表达式变成了表达式语句，值被丢弃，块交出 <code>()</code>：</p>
+<pre data-no-enhance="1"><code class="language-rust">fn add_one(x: i32) -&gt; i32 {
+    x + 1;
+}</code></pre>
+<p>这段代码会报类型不匹配：函数声明返回 <code>i32</code>，块却给出 <code>()</code>。原文对应的老版本编译器曾提示「并非所有控制路径都返回值」；新版常常直接提示 <code>mismatched types</code>，并建议删掉分号。说法不同，原因相同：分号改变了尾表达式的身份。</p>
+</p>
+<h2>对比：表达式、语句与那个空元组</h2>
+<p>在函数体内部，Rust 的语句主要分为声明语句和表达式语句；除此之外，大多数结构都是表达式。表达式会产出一个值，语句本身不会。比如 <code>let z = 5;</code> 是声明语句，不能塞进括号里当值使用：</p>
+<pre data-no-enhance="1"><code class="language-rust">let x = (let y = 5);</code></pre>
+<p>这会编译失败，因为括号里需要表达式，而 <code>let</code> 只能作为语句。有些语言允许把绑定串成 <code>x = y = 5</code> 这样的表达式，Rust 特意没有采用这种做法。</p>
+<p>赋值看起来更像表达式，但它的结果不是被赋的值。下面的 <code>x</code> 不是 <code>6</code>，而是空元组：</p>
+<pre data-no-enhance="1"><code class="language-rust">fn main() {
+    let mut y = 5;
+    let x = (y = 6);
+    println!("{:?}", x);
+}</code></pre>
+<p>预期输出：<code>()</code>。赋值表达式负责改变 <code>y</code>，自身只交出 <code>()</code>，因此不适合继续拿来计算。</p>
+<p>表达式语句的职责，是执行一个有副作用的表达式并丢弃结果。比如 <code>println!(...)</code> 会打印内容，返回值是 <code>()</code>；<code>x + 1;</code> 也会计算，但计算结果随即被丢掉。分号把表达式变成语句，这也是为什么 Rust 看起来像一门「到处都要分号」的语言；函数最后一行是主要例外。</p>
+<table>
+<thead>
+<tr>
+<th>写法</th>
+<th>归类</th>
+<th>产生的值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>x + 1</code></td>
+<td>表达式</td>
+<td><code>i32</code> 结果</td>
+</tr>
+<tr>
+<td><code>x + 1;</code></td>
+<td>表达式语句</td>
+<td>结果被丢弃，所在块可交出 <code>()</code></td>
+</tr>
+<tr>
+<td><code>let z = 5;</code></td>
+<td>声明语句</td>
+<td>没有可嵌套使用的值</td>
+</tr>
+<tr>
+<td><code>y = 6</code></td>
+<td>赋值表达式</td>
+<td><code>()</code>，不是 <code>6</code></td>
+</tr>
+</tbody>
+</table>
+<p>口诀：带分号不交货，尾表达式才交货；<code>let</code> 只能当语句，赋值只给空元组。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>尾表达式</th>
+<th>提前 return</th>
+<th>加分号</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>典型写法</td>
+<td><code>a / b</code></td>
+<td><code>return 0;</code></td>
+<td><code>x + 1;</code></td>
+</tr>
+<tr>
+<td>值去向</td>
+<td>成为函数返回值</td>
+<td>立即交出指定值并结束执行</td>
+<td>结果被丢弃，块交出 <code>()</code></td>
+</tr>
+<tr>
+<td>执行时机</td>
+<td>控制流落到最后一行</td>
+<td>满足分支时提前离开</td>
+<td>表达式仍计算，但不参与返回</td>
+</tr>
+<tr>
+<td>风格建议</td>
+<td>最后一行直接写表达式</td>
+<td>用条件分支提前退出</td>
+<td>普通语句正常带分号</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：最后一行裸表达式是“交货”；return 是“提前交货”；分号是“只干活不交货”。</p>
+</p>
+<h2>实战：提前返回与保持一个出口</h2>
+<p>函数不一定要在最后一行才返回，<code>return</code> 可以提前结束执行：</p>
+<pre data-no-enhance="1"><code class="language-rust">fn main() {
+    println!("{}", safe_div(12, 3));
+    println!("{}", safe_div(7, 0));
+}
+
+fn safe_div(a: i32, b: i32) -&gt; i32 {
+    if b == 0 {
+        return 0;
+    }
+
+    a / b
+}</code></pre>
+<p>预期输出为两行：<code>4</code> 和 <code>0</code>。除数为零时，<code>return</code> 立即交出 <code>0</code>，后面的除法不再执行；否则控制流落到最后一行的 <code>a / b</code>，由尾表达式交出结果。</p>
+<p>把 <code>return a / b;</code> 写在最后一行也能编译，只是通常直接写尾表达式更符合 Rust 习惯。若在无条件的 <code>return</code> 后面继续写代码，那些代码永远到不了，编译器会给出不可达代码警告，应当删掉。</p>
+</p>
+<h2>再深入一点：发散函数与 <code>!</code> 类型</h2>
+<p>有些函数永远不会正常返回，例如直接触发 panic 的函数：</p>
+<pre data-no-enhance="1"><code class="language-rust">fn stop_here() -&gt; ! {
+    panic!("stop_here was called");
+}
+
+fn as_number() -&gt; i32 {
+    stop_here()
+}
+
+fn as_text() -&gt; String {
+    stop_here()
+}</code></pre>
+<p><code>panic!</code> 和 <code>println!</code> 一样是宏，但它的目的不是打印普通输出，而是触发 panic：给出消息，并终止当前线程；若发生在主线程，进程通常以失败状态结束。因为 <code>stop_here</code> 不会正常返回，它的返回类型写成 <code>!</code>，读作 never，旧译也叫「发散」。</p>
+<p><code>!</code> 和普通的「没有返回值」不是一回事：没写返回类型的函数交出的是 <code>()</code>，仍然正常返回；<code>!</code> 表示根本不会正常交出一个值。因此 <code>!</code> 可以出现在任何期望类型的位置，上面返回 <code>i32</code> 和 <code>String</code> 的两个函数都能通过类型检查。</p>
+<details>
+<summary>先想 10 秒：为什么 <code>!</code> 能放进 <code>i32</code> 或 <code>String</code> 的位置？</summary>
+<p>类型检查关心的是「这个表达式会不会正常交出一个值」。<code>!</code> 承诺永远不返回，因此它不会交出一个类型不匹配的值；既然这条路径根本到不了后续代码，把它当成任何期望类型都不会造成运行时的类型错配，所以允许它转换到任意类型。</p>
+</details>
+</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li>错误：<code>fn sum(x, y)</code> 省略参数类型。修正：写成 <code>fn sum(x: i32, y: i32)</code>。</li>
+<li>错误：返回 <code>i32</code> 却把最后一行写成 <code>x + 1;</code>。修正：删掉尾表达式后的分号，让它成为函数返回值。</li>
+<li>错误：以为 <code>let x = (y = 6);</code> 会让 <code>x</code> 得到 <code>6</code>。修正：认识到赋值表达式的值是 <code>()</code>，需要值时应直接读 <code>y</code>。</li>
+<li>错误：在无条件 <code>return</code> 后面继续写逻辑。修正：删除不可达代码，或把 <code>return</code> 放进有条件的分支。</li>
+</ul>
+</p>
+<h2>一句话记住</h2>
+<p>签名写清输入输出；函数体是块表达式，最后一行不加分号就是返回值；分号把表达式变成语句，<code>let</code> 不是表达式，赋值只产出 <code>()</code>；永不正常返回的路径用 <code>!</code> 表示。</p>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://doc.rust-lang.org/book/ch03-03-how-functions-work.html" rel="noopener nofollow" target="_blank">The Rust Programming Language：Functions</a></li>
+<li><a href="https://doc.rust-lang.org/reference/statements-and-expressions.html" rel="noopener nofollow" target="_blank">The Rust Reference：Statements and expressions</a></li>
+<li><a href="https://doc.rust-lang.org/reference/types/never.html" rel="noopener nofollow" target="_blank">The Rust Reference：Never type</a></li>
+</ul>
+<p><!--wap-refs--></p>
+<h2>参考资料</h2>
+<ul class="ref-list">
+<li><a href="https://doc.rust-lang.org/book/ch03-03-how-functions-work.html" target="_blank" rel="noopener nofollow">在 doc.rust-lang.org 查看</a></li>
+<li><a href="https://doc.rust-lang.org/reference/statements-and-expressions.html" target="_blank" rel="noopener nofollow">在 doc.rust-lang.org 查看</a></li>
+<li><a href="https://doc.rust-lang.org/reference/types/never.html" target="_blank" rel="noopener nofollow">在 doc.rust-lang.org 查看</a></li>
+</ul>
+<p><!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/network-v2-map/" target="_blank" rel="noopener">网络编程 v2 知识体系：九个模块与学习路线</a></li>
+<li><a href="https://www.pingquan.vip/muduo/" target="_blank" rel="noopener">muduo</a></li>
+<li><a href="https://www.pingquan.vip/asio/" target="_blank" rel="noopener">asio</a></li>
+</ul>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/8oh71o2f/" title="Rust 函数：参数、返回值与尾表达式" target="_blank" rel="external">https://www.pingquan.vip/8oh71o2f/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3604/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3604/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/5171/" title="std::string 的内存布局与 SSO"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3406/" title="Java 流(Stream)、文件(File)和IO"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>Linux 系统调用：不靠 libc 完成输入输出 | 麒麟科技</title>
+  <meta name="description" content="Linux 系统调用：不靠 libc 完成输入输出 这篇写给…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Linux 系统调用：不靠 libc 完成输入输出">
+  <meta property="og:url" content="https://www.pingquan.vip/linux-syscalls/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="Linux 系统调用：不靠 libc 完成输入输出 这篇写给…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/linux-syscalls/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/linux-syscalls-diagram.png">
+  <meta property="article:published_time" content="2012-08-23T09:00:00">
+  <meta property="article:modified_time" content="2026-11-15T12:32:23">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="Linux">
+  <meta property="article:tag" content="strace">
+  <meta property="article:tag" content="syscall">
+  <meta property="article:tag" content="汇编">
+  <meta property="article:tag" content="系统调用">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/linux-syscalls-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-48045" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/linux-syscalls/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">Linux 系统调用：不靠 libc 完成输入输出</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/linux-syscalls/" target="_blank">
+            <time datetime="2012-08-23T09:00:00" itemprop="datePublished">2012-08-23</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/linux/" rel="tag" target="_blank">Linux</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/strace/" rel="tag" target="_blank">strace</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/syscall/" rel="tag" target="_blank">syscall</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%b1%87%e7%bc%96/" rel="tag" target="_blank">汇编</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%b3%bb%e7%bb%9f%e8%b0%83%e7%94%a8/" rel="tag" target="_blank">系统调用</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/linux-syscalls/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/linux-syscalls/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/linux-syscalls/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      </p>
+<h2 class="tutheader">Linux 系统调用：不靠 libc 完成输入输出</h2>
+<p><em>这篇写给已经会一点 C、想看清“程序怎样跟内核打交道”的读者。读法建议：先顺着银行柜台的类比建立直觉，再跟着两个汇编程序逐行看寄存器，最后用 strace 验证。</em></p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/linux-syscalls-diagram.png" alt="再往下看：syscall 指令与内核入口（示意图）" width="2000" height="1280" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：再往下看：syscall 指令与内核入口</figcaption></figure>
+<table>
+<thead>
+<tr>
+<th>strace 现象</th>
+<th>含义</th>
+<th>正确处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>open(...) = -1 ENOENT</code></td>
+<td>路径不存在，或路径中某一级目录不存在</td>
+<td>先核对完整路径、当前工作目录和文件名大小写</td>
+</tr>
+<tr>
+<td><code>openat(...) = 3</code></td>
+<td>成功取得文件描述符 3，后续 I/O 都引用这个 fd</td>
+<td>继续观察同一 fd 上的 <code>read</code>、<code>write</code>、<code>close</code></td>
+</tr>
+<tr>
+<td><code>read(3, ..., 4096) = 7</code></td>
+<td>本次只读到 7 字节，并不代表文件只有 7 字节</td>
+<td>只要返回值大于 0，就继续读取</td>
+</tr>
+<tr>
+<td><code>read(...) = 0</code></td>
+<td>到达文件末尾（EOF），不是错误</td>
+<td>停止读取并关闭 fd</td>
+</tr>
+<tr>
+<td><code>write(1, ..., 7) = 7</code></td>
+<td>请求的 7 字节已全部写出</td>
+<td>可以继续读取下一块</td>
+</tr>
+<tr>
+<td><code>write(...) = 4</code>（请求 7 字节）</td>
+<td>发生短写，只写入了前 4 字节</td>
+<td>缓冲区指针加 4、剩余长度减 4，再写余下 3 字节</td>
+</tr>
+<tr>
+<td>返回 <code>-1 EINTR</code></td>
+<td>调用被信号打断，操作没有正常完成</td>
+<td>对 <code>read</code> / <code>write</code> 通常应重新发起调用</td>
+</tr>
+<tr>
+<td>请求正数字节却返回 <code>0</code></td>
+<td>写循环没有前进；<code>read</code> 的 0 则是 EOF，两者含义不同</td>
+<td>按错误或特殊设备情况处理，绝不能原地反复重试</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：非负返回值先看进展，负返回值再看 errno；<code>read</code> 的 0 是 EOF，<code>write</code> 的正数请求得到 0 则不能再等。</p>
+</p>
+<h2 class="tutheader">学完你能做什么</h2>
+<ul class="list">
+<li>能说出 x86-64 Linux 下 write、read、open、close、exit 各自把什么放进 rax 和参数寄存器。</li>
+<li>能判断裸系统调用的成功与失败返回值，并解释为什么失败时看到的是负 errno。</li>
+<li>能写一个以 _start 为入口、自己调用 exit 的最小汇编程序。</li>
+<li>能用 strace 观察 open、read、write、close，并区分短写、EOF 与 EINTR。</li>
+</ul>
+</p>
+<h2 class="tutheader">先建立直觉：printf 只是柜台前的“代办”</h2>
+<p>在 C 里写 <code>printf("hi\n")</code>，看起来像程序直接对着屏幕说话。实际上它先做格式化，把结果放进 stdio 缓冲区，再由 libc 在合适的时候调用 write，最后才由内核把字节送到终端。用户态程序不能直接碰磁盘、终端或其他进程，必须像到银行柜台办事：把“办什么”放进 <code>rax</code>，把材料放进约定好的寄存器，执行 <code>syscall</code> 按铃，内核办完再把结果放回 <code>rax</code>。</p>
+<p>这条路径可以概括成：用户态准备参数 → <code>syscall</code> 切换内核 → 内核查表处理 → 返回用户态。汇编源文件没有 C 的 <code>#include</code> 和 <code>main</code>；链接器把 ELF 入口设成 <code>_start</code>，程序也必须自己调用 exit 结束。<code>main</code> 只是 libc 启动代码调用的普通函数，并不是内核规定的入口。</p>
+<details>
+<summary>先想 10 秒：为什么 printf 不直接进内核？</summary>
+<p>因为 printf 要做格式化、缓冲和错误处理，这些是库的职责；真正跨权限边界、请求内核干活的只有系统调用。把这两层混在一起，就会误以为“调用 printf 等于调用 write”。</p>
+</details>
+</p>
+<h2 class="tutheader">从最简单的用法开始：一条 write</h2>
+<p>下面这个程序不链接 libc，只用一个 write 把字符串送到标准输出，再用 exit 结束。</p>
+<pre lang="asm" data-no-enhance="1"><code class="asm">global _start
+
+section .rodata
+msg     db "hello from raw syscall", 10
+msglen  equ $ - msg
+
+section .text
+_start:
+    mov eax, 1              ; write
+    mov edi, 1              ; stdout
+    lea rsi, [rel msg]      ; 缓冲区地址
+    mov edx, msglen         ; 字节数
+    syscall
+
+    test rax, rax
+    js .failed
+    xor edi, edi            ; 成功，退出状态 0
+    jmp .exit
+
+.failed:
+    mov edi, 1              ; 失败，退出状态 1
+
+.exit:
+    mov eax, 60             ; exit
+    syscall
+
+section .note.GNU-stack noalloc noexec nowrite progbits
+</code></pre>
+<p>汇编不在站内运行支持范围，下面的命令在本地终端执行：</p>
+<pre lang="bash" data-no-enhance="1"><code class="bash">nasm -f elf64 hello.asm -o hello.o
+ld hello.o -o hello
+./hello
+</code></pre>
+<p>预期输出一行 <code>hello from raw syscall</code>，退出码为 0。</p>
+<ul class="list">
+<li><strong>global _start：</strong>把 <code>_start</code> 导出为入口符号；这里没有 <code>main</code>，也没有 libc 的启动代码。</li>
+<li><strong>section .rodata：</strong>字符串放在只读数据段；<code>msglen equ $ - msg</code> 在汇编时算出长度，不靠手写数字。</li>
+<li><strong>参数顺序：</strong>fd 1 放 <code>rdi</code>，缓冲区地址放 <code>rsi</code>，长度放 <code>rdx</code>；<code>lea rsi, [rel msg]</code> 取地址，不读取字符串内容。</li>
+<li><strong>返回值：</strong><code>syscall</code> 后 write 返回写入字节数；<code>test rax, rax</code> 配合 <code>js</code>，负数就跳到失败分支。</li>
+<li><strong>eax 与 rax：</strong>调用号很小，写 <code>eax</code> 会自动把高 32 位清零；理解 ABI 时仍应把它看成 <code>rax</code>。</li>
+</ul>
+</p>
+<h2 class="tutheader">再往下看：syscall 指令与内核入口</h2>
+<p>Linux x86-64 的约定是：调用号放 <code>rax</code>，前六个参数依次放 <code>rdi</code>、<code>rsi</code>、<code>rdx</code>、<code>r10</code>、<code>r8</code>、<code>r9</code>，然后执行 <code>syscall</code>；返回值仍放 <code>rax</code>。CPU 从用户态切到内核态，内核用 rax 查系统调用表。这条指令还会覆盖 <code>rcx</code> 和 <code>r11</code>：前者保存返回地址，后者保存标志寄存器，所以不能把循环变量放在这两个寄存器里。</p>
+<table>
+<thead>
+<tr>
+<th>调用</th>
+<th>rax</th>
+<th>参数</th>
+<th>成功返回</th>
+<th>失败返回</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>read</td>
+<td>0</td>
+<td>rdi=fd，rsi=buf，rdx=count</td>
+<td>读到的字节数，0 表示 EOF</td>
+<td>-errno</td>
+</tr>
+<tr>
+<td>write</td>
+<td>1</td>
+<td>rdi=fd，rsi=buf，rdx=count</td>
+<td>实际写入的字节数</td>
+<td>-errno</td>
+</tr>
+<tr>
+<td>open</td>
+<td>2</td>
+<td>rdi=路径，rsi=flags，rdx=mode</td>
+<td>文件描述符 fd</td>
+<td>-errno</td>
+</tr>
+<tr>
+<td>openat</td>
+<td>257</td>
+<td>rdi=dirfd，rsi=路径，rdx=flags，r10=mode</td>
+<td>文件描述符 fd</td>
+<td>-errno</td>
+</tr>
+<tr>
+<td>close</td>
+<td>3</td>
+<td>rdi=fd</td>
+<td>0</td>
+<td>-errno</td>
+</tr>
+<tr>
+<td>exit</td>
+<td>60</td>
+<td>rdi=退出状态</td>
+<td>不返回</td>
+<td>不返回</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：rax 点菜，rdi、rsi、rdx 递材料，办完还看 rax。open 的 mode 只在带 O_CREAT 时有意义，不带时会被忽略。</p>
+<p>失败时内核不会替你设置 errno，而是把负的错误号直接写进 rax。例如 open 找不到文件返回 -2，也就是 -ENOENT；要取错误号可以再执行 <code>neg rax</code>。glibc 的包装函数才会把 -2 变成“返回 -1，并设置 errno=ENOENT”。</p>
+<p>不链接 libc 时，<code>ld</code> 直接把 <code>_start</code> 设为入口。内核把 .text、只读的 .rodata、清零的 .bss 映射进地址空间；启动栈上依次是 argc、argv 指针、NULL、envp 等。没有 malloc，除非程序自己用 brk 或 mmap 申请内存。</p>
+<p>标准层面也要分清：C 标准规定 printf 这类库函数；open、read、write、close 属于 POSIX 接口；系统调用号和寄存器约定由 Linux 内核 ABI 规定，通常查 <code>man 2</code>。直接写 syscall 的代码不是可移植 C，换操作系统或 CPU 就要改。</p>
+<details>
+<summary>先想 10 秒：为什么 syscall 要毁掉 rcx 和 r11？</summary>
+<p>因为 CPU 进入内核时要保存“返回用户态后从哪继续”和“当时的标志位”。x86-64 的 syscall 机制用 rcx 存返回 RIP、用 r11 存 RFLAGS；内核返回时再从这两个寄存器恢复。它们不是给你传参用的。</p>
+</details>
+</p>
+<h2 class="tutheader">对比：裸系统调用、libc 包装与 stdio</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>裸 syscall</th>
+<th>libc 包装（write、open）</th>
+<th>stdio（printf、fopen）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>谁干活</td>
+<td>直接发 ABI 请求</td>
+<td>填寄存器后发 syscall</td>
+<td>格式化与缓冲，最终调 write</td>
+</tr>
+<tr>
+<td>参数形式</td>
+<td>寄存器</td>
+<td>C 函数参数</td>
+<td>FILE 指针、格式串</td>
+</tr>
+<tr>
+<td>成功返回</td>
+<td>字节数或 fd</td>
+<td>原始成功值</td>
+<td>写入字符数等</td>
+</tr>
+<tr>
+<td>失败返回</td>
+<td>负 errno</td>
+<td>-1，并设置 errno</td>
+<td>EOF 或 NULL，并设置错误标志</td>
+</tr>
+<tr>
+<td>缓冲</td>
+<td>无</td>
+<td>无</td>
+<td>有，需要 fflush 或 fclose</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：越往上越好用，越往下越接近内核；printf 不等于 write。</p>
+<ul class="list">
+<li><strong>API 与 ABI：</strong>write 既是系统调用名，也是 libc 包装函数名；前者是内核 ABI，后者是 C 程序调用的 API。C 编译器看到 write 时通常生成 <code>call write@plt</code>，由链接器接到 libc 包装函数。</li>
+<li><strong>printf 与 write：</strong>printf 负责格式化并缓存，write 只搬运字节。printf 通常不会每打印一次就进内核；缓冲区满、行缓冲遇到换行或调用 fflush 时才落到 write。混用 printf 和裸 write 时，输出顺序可能颠倒，必要时先 fflush。</li>
+<li><strong>open 与 fopen：</strong>open 返回整数 fd，fopen 返回 FILE 指针并带缓冲；close 对应 fd，fclose 还要刷新缓冲。新代码也常用 openat，它多一个目录 fd 参数，编号为 257。</li>
+<li><strong>旧写法：</strong>32 位 <code>int 0x80</code> 使用 eax 调用号以及 ebx、ecx、edx 等参数，write 的编号是 4；64 位代码不要混用这些编号。AT&amp;T 语法写成 <code>mov $1, %rax</code>，操作数顺序是源、目的；NASM 的 Intel 语法是 <code>mov rax, 1</code>。</li>
+</ul>
+</p>
+<h2 class="tutheader">实战：自己实现 copy</h2>
+<p>这个程序把第一个命令行参数指定的文件内容写到标准输出。它把缓冲区放在 .bss，读满一块就写一块，并处理 write 只写一部分的情况。</p>
+<pre lang="asm" data-no-enhance="1"><code class="asm">global _start
+
+section .rodata
+usage   db "usage: ./copy FILE", 10
+usagelen equ $ - usage
+
+section .bss
+buf     resb 4096
+
+section .text
+_start:
+    mov rbx, [rsp]          ; argc
+    cmp rbx, 2
+    jne .usage
+
+    mov rdi, [rsp + 16]     ; argv[1]
+    mov eax, 2              ; open
+    xor esi, esi            ; O_RDONLY
+    xor edx, edx            ; mode，未用 O_CREAT 时忽略
+    syscall
+    test rax, rax
+    js .fail
+    mov r12, rax            ; 保存输入 fd
+
+.read:
+    xor eax, eax            ; read
+    mov rdi, r12
+    lea rsi, [rel buf]
+    mov edx, 4096
+    syscall
+    cmp rax, -4
+    je .read
+    test rax, rax
+    js .fail
+    jz .close               ; 0 表示 EOF
+
+    mov r13, rax            ; 剩余待写字节数
+    lea r14, [rel buf]      ; 当前写位置
+
+.write:
+    mov eax, 1              ; write
+    mov edi, 1              ; stdout
+    mov rsi, r14
+    mov rdx, r13
+    syscall
+    cmp rax, -4
+    je .write
+    test rax, rax
+    js .fail
+    jz .fail
+    add r14, rax            ; 处理短写
+    sub r13, rax
+    jnz .write
+    jmp .read
+
+.close:
+    mov eax, 3              ; close
+    mov rdi, r12
+    syscall
+    xor edi, edi
+    jmp .exit
+
+.usage:
+    mov eax, 1
+    mov edi, 2
+    lea rsi, [rel usage]
+    mov edx, usagelen
+    syscall
+    mov edi, 1
+    jmp .exit
+
+.fail:
+    mov edi, 1
+
+.exit:
+    mov eax, 60
+    syscall
+
+section .note.GNU-stack noalloc noexec nowrite progbits
+</code></pre>
+<pre lang="bash" data-no-enhance="1"><code class="bash">nasm -f elf64 copy.asm -o copy.o
+ld copy.o -o copy
+./copy /etc/hostname
+</code></pre>
+<p>预期效果：终端打印 <code>/etc/hostname</code> 的内容，退出码为 0；不带参数时把用法写到标准错误，退出码为 1。</p>
+<ul class="list">
+<li><strong>启动栈：</strong><code>[rsp]</code> 是 argc，<code>[rsp+8]</code> 是 argv[0]，<code>[rsp+16]</code> 是 argv[1]。程序先检查参数个数，再读取文件名地址。</li>
+<li><strong>open：</strong>O_RDONLY 的值为 0，mode 在未使用 O_CREAT 时被忽略。fd 0、1、2 默认是标准输入、输出、错误；打开文件成功后通常得到 3 或更大的 fd。</li>
+<li><strong>读循环：</strong>每次最多读 4096 字节；读到 0 表示 EOF，读到负数表示错误。</li>
+<li><strong>写循环：</strong>r13 保存剩余长度，r14 保存当前位置；如果 write 只写了一部分，就推进指针、减少剩余长度再写。不能假设一次 write 一定写完。</li>
+<li><strong>退出：</strong>正常关闭文件并返回 0，参数错误或系统调用失败返回 1。失败路径直接退出，内核会回收 fd；严谨版本应关闭 fd，并保留第一个错误码。</li>
+</ul>
+<details>
+<summary>先想 10 秒：write 返回 0 该怎么办？</summary>
+<p>请求写正数字节却返回 0，说明循环无法前进。示例把它当失败处理，避免原地打转。真实程序还应区分“暂时写不进去”和“写失败”，必要时重试或报错。</p>
+</details>
+</p>
+<h2 class="tutheader">用 strace 看见真相</h2>
+<p>strace 利用 ptrace 在系统调用边界停住程序，因此能看见“用户态与内核态之间”的真实请求，而不是 printf 的内部逻辑。它常被称为排查 I/O、权限和文件路径问题的第一把放大镜。</p>
+<pre lang="bash" data-no-enhance="1"><code class="bash">strace -e trace=open,read,write,close,exit ./copy /etc/hostname
+</code></pre>
+<pre lang="bash" data-no-enhance="1"><code class="bash">open("/etc/hostname", O_RDONLY) = 3
+read(3, "myhost\n", 4096) = 7
+write(1, "myhost\n", 7) = 7
+close(3) = 0
+exit(0) = ?
+</code></pre>
+<p>输出中的 <code>= -1 ENOENT</code> 表示调用失败并给出了符号错误名；这与程序内部看到的 -2 是同一件事的不同展示。调试时可以加 <code>-f</code> 跟踪子进程，加 <code>-y</code> 显示 fd 对应的文件，加 <code>-c</code> 统计各系统调用的次数和耗时。由 glibc 程序触发的文件打开，常常显示为 openat，而不是 open。</p>
+</p>
+<h2 class="tutheader">易错点：先错后对</h2>
+<ul class="list">
+<li><strong>没有 main 也能运行：</strong>_start 是 ELF 入口。不要从 _start 直接 ret，因为启动栈上没有可返回的调用点，必须用 exit 或 exit_group。</li>
+<li><strong>把负数当成正常值：</strong>裸 syscall 失败返回 -errno，不会自动设置 errno；要检查负数。write 还可能短写，read 返回 0 只表示 EOF。</li>
+<li><strong>占用 rcx、r11：</strong>syscall 会覆盖它们。循环计数和临时指针应放在 r12 到 r15 等寄存器，或者提前保存。</li>
+<li><strong>忽略短写与 EINTR：</strong>write 返回小于请求长度的值时，要推进指针继续写；read 或 write 返回 -EINTR 时，通常应重试，而不是当成 EOF。</li>
+<li><strong>忘记 close：</strong>文件描述符是有限资源；长驻程序不关闭会泄漏。进程退出时内核会回收，但不能依赖这一点。</li>
+<li><strong>把 .rodata 当缓冲区：</strong>只读段不能写。接收输入的 buf 应放在 .bss 或可写数据段。</li>
+<li><strong>混淆 syscall 函数与指令：</strong>libc 里有一个名为 syscall 的包装函数，汇编里的 syscall 是机器指令，二者不是一回事。</li>
+</ul>
+</p>
+<h2 class="tutheader">再深入一点：边界与可移植性</h2>
+<ul class="list">
+<li><strong>openat 的额外参数：</strong>它把“相对哪个目录打开”也交给内核，编号是 257；需要相对目录打开或避免路径竞争时更合适。</li>
+<li><strong>32 位与 64 位不要混用：</strong><code>int 0x80</code> 是另一套 ABI，eax 放调用号，ebx、ecx、edx 等放参数，write 的编号是 4；64 位代码使用 syscall 和 0、1、2 这套编号。</li>
+<li><strong>语法差异：</strong>AT&amp;T 写成 <code>mov $1, %rax</code>，顺序是源、目的；NASM 的 Intel 语法写成 <code>mov rax, 1</code>，顺序是目的、源。</li>
+<li><strong>直接 syscall 的取舍：</strong>它能减少依赖、便于观察系统行为，但把 Linux x86-64 的细节写死了；普通应用优先使用 POSIX 或 libc 接口。</li>
+</ul>
+<h2 class="tutheader">一句话记住</h2>
+<p>系统调用就是用户态把“调用号加参数”交给内核的窄门：rax 决定做什么，参数寄存器递材料，返回值看 rax；libc 只是把这扇门包装得更顺手。</p>
+<h2 class="tutheader">延伸阅读</h2>
+<ul class="list">
+<li><a href="https://man7.org/linux/man-pages/man2/syscall.2.html">syscall(2) — Linux man-pages</a></li>
+<li><a href="https://man7.org/linux/man-pages/man2/write.2.html">write(2) — Linux man-pages</a></li>
+<li><a href="https://www.nasm.us/doc/">NASM 官方文档</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/linux-syscalls/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/linux-syscalls/" title="Linux 系统调用：不靠 libc 完成输入输出" target="_blank" rel="external">https://www.pingquan.vip/linux-syscalls/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48045/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48045/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48047/" title="ELF 与程序加载：段、节、入口与重定位"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48043/" title="汇编与 C 互操作：内联汇编与链接"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

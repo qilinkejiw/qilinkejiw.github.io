@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>编译乱序：as-if、volatile 与内存屏障 | 麒麟科技</title>
+  <meta name="description" content="“我明明先写 data，再写 ready，为什么另一个线程先看到 ready？”这不是编译器有 bug，而是它在按 C++ 的规则优化；如果代码里存在数据竞争，规则甚至允许它假设“没有别的线程在看”。 编译器按 as-if 规则重排，CPU 按自己的内存模型重排；release/acquire 同">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="编译乱序：as-if、volatile 与内存屏障">
+  <meta property="og:url" content="https://www.pingquan.vip/compiler-reordering/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="“我明明先写 data，再写 ready，为什么另一个线程先看到 ready？”这不是编译器有 bug，而是它在按 C++ 的规则优化；如果代码里存在数据竞争，规则甚至允许它假设“没有别的线程在看”。 编译器按 as-if 规则重排，CPU 按自己的内存模型重排；release/acquire 同">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/compiler-reordering/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/compiler-reordering-diagram.png">
+  <meta property="article:published_time" content="2021-07-18T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T03:59:14">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="C++进阶">
+  <meta property="article:tag" content="内存屏障">
+  <meta property="article:tag" content="内存序">
+  <meta property="article:tag" content="并发编程">
+  <meta property="article:tag" content="编译器优化">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/compiler-reordering-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-50269" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/compiler-reordering/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">编译乱序：as-if、volatile 与内存屏障</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/compiler-reordering/" target="_blank">
+            <time datetime="2021-07-18T09:00:00" itemprop="datePublished">2021-07-18</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c%e8%bf%9b%e9%98%b6/" rel="tag" target="_blank">C++进阶</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%86%85%e5%ad%98%e5%b1%8f%e9%9a%9c/" rel="tag" target="_blank">内存屏障</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%86%85%e5%ad%98%e5%ba%8f/" rel="tag" target="_blank">内存序</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%b9%b6%e5%8f%91%e7%bc%96%e7%a8%8b/" rel="tag" target="_blank">并发编程</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%96%e8%af%91%e5%99%a8%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">编译器优化</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/compiler-reordering/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/compiler-reordering/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/compiler-reordering/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇讲解面向已经会用 <code>std::thread</code>、却总被“我明明先写 <code>data</code>，再写 <code>ready</code>”这类乱序问题困扰的 C++ 学习者；建议先读直觉与最小例子，再回到原理、屏障表和单例实战。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能说清编译器与 CPU 各自为什么可以乱序，以及 C++ 内存模型如何约束它们。</li>
+<li>能判断共享变量代码是否存在数据竞争，并理解它为什么是未定义行为。</li>
+<li>能用 <code>std::atomic</code> 的 release/acquire 正确发布数据，而不是误用 <code>volatile</code>。</li>
+<li>能写出线程安全的单例，并根据场景选择内存序、互斥量或屏障。</li>
+<li>能用 <code>-S</code>、<code>objdump</code> 和 ThreadSanitizer 初步验证乱序与竞争。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/compiler-reordering-diagram.png" alt="先建立直觉：出餐和按铃（示意图）" width="2000" height="1140" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：出餐和按铃</figcaption></figure>
+<h2>先建立直觉：出餐和按铃</h2>
+<p>把线程发布数据想象成后厨出餐：<code>data</code> 是放到窗口的菜，<code>ready</code> 是通知取餐的铃。你希望厨师先放菜、再按铃。可编译器和 CPU 是追求效率的助手，它们只按“你能观察到的结果”优化；如果没人能看见中间步骤，它们就可能先按铃、后端菜。</p>
+<p>这就是 as-if 规则：编译器可以做任何优化，只要不改变程序的可观察行为。单线程里“先写 <code>data</code> 还是先写 <code>ready</code>”常常观察不到，所以编译器可能把无关读提出循环、延后或合并写、删除看似无用的写、把普通变量读缓存进寄存器，或者调整指令顺序利用流水线。</p>
+<p>两个线程并发访问同一内存位置，至少一方是写，又没有同步，就构成数据竞争。C++ 把数据竞争定义为未定义行为，编译器因此可以假设它不存在，并优化得更激进。顺带解释术语：<strong>happens-before</strong> 是标准用来表达“一个操作的结果保证对另一个操作可见”的顺序关系。</p>
+<h2>从最简单的用法开始</h2>
+<p>先看危险的最小反例：</p>
+<pre><code class="language-cpp">#include &lt;cassert&gt;
+#include &lt;thread&gt;
+
+int data = 0;
+bool ready = false;
+
+void producer() {
+    data = 42;
+    ready = true;
+}
+
+void consumer() {
+    while (!ready) { }
+    assert(data == 42);
+}</code></pre>
+<p>这段代码的预期输出不可靠：可能通过，也可能死循环或断言失败。<code>ready</code> 是普通 <code>bool</code>，两个线程无同步访问。编译器可能把 <code>ready</code> 的读缓存进寄存器，让循环“只读一次”；也可能把 <code>ready = true</code> 提到 <code>data = 42</code> 之前。不是每次都会乱序，但标准不保证它不发生；“试了 100 次没事”不能作为正确性依据。</p>
+<p>可运行的修正版如下：</p>
+<pre><code class="language-cpp">#include &lt;atomic&gt;
+#include &lt;iostream&gt;
+#include &lt;thread&gt;
+
+int data = 0;
+std::atomic&lt;bool&gt; ready{false};
+
+void producer() {
+    data = 42;
+    ready.store(true, std::memory_order_release);
+}
+
+void consumer() {
+    while (!ready.load(std::memory_order_acquire)) { }
+    std::cout &lt;&lt; "data == " &lt;&lt; data &lt;&lt; 'n';
+}
+
+int main() {
+    std::thread p(producer);
+    std::thread c(consumer);
+    p.join();
+    c.join();
+}</code></pre>
+<p>预期输出：<code>data == 42</code>。</p>
+<h2>再往下看：release/acquire 如何建立顺序</h2>
+<p>release 写有两层约束：它之前的普通内存操作，不能被重排到 release 写之后。acquire 读也有两层约束：它之后的普通内存操作，不能被重排到 acquire 读之前。</p>
+<p>当 acquire 读恰好读到 release 写写入的值时，两者建立 synchronizes-with 关系，再与前面的 <code>data = 42</code> 连成 happens-before。于是消费者看到 <code>ready</code> 后，也保证看到之前的普通写。</p>
+<details>
+<summary>先想 10 秒：release 只约束“之前的写”，acquire 只约束“之后的读”，为什么两端一读一写就够？</summary>
+<p>关键不是“两个操作互相对齐”，而是 acquire 读到 release 写入的值后，把两个线程的执行点连成一条有向顺序链；release 之前的所有效果，都会沿着这条链传递给 acquire 之后。</p>
+</details>
+<p>其他内存序也要分清楚：</p>
+<ul>
+<li><code>relaxed</code>：只保证原子性，不保证顺序，适合计数器。</li>
+<li><code>acq_rel</code>：读-改-写操作同时具备 acquire 和 release 语义。</li>
+<li><code>seq_cst</code>：默认、最强，所有线程看到单一全局顺序，代价也最高。</li>
+<li><code>consume</code>：依赖链语义，实践中几乎都按 acquire 实现，标准已不推荐。</li>
+</ul>
+<h2>对比：五种工具分别挡住什么</h2>
+<table>
+<thead>
+<tr>
+<th>手段</th>
+<th>挡编译器</th>
+<th>挡 CPU</th>
+<th>可移植性</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>asm volatile("" ::: "memory")</code></td>
+<td>是</td>
+<td>否</td>
+<td>GCC/Clang 扩展</td>
+</tr>
+<tr>
+<td><code>std::atomic_signal_fence</code></td>
+<td>是</td>
+<td>否</td>
+<td>标准，主要用于信号处理</td>
+</tr>
+<tr>
+<td><code>std::atomic_thread_fence</code></td>
+<td>是</td>
+<td>是，按指定内存序</td>
+<td>标准</td>
+</tr>
+<tr>
+<td><code>std::atomic</code> release/acquire</td>
+<td>是</td>
+<td>是</td>
+<td>标准，首选</td>
+</tr>
+<tr>
+<td>互斥量/条件变量</td>
+<td>是</td>
+<td>是</td>
+<td>标准，适合复杂临界区</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：编译器重排看编译器屏障，CPU 重排看硬件屏障；跨线程顺序优先用原子或锁。</p>
+<p><code>asm volatile("" ::: "memory")</code> 只告诉编译器“这里有看不见的内存副作用”，不要跨越它移动内存访问；它不会生成 <code>mfence</code>、<code>dmb</code> 等硬件屏障。<code>std::atomic_thread_fence(std::memory_order_seq_cst)</code> 则同时充当编译器屏障，并按内存序生成必要的硬件屏障。</p>
+<table>
+<thead>
+<tr>
+<th>内存序</th>
+<th>原子性</th>
+<th>跨线程顺序约束</th>
+<th>典型场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>relaxed</code></td>
+<td>有</td>
+<td>无，仅保证操作本身原子</td>
+<td>计数器、统计等无需顺序的数据</td>
+</tr>
+<tr>
+<td><code>release</code></td>
+<td>有</td>
+<td>之前的普通内存操作不能重排到该写之后</td>
+<td>生产者发布数据，如 <code>ready.store(..., release)</code></td>
+</tr>
+<tr>
+<td><code>acquire</code></td>
+<td>有</td>
+<td>之后的普通内存操作不能重排到该读之前</td>
+<td>消费者确认发布后读取数据</td>
+</tr>
+<tr>
+<td><code>acq_rel</code></td>
+<td>有</td>
+<td>同时具有 acquire 与 release 两层约束</td>
+<td>读-改-写操作，如 <code>fetch_add</code> 兼作同步</td>
+</tr>
+<tr>
+<td><code>seq_cst</code></td>
+<td>有</td>
+<td>所有线程看到单一全局顺序</td>
+<td>默认选项；需要全局一致顺序时</td>
+</tr>
+<tr>
+<td><code>consume</code></td>
+<td>有</td>
+<td>仅传递数据依赖链，实践中多按 acquire 实现</td>
+<td>标准已不推荐，新代码避免使用</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：发布用 release，读取用 acquire；读-改-写用 acq_rel，默认顺序才选 seq_cst。</p>
+<h2>实战：修复双重检查锁</h2>
+<p>双重检查锁定是乱序的经典受害者：</p>
+<pre><code class="language-cpp">// 错误：普通指针 + 两次检查
+static Singleton* instance = nullptr;
+
+Singleton* get_instance() {
+    if (!instance) {
+        std::lock_guard&lt;std::mutex&gt; lock(mtx);
+        if (!instance) {
+            instance = new Singleton();
+        }
+    }
+    return instance;
+}</code></pre>
+<p>问题在于，<code>new Singleton()</code> 是“分配内存、构造对象、写回指针”等多步动作；构造与指针发布可能被重排，另一个线程可能先看到非空指针，却看到还没构造完的对象。</p>
+<p>正确写法之一用 Meyers Singleton，可运行示例：</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+
+class Singleton {
+    Singleton() = default;
+public:
+    static Singleton&amp; get() {
+        static Singleton obj;
+        return obj;
+    }
+    int value() const { return 42; }
+};
+
+int main() {
+    Singleton&amp; a = Singleton::get();
+    Singleton&amp; b = Singleton::get();
+    std::cout &lt;&lt; ((&amp;a == &amp;b) ? "samen" : "differentn");
+}</code></pre>
+<p>预期输出：<code>same</code>。C++11 起，函数内静态局部变量初始化由标准保证线程安全。其他正确选择还有 <code>std::call_once</code>，以及用 <code>std::atomic&lt;Singleton*&gt;</code> 配合 release/acquire，或 <code>std::atomic&lt;std::shared_ptr&lt;Singleton&gt;&gt;</code>。</p>
+<table>
+<thead>
+<tr>
+<th>对象</th>
+<th>能否阻止编译器乱序</th>
+<th>能否保证原子性</th>
+<th>能否建立 happens-before</th>
+<th>适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>volatile</code></td>
+<td>仅约束访问本身不被合并、删除或缓存，不作为通用屏障</td>
+<td>否</td>
+<td>否</td>
+<td>内存映射 I/O、<code>volatile sig_atomic_t</code> 信号通信</td>
+</tr>
+<tr>
+<td><code>std::atomic</code></td>
+<td>是，按指定内存序约束</td>
+<td>是，原子操作本身不可分割</td>
+<td>release/acquire 等可建立</td>
+<td>跨线程标志、计数、发布数据</td>
+</tr>
+<tr>
+<td><code>std::mutex</code></td>
+<td>是，临界区两侧构成屏障</td>
+<td>临界区内整体互斥</td>
+<td>是，unlock 与后续 lock 可建立同步</td>
+<td>复杂临界区、多步状态修改</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：volatile 管“别优化”，atomic / mutex 才管“跨线程可见与顺序”。</p>
+<h2>易错点</h2>
+<ul>
+<li>错：给共享 <code>bool</code> 加 <code>volatile</code> 就能线程同步。对：<code>volatile</code> 只保证编译器不合并、删除或缓存该访问，不保证原子性，也不建立跨线程 happens-before。</li>
+<li>错：用 <code>volatile</code> 发布对象指针。对：同步用 <code>std::atomic</code>、互斥量或条件变量；<code>volatile</code> 的正当用途是内存映射 I/O 寄存器、<code>volatile sig_atomic_t</code> 与信号处理通信，以及与外部硬件交互。</li>
+<li>错：x86 上测过就认为跨平台正确。对：x86 的较强内存模型容易掩盖问题，ARM 等弱内存模型平台更容易暴露。</li>
+</ul>
+<h2>再深入一点：怎么观察与验证</h2>
+<ul>
+<li>用 <code>g++ -O2 -S</code> 生成汇编，对比加 <code>atomic</code> 前后的指令顺序和屏障。</li>
+<li>用 <code>objdump -d</code> 看最终二进制，确认 release/acquire 是否生成了预期的 <code>lock</code>、<code>mfence</code> 或 <code>dmb</code>。</li>
+<li>用 ThreadSanitizer：<code>g++ -fsanitize=thread -g -O1</code>，可报告数据竞争和部分顺序问题。</li>
+<li>在 ARM 等弱内存模型平台上做压力测试；x86 的强内存模型容易掩盖问题。</li>
+</ul>
+<details>
+<summary>先想 10 秒：<code>atomic_signal_fence</code> 能挡跨线程 CPU 乱序吗？</summary>
+<p>不能。它只是编译器屏障，主要给信号处理等单线程异步场景用；跨线程要挡 CPU 重排，应用 <code>atomic_thread_fence</code> 或带 release/acquire 的原子操作。</p>
+</details>
+<h2>一句话记住</h2>
+<p>普通变量没有跨线程顺序保证；<code>volatile</code> 不是原子；要发布顺序就用 release/acquire 或互斥量，要显式硬件屏障就用 <code>atomic_thread_fence</code>。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/atomic/memory_order">std::memory_order</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/atomic/atomic">std::atomic</a></li>
+<li><a href="https://www.pingquan.vip/atomic-memory-order/" target="_blank" rel="noopener">原子操作与内存序</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：50269），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/compiler-reordering/" title="编译乱序：as-if、volatile 与内存屏障" target="_blank" rel="external">https://www.pingquan.vip/compiler-reordering/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/50269/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/50269/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2480/" title="Python3 迭代器与生成器"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2316/" title="C++ 数字"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

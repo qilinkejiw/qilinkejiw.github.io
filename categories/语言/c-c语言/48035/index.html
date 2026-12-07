@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>分支与循环：if、for、while 的汇编形态 | 麒麟科技</title>
+  <meta name="description" content="这篇写给会写 C 的 if／for／while、但一读汇编就…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="分支与循环：if、for、while 的汇编形态">
+  <meta property="og:url" content="https://www.pingquan.vip/control-flow/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇写给会写 C 的 if／for／while、但一读汇编就…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/control-flow/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/control-flow-diagram.png">
+  <meta property="article:published_time" content="2012-08-23T09:00:00">
+  <meta property="article:modified_time" content="2026-11-15T12:32:22">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="switch">
+  <meta property="article:tag" content="循环">
+  <meta property="article:tag" content="控制流">
+  <meta property="article:tag" content="汇编">
+  <meta property="article:tag" content="跳转表">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/control-flow-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-48035" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/control-flow/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">分支与循环：if、for、while 的汇编形态</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/control-flow/" target="_blank">
+            <time datetime="2012-08-23T09:00:00" itemprop="datePublished">2012-08-23</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/switch/" rel="tag" target="_blank">switch</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%be%aa%e7%8e%af/" rel="tag" target="_blank">循环</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%8e%a7%e5%88%b6%e6%b5%81/" rel="tag" target="_blank">控制流</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%b1%87%e7%bc%96/" rel="tag" target="_blank">汇编</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e8%b7%b3%e8%bd%ac%e8%a1%a8/" rel="tag" target="_blank">跳转表</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/control-flow/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/control-flow/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/control-flow/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇写给会写 C 的 if／for／while、但一读汇编就迷路的读者。我们只抓一条主线：CPU 没有“if 指令”，控制流是标志位和跳转连出来的基本块图。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能说出 <code>cmp</code>、<code>test</code> 改了哪些标志，并按有符号／无符号选对 <code>jl</code> 或 <code>jb</code>。</li>
+<li>能把 <code>if-else</code> 和 <code>for</code> 画成带标签、跳转的基本块图。</li>
+<li>能解释循环旋转为什么少一条跳转，以及什么时候必须先做 guard。</li>
+<li>能判断 <code>switch</code> 该用跳转表还是比较链，并说明理由。</li>
+<li>能看懂常见汇编输出，不把 <code>-O0</code> 结果当成最终形态。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/control-flow-diagram.png" alt="先建立直觉：CPU 只认“下一站”（示意图）" width="2000" height="1280" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：CPU 只认“下一站”</figcaption></figure>
+</p>
+<h2>先建立直觉：CPU 只认“下一站”</h2>
+<p>把 CPU 想成沿轨道前进的列车：正常时下一条指令就在下一站；只有<strong>跳转</strong>会改写 RIP（下一条指令的地址），把列车引到别处。它并不知道源码里的“否则”，只会在上一站拿到一张写着标志的纸条，再决定是否扳道岔。</p>
+<p>编译器先把函数切成一段段顺序执行的<strong>基本块</strong>，条件成立时走一条边，不成立时走另一条边。用 <code>cmp</code>／<code>test</code> 造标志，用 <code>jcc</code>／<code>jmp</code> 连块，控制流图（CFG）就出现了。if、for、while、switch 的差别，只是这张图的连法不同。</p>
+<p>这里要分清两层：C 标准规定“程序看到什么结果”，不规定机器码。所以 while 可以改成 do-while，switch 可以改成查表，分支可以用 <code>cmov</code> 消除。反过来，有符号整数溢出是未定义行为，编译器可以假设它不发生，某些循环优化因此看起来“反直觉”。</p>
+<table>
+<thead>
+<tr>
+<th>判据</th>
+<th>常见造标志指令</th>
+<th>关键标志</th>
+<th>常用跳转</th>
+<th>适用与提醒</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>相等或为零</td>
+<td><code>cmp</code>、<code>test</code></td>
+<td>ZF=1 表示相等或结果为零</td>
+<td><code>je</code>、<code>jne</code></td>
+<td>只回答“等不等”，不区分有符号与无符号</td>
+</tr>
+<tr>
+<td>有符号比较</td>
+<td><code>cmp</code></td>
+<td>SF、OF，另看 ZF</td>
+<td><code>jl</code>、<code>jle</code>、<code>jg</code>、<code>jge</code></td>
+<td>不能只看 SF；结果溢出时由 OF 修正判断</td>
+</tr>
+<tr>
+<td>无符号比较</td>
+<td><code>cmp</code></td>
+<td>CF，另看 ZF</td>
+<td><code>jb</code>、<code>jbe</code>、<code>ja</code>、<code>jae</code></td>
+<td>同一个位模式，按无符号解释时大小关系可能反转</td>
+</tr>
+<tr>
+<td>零或非零</td>
+<td><code>test a, a</code></td>
+<td>ZF</td>
+<td><code>je</code>、<code>jne</code></td>
+<td><code>test</code> 不写回操作数，并清零 CF、OF</td>
+</tr>
+<tr>
+<td>符号位</td>
+<td><code>test</code>、<code>cmp</code>、算术指令</td>
+<td>SF</td>
+<td><code>js</code>、<code>jns</code></td>
+<td>只读最高位，不等同于完整的“有符号小于”</td>
+</tr>
+<tr>
+<td>进位或借位</td>
+<td><code>add</code>、<code>sub</code>、<code>cmp</code></td>
+<td>CF</td>
+<td><code>jc</code>、<code>jnc</code></td>
+<td>无符号运算的进位／借位信号，也常用于越界检查</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：先按类型选家族——相等看 ZF，有符号看 SF 与 OF，无符号看 CF。</p>
+</p>
+<h2>从最简单的用法开始：先造标志，再读标志</h2>
+<p><code>cmp a, b</code> 做 <code>a-b</code>，却不保存差，只更新标志：ZF 表示结果为零，SF 表示结果为负，OF 表示有符号溢出，CF 表示无符号借位。<code>test a, b</code> 则做按位与，常用来判断零、空指针或某一位。条件跳转不比较变量，只读上一次运算留下的标志。</p>
+<p>记住跳转家族：<code>je</code>／<code>jne</code> 看 ZF；<code>jl</code>／<code>jle</code>／<code>jg</code>／<code>jge</code> 看 SF 和 OF，服务有符号数；<code>jb</code>／<code>jbe</code>／<code>ja</code>／<code>jae</code> 看 CF，服务无符号数；<code>js</code>／<code>jns</code> 直接看符号位。同一条 <code>cmp</code>，配 <code>jl</code> 还是 <code>jb</code>，含义可能完全不同。</p>
+<details>
+<summary>先想 10 秒：cmp 把结果丢了，为什么还够用？</summary>
+<p>因为后面的 jcc 不需要差值，只需要“是否为零、符号是什么、有没有溢出或借位”这些布尔摘要。标志位就是比较结果的压缩版。</p>
+</details>
+</p>
+<h2>再往下看：if-else 为什么常被倒过来写</h2>
+<p>看一个返回符号的函数：</p>
+<pre data-no-enhance="1"><code class="language-asm">; int f(int x) { return x &gt;= 0 ? 1 : -1; }
+f:
+    test edi, edi
+    js   .Lneg       ; x &lt; 0，跳到 else
+    mov  eax, 1      ; x &gt;= 0，then 块自然落下
+    ret
+.Lneg:
+    mov  eax, -1
+    ret</code></pre>
+<p>源码写的是 <code>x &gt;= 0</code>，汇编却在 <code>x &lt; 0</code> 时跳走。这样热路径的 then 块正好落在 <code>test</code> 后面，CPU 顺序取指即可；只有少数情况才支付跳转。这叫 <strong>if-else 倒置</strong>。编译器会权衡分支概率、代码大小和寄存器压力。</p>
+<p>两个分支都很短时，可能干脆用 <code>cmov</code> 消除跳转：</p>
+<pre data-no-enhance="1"><code class="language-asm">mov  eax, 1
+mov  edx, -1
+test edi, edi
+cmovs eax, edx
+ret</code></pre>
+<p>现代 CPU 流水线很深，跳转预测失败要清空流水线，热循环里一次失败可能损失十几到几十个周期；让常见路径 fall-through 能减少 taken branch。但 <code>cmov</code> 会引入数据依赖，两个分支都有昂贵计算时，反而可能更慢。</p>
+</p>
+<h2>再往下看：循环如何少跳一次</h2>
+<p>循环有四个要素：初始化、条件、循环体、更新，外加出口。C 的 while 是 top-tested：先判断，可能一次都不执行。直译会长这样：</p>
+<pre data-no-enhance="1"><code class="language-asm">    xor eax, eax       ; sum
+    xor ecx, ecx       ; i
+.Lcheck:
+    cmp ecx, esi       ; i - n
+    jge .Lend
+    add eax, ecx
+    inc ecx
+    jmp .Lcheck
+.Lend:</code></pre>
+<p>每轮都要执行一次顶部判断，再在末尾无条件跳回。编译器常做<strong>循环旋转</strong>：入口先判断一次，把主体改成 do-while 形状，底部只留条件跳转：</p>
+<pre data-no-enhance="1"><code class="language-asm">    xor eax, eax
+    xor ecx, ecx
+    cmp ecx, esi
+    jge .Lend          ; n &lt;= 0，直接跳过
+.Lbody:
+    add eax, ecx
+    inc ecx
+    cmp ecx, esi
+    jl .Lbody
+.Lend:</code></pre>
+<p>每轮少了一条 <code>jmp</code>，代码更紧凑，分支预测器也更容易学习。但前提是能保证至少执行一次；若 <code>n</code> 可能为 0，必须先 guard，否则 <code>while(0)</code> 会错误地执行一次。C 标准规定 for 等价于带初始化和更新的 while（作用域细节除外），所以两者骨架相同。</p>
+<table>
+<thead>
+<tr>
+<th>case 分布</th>
+<th>常见实现</th>
+<th>关键指令</th>
+<th>优点</th>
+<th>代价或注意</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>取值密集、跨度小</td>
+<td>跳转表 + 间接跳转</td>
+<td><code>sub</code>、<code>cmp</code>、<code>ja</code>、<code>lea</code>、<code>movsxd</code>、<code>jmp</code></td>
+<td>分派接近 O(1)，代码紧凑</td>
+<td>表占只读数据空间；间接跳转预测失败代价较高</td>
+</tr>
+<tr>
+<td>取值稀疏、跨度大</td>
+<td>比较链或二分判定树</td>
+<td><code>cmp</code>、<code>je</code> 或 <code>cmp</code>、<code>jl</code></td>
+<td>不生成巨大表项，缓存更友好</td>
+<td>最坏需要 O(n) 或 O(log n) 次比较</td>
+</tr>
+<tr>
+<td>连续区间共享逻辑</td>
+<td>区间检查 + 公共代码块</td>
+<td><code>sub</code>、<code>cmp</code>、<code>jbe</code></td>
+<td>表项少，分支结构简单</td>
+<td>区间边界必须算准，否则会误入 default</td>
+</tr>
+<tr>
+<td>只有两三个 case</td>
+<td>比较链或条件移动</td>
+<td><code>cmp</code>、<code>je</code> 或 <code>test</code>、<code>cmov</code></td>
+<td>省去建表和间接跳转</td>
+<td>分支增多后预测压力上升</td>
+</tr>
+<tr>
+<td>显式贯穿</td>
+<td>多个入口共享尾块</td>
+<td>自然落下，无需跳转</td>
+<td>复用公共指令，减少代码体积</td>
+<td>漏写 break 会意外进入下一个 case</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：密集查表、稀疏比较、连续并区间；索引前先平移到 0，再用一次无符号比较定界。</p>
+</p>
+<h2>再往下看：switch 的跳转表</h2>
+<p>switch 的朴素翻译是一串 <code>cmp</code>／<code>je</code>。case 密集时，编译器会把 case 值减去最小值，做一次无符号越界检查，再查表间接跳转：</p>
+<pre data-no-enhance="1"><code class="language-asm">; eax = kind，case 为 1..4
+    sub eax, 1
+    cmp eax, 3
+    ja  .Ldefault
+    lea rdx, [rel .Ltable]
+    movsxd rax, dword [rdx + rax*4]
+    add rax, rdx
+    jmp rax</code></pre>
+<p><code>sub eax, 1; cmp eax, 3; ja .Ldefault</code> 是关键：一条无符号比较同时挡住“太小”和“太大”。表项通常存“目标地址减表基址”的 32 位相对偏移，PIE 下省空间，也避免绝对地址重定位。真实编译器一般把表放进 <code>.rodata</code>。</p>
+<details>
+<summary>先想 10 秒：为什么先减最小值，再做无符号比较？</summary>
+<p>减去最小值把合法区间平移到从 0 开始；例如 1..4 变成 0..3。这样一次 <code>cmp eax,3; ja</code> 就能同时排除下溢和上溢，再安全拿 eax 当表索引。</p>
+</details>
+<p>case 稀疏时（如 1、100、1000），表会巨大且缓存不友好，编译器改用比较链或二分判定树；case 是连续区间时，则可能先做区间检查，再进入公共代码。还要记住：case 只是标签，<code>break</code> 才负责跳到出口；漏写 break 就会自然贯穿，汇编里就是多个入口共享后续指令。</p>
+</p>
+<h2>对比：三种控制流的汇编骨架</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>if / else</th>
+<th>while / for</th>
+<th>switch</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>入口分派</td>
+<td><code>cmp/test</code> + <code>jcc</code></td>
+<td>顶部 guard，或旋转后的底部判断</td>
+<td>越界检查 + 跳转表或比较链</td>
+</tr>
+<tr>
+<td>块连接</td>
+<td>then 落下，else 跳走</td>
+<td>回边跳回循环头</td>
+<td>各 case 跳到共享尾块</td>
+</tr>
+<tr>
+<td>主要优化</td>
+<td>倒置、<code>cmov</code></td>
+<td>循环旋转，少一条 <code>jmp</code></td>
+<td>密集表、稀疏树、区间合并</td>
+</tr>
+<tr>
+<td>语义红线</td>
+<td>短路与副作用</td>
+<td>可能零次执行</td>
+<td>未写 break 会贯穿</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>条件造标志，跳转连块；循环省回边，switch 先定界。</strong></p>
+</p>
+<h2>实战：把 if、for、switch 放进一个程序</h2>
+<p>下面把判断符号、循环求和与 switch 运算放在一起：</p>
+<pre data-no-enhance="1"><code class="language-cpp">#include &lt;stdio.h&gt;
+
+static int classify(int x) {
+    if (x &lt; 0) return -1;
+    if (x == 0) return 0;
+    return 1;
+}
+
+static int op(int kind, int a, int b) {
+    switch (kind) {
+    case 1: return a + b;
+    case 2: return a - b;
+    case 3: return a * b;
+    case 4: return a / b;
+    default: return 0;
+    }
+}
+
+int main(void) {
+    int nums[] = {-7, 0, 42};
+    int sum = 0;
+    for (int i = 0; i &lt; 3; i++) {
+        int c = classify(nums[i]);
+        printf("%d -&gt; %d\n", nums[i], c);
+        sum += c;
+    }
+    printf("sum=%d\n", sum);
+
+    int kinds[] = {1, 2, 3, 4, 9};
+    int acc = 0;
+    for (int i = 0; i &lt; 5; i++) {
+        acc += op(kinds[i], 20, 5);
+    }
+    printf("acc=%d\n", acc);
+    return 0;
+}</code></pre>
+<p>预期输出依次是 <code>-7 -&gt; -1</code>、<code>0 -&gt; 0</code>、<code>42 -&gt; 1</code>、<code>sum=0</code>、<code>acc=144</code>。在 <code>-O2</code> 下，classify 可能被内联，两个 if 被改写成无分支形式；手写等价的核心可以是：</p>
+<pre data-no-enhance="1"><code class="language-asm">; classify(x)：结果留在 eax
+    mov  eax, edi
+    sar  eax, 31       ; x &lt; 0 得 -1，否则 0
+    test edi, edi
+    setne dl
+    movzx edx, dl      ; x != 0 得 1，否则 0
+    or   eax, edx
+    ret</code></pre>
+<p>若手写完整 NASM 程序，入口可写 <code>default rel</code>，调用用 <code>call printf wrt ..plt</code>；在 <code>call</code> 前保证 <code>rsp</code> 是 16 的倍数，入口后需自行调整，并在调用可变参 <code>printf</code> 前把 <code>AL</code> 置 0。<code>-no-pie</code> 只是简化链接，并非必须。</p>
+</p>
+<h2>易错点：先看错误写法</h2>
+<ul>
+<li><strong>误：</strong><code>cmp eax, ebx</code> 后一律用 <code>jl</code>。<strong>正：</strong>先确认类型；无符号要用 <code>jb</code>／<code>jbe</code>／<code>ja</code>／<code>jae</code>。AT&amp;T 的 <code>cmp %ebx, %eax</code> 语义相同，但操作数书写方向相反，别机械照抄。</li>
+<li><strong>误：</strong>while 一律能改成 do-while。<strong>正：</strong>只有能证明至少执行一次时才可旋转；否则要先做入口 guard。</li>
+<li><strong>误：</strong>跳转表会替 case 自动 break。<strong>正：</strong>case 只负责跳到入口，break 才生成跳到出口的指令。</li>
+<li><strong>误：</strong>把 <code>-O0</code> 的汇编当标准答案。<strong>正：</strong><code>-O0</code> 有大量栈读写和冗余跳转；看优化结果用 <code>-O2 -S -masm=intel</code>。</li>
+<li><strong>误：</strong>调用 printf 只要把参数排好。<strong>正：</strong>SysV AMD64 还要保持栈 16 字节对齐，并把 AL 清零表示没有向量寄存器参数。</li>
+</ul>
+</p>
+<h2>再深入一点：优化器的边界</h2>
+<ul>
+<li><strong>UB 给优化器让路：</strong>有符号溢出是未定义行为，编译器可以假设循环计数不会溢出，因此可能做出看似“反直觉”的变换；无符号运算则按模回绕。</li>
+<li><strong>cmov 不是免费午餐：</strong>它消灭预测失败，却把两个候选值的数据依赖连在一起；分支昂贵且可预测时，普通跳转反而更好。</li>
+<li><strong>相对偏移是 PIE 的好朋友：</strong>表项存目标减表基址，会让表更小、重定位更少，但地址计算仍要经过 <code>lea</code>、符号扩展和相加。</li>
+<li><strong>看真实输出：</strong>同一段 C 在不同编译器、版本和选项下都可能不同。结合 CFG、寄存器压力、代码大小判断，而不是背某一版汇编。</li>
+</ul>
+<h2>一句话记住</h2>
+<p>if、for、while、switch 没有各自的机器指令，只有“造标志、跳转、连基本块”；循环省回边，switch 省比较链，而所有优化都必须守住 C 的语义。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://csapp.cs.cmu.edu/" target="_blank" rel="noopener">CS:APP 课程主页</a></li>
+<li><a href="https://cs.lmu.edu/~ray/notes/nasmtutorial/" target="_blank" rel="noopener">NASM 汇编教程</a></li>
+<li><a href="https://www.agner.org/optimize/" target="_blank" rel="noopener">Agner Fog 优化手册</a></li>
+<li><a href="https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html" target="_blank" rel="noopener">Intel 软件开发手册</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/control-flow/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/control-flow/" title="分支与循环：if、for、while 的汇编形态" target="_blank" rel="external">https://www.pingquan.vip/control-flow/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48035/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48035/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48037/" title="栈与函数调用：call、ret 与栈帧"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48033/" title="标志位与条件跳转：cmp、test 与 jcc"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>std::async 与 future：启动策略、等待与异常 | 麒麟科技</title>
+  <meta name="description" content="这篇讲解适合已经会写简单 std::thread、却总为“异…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="std::async 与 future：启动策略、等待与异常">
+  <meta property="og:url" content="https://www.pingquan.vip/%e8%af%ad%e8%a8%80-c%e8%af%ad%e8%a8%80-cplusplus%e5%9f%ba%e7%a1%80-cplusplus11-%e5%bc%82%e6%ad%a5%e7%bc%96%e7%a8%8b-async/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇讲解适合已经会写简单 std::thread、却总为“异…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/%e8%af%ad%e8%a8%80-c%e8%af%ad%e8%a8%80-cplusplus%e5%9f%ba%e7%a1%80-cplusplus11-%e5%bc%82%e6%ad%a5%e7%bc%96%e7%a8%8b-async/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/e8afade8a880-ce8afade8a880-cpluspluse59fbae7a180-cplusplus11-e5bc82e6ada5e7bc96e7a88b-async-diagram.png">
+  <meta property="article:published_time" content="2017-11-23T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T03:59:38">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="C++进阶">
+  <meta property="article:tag" content="dokuwiki">
+  <meta property="article:tag" content="wiki">
+  <meta property="article:tag" content="并发编程">
+  <meta property="article:tag" content="异步编程">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/e8afade8a880-ce8afade8a880-cpluspluse59fbae7a180-cplusplus11-e5bc82e6ada5e7bc96e7a88b-async-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-41184" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/%e8%af%ad%e8%a8%80-c%e8%af%ad%e8%a8%80-cplusplus%e5%9f%ba%e7%a1%80-cplusplus11-%e5%bc%82%e6%ad%a5%e7%bc%96%e7%a8%8b-async/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">std::async 与 future：启动策略、等待与异常</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/%e8%af%ad%e8%a8%80-c%e8%af%ad%e8%a8%80-cplusplus%e5%9f%ba%e7%a1%80-cplusplus11-%e5%bc%82%e6%ad%a5%e7%bc%96%e7%a8%8b-async/" target="_blank">
+            <time datetime="2017-11-23T09:00:00" itemprop="datePublished">2017-11-23</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c%e8%bf%9b%e9%98%b6/" rel="tag" target="_blank">C++进阶</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/dokuwiki/" rel="tag" target="_blank">dokuwiki</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/wiki/" rel="tag" target="_blank">wiki</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%b9%b6%e5%8f%91%e7%bc%96%e7%a8%8b/" rel="tag" target="_blank">并发编程</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%bc%82%e6%ad%a5%e7%bc%96%e7%a8%8b/" rel="tag" target="_blank">异步编程</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/%e8%af%ad%e8%a8%80-c%e8%af%ad%e8%a8%80-cplusplus%e5%9f%ba%e7%a1%80-cplusplus11-%e5%bc%82%e6%ad%a5%e7%bc%96%e7%a8%8b-async/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/%e8%af%ad%e8%a8%80-c%e8%af%ad%e8%a8%80-cplusplus%e5%9f%ba%e7%a1%80-cplusplus11-%e5%bc%82%e6%ad%a5%e7%bc%96%e7%a8%8b-async/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/%e8%af%ad%e8%a8%80-c%e8%af%ad%e8%a8%80-cplusplus%e5%9f%ba%e7%a1%80-cplusplus11-%e5%bc%82%e6%ad%a5%e7%bc%96%e7%a8%8b-async/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇讲解适合已经会写简单 <code>std::thread</code>、却总为“异步任务怎么把返回值拿回来”头疼的 C++ 学习者；建议从最小例子入手，再逐层看清 <code>future</code>、<code>promise</code>、<code>packaged_task</code> 的分工。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能解释 <code>std::future</code> 为什么像一张“异步结果的取货单”。</li>
+<li>能用 <code>std::async</code> 创建任务并直接取得返回值，不再手写共享变量。</li>
+<li>能区分 <code>std::launch::async</code> 与 <code>std::launch::deferred</code> 两种启动策略。</li>
+<li>能说清 <code>std::promise</code> 保存的是值，<code>std::packaged_task</code> 保存的是任务。</li>
+<li>能通过 <code>future_status</code> 判断任务是没开始、超时还是已完成。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/e8afade8a880-ce8afade8a880-cpluspluse59fbae7a180-cplusplus11-e5bc82e6ada5e7bc96e7a88b-async-diagram.png" alt="先建立直觉：把异步返回值想象成“快递取货单”（示意图）" width="2000" height="1240" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：把异步返回值想象成“快递取货单”</figcaption></figure>
+</p>
+<h2>先建立直觉：把异步返回值想象成“快递取货单”</h2>
+<p>同步调用像当面交易：函数一返回，值就已经拿在手里。异步调用则像下单后先忙别的，返回值不会立刻出现。<code>std::future</code> 就是那张取货单：你现在拿不到结果，但之后可以凭单等待、查询或取件。</p>
+<p>所以这里真正难的不是“怎么再开一个线程”，而是“<strong>结果怎样传回来</strong>”。C++11 让 <code>future</code> 统一描述这个“未来才到的结果”，其余组件负责把结果塞进去。</p>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>传统线程能另开一条执行路径，但 <code>join</code> 并不会把任务结果返回给调用者：</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;thread&gt;
+
+void f(int n) {
+    std::cout &lt;&lt; n &lt;&lt; &apos;n&apos;;
+}
+
+int main() {
+    std::thread t(f, 41 + 1);
+    t.join();
+}</code></pre>
+<p>预期输出：</p>
+<pre><code>42</code></pre>
+<p>若 <code>f</code> 需要返回计算结果，通常还得另传一个共享变量，让线程函数写入，再等 <code>join</code> 后读取，过程琐碎。<code>std::async</code> 把这个流程压缩成一段：</p>
+<pre><code class="language-cpp">#include &lt;future&gt;
+#include &lt;iostream&gt;
+
+int main() {
+    auto fut = std::async(std::launch::async, [] { return 8; });
+    std::cout &lt;&lt; fut.get() &lt;&lt; &apos;n&apos;;
+}</code></pre>
+<p>预期输出：</p>
+<pre><code>8</code></pre>
+<p>任务没有返回值时，可以用 <code>std::future&lt;void&gt;</code> 接住，只用 <code>wait</code> 等它完成：</p>
+<pre><code class="language-cpp">#include &lt;future&gt;
+#include &lt;iostream&gt;
+#include &lt;string&gt;
+#include &lt;vector&gt;
+using namespace std;
+
+int main() {
+    std::future&lt;void&gt; f2 = std::async(std::launch::async, [] {
+        std::cout &lt;&lt; 8 &lt;&lt; &apos;n&apos;;
+    }
+    );
+    f2.wait();
+    return 0;
+}</code></pre>
+<p>这段只负责执行副作用，预期输出仍是 <code>8</code>。<code>std::async</code> 相比裸线程多做两件事：把“创建任务”和“获取结果”解耦；还能用启动策略决定任务立即执行还是延后执行。</p>
+</p>
+<h2>再往下看：future、promise、packaged_task 怎么接力</h2>
+<p>这一层可以看成三个角色：</p>
+<ul>
+<li><code>std::future</code>：只负责“取结果”，是与线程同级别的底层对象。</li>
+<li><code>std::promise</code>：保存一个<strong>待交付的值</strong>，内部可发出 future。</li>
+<li><code>std::packaged_task</code>：包装一个<strong>可调用任务</strong>，内部同样可发出 future。</li>
+</ul>
+<p>先看 <code>promise</code>：线程函数往外部传入的 promise 里写值，主线程从它生成的 future 中读取。promise 不可复制，传入线程时要用 <code>std::ref</code>：</p>
+<pre><code class="language-cpp">#include &lt;future&gt;
+#include &lt;iostream&gt;
+#include &lt;thread&gt;
+
+int main() {
+    std::promise&lt;int&gt; pr;
+    std::future&lt;int&gt; fut = pr.get_future();
+
+    std::thread t([](std::promise&lt;int&gt;&amp; p) {
+        p.set_value_at_thread_exit(9);
+    }, std::ref(pr));
+
+    std::cout &lt;&lt; fut.get() &lt;&lt; &apos;n&apos;;
+    t.join();
+}</code></pre>
+<p>预期输出：</p>
+<pre><code>9</code></pre>
+<p><code>set_value_at_thread_exit</code> 表示线程退出时才正式交付结果，避免外面提前取到“半成品”。</p>
+<p>再看 <code>packaged_task</code>：它包装的是函数、lambda、bind 表达式或其他函数对象，而不是一个裸值：</p>
+<pre><code class="language-cpp">#include &lt;future&gt;
+#include &lt;iostream&gt;
+#include &lt;thread&gt;
+
+int main() {
+    std::packaged_task&lt;int()&gt; task([] { return 7; });
+    std::future&lt;int&gt; fut = task.get_future();
+
+    std::thread t(std::move(task));
+    std::cout &lt;&lt; fut.get() &lt;&lt; &apos;n&apos;;
+    t.join();
+}</code></pre>
+<p>预期输出：</p>
+<pre><code>7</code></pre>
+<p>两者都通过内部 future 返回结果；区别只在“塞进去的是一份工作，还是一个值”。</p>
+</p>
+<h2>对比：四个工具各司其职</h2>
+<table>
+<thead>
+<tr>
+<th>对象</th>
+<th>保存什么</th>
+<th>谁来创建</th>
+<th>怎么拿结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>std::future</code></td>
+<td>未来才会就绪的结果</td>
+<td>由 promise、packaged_task、async 生成</td>
+<td><code>get</code> / <code>wait</code> / <code>wait_for</code></td>
+</tr>
+<tr>
+<td><code>std::promise</code></td>
+<td>一个待交付的值</td>
+<td>手动 <code>set_value</code> 塞值</td>
+<td>先 <code>get_future</code> 再取</td>
+</tr>
+<tr>
+<td><code>std::packaged_task</code></td>
+<td>一个可调用任务</td>
+<td>包装函数或 lambda</td>
+<td>先 <code>get_future</code> 再取</td>
+</tr>
+<tr>
+<td><code>std::async</code></td>
+<td>一次异步执行及其结果</td>
+<td>自动组合前两个组件</td>
+<td>返回 future，直接 <code>get</code></td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>promise 塞值，packaged_task 塞活，async 一键兜底，future 负责取。</strong></p>
+<table>
+<thead>
+<tr>
+<th>取值方式</th>
+<th>是否等待完成</th>
+<th>是否返回结果</th>
+<th>适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>get</code></td>
+<td>是，阻塞到完成</td>
+<td>是，返回结果</td>
+<td>最终必须拿回返回值时</td>
+</tr>
+<tr>
+<td><code>wait</code></td>
+<td>是，阻塞到完成</td>
+<td>否，只等执行结束</td>
+<td>只关心任务是否做完</td>
+</tr>
+<tr>
+<td><code>wait_for</code></td>
+<td>最多等指定时长</td>
+<td>否，返回 <code>future_status</code></td>
+<td>轮询进度、超时兜底</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<code>get</code> 等结果，<code>wait</code> 只等人，<code>wait_for</code> 限时探班。</p>
+</p>
+<h2>实战：用 wait_for 查看任务进度</h2>
+<p>异步等待不必一直傻等。<code>future.wait_for(时长)</code> 会返回三种 <code>future_status</code>：<code>deferred</code> 表示任务还没开始；<code>timeout</code> 表示等待时间到但还没完成；<code>ready</code> 表示已经完成。</p>
+<details>
+<summary>先想 10 秒：任务 3 秒才完成，如果每秒查询一次，会依次看到什么？</summary>
+<p>前两次查询大概率是 <code>timeout</code>，第三次查询时任务已经完成，出现 <code>ready</code>；具体次数受调度影响，只需保证最后一次是 <code>ready</code>。</p>
+</details>
+<pre><code class="language-cpp">#include &lt;chrono&gt;
+#include &lt;future&gt;
+#include &lt;iostream&gt;
+#include &lt;thread&gt;
+
+int main() {
+    auto fut = std::async(std::launch::async, [] {
+        std::this_thread::sleep_for(std::chrono::seconds(3));
+        return 8;
+    });
+
+    std::cout &lt;&lt; &quot;waiting...n&quot;;
+    while (fut.wait_for(std::chrono::seconds(1)) != std::future_status::ready) {
+        std::cout &lt;&lt; &quot;timeoutn&quot;;
+    }
+    std::cout &lt;&lt; &quot;ready!n&quot;;
+    std::cout &lt;&lt; &quot;result is &quot; &lt;&lt; fut.get() &lt;&lt; &#039;n&#039;;
+}</code></pre>
+<p>一种可能的输出：</p>
+<pre><code>waiting...
+timeout
+timeout
+ready!
+result is 8</code></pre>
+<p>三种取值方式中：<code>get</code> 会等待并返回结果；<code>wait</code> 只等待、不返回结果；<code>wait_for</code> 是限时等待。</p>
+</p>
+<h2>易错点</h2>
+<p>先看一个会编译失败的写法：</p>
+<pre data-no-enhance="1"><code class="language-cpp">#include &lt;future&gt;
+#include &lt;thread&gt;
+
+int main() {
+    std::promise&lt;int&gt; pr;
+    std::thread t([](std::promise&lt;int&gt; p) {
+        p.set_value(9);
+    }, pr);  // 错：线程构造会复制参数，而 promise 不可复制
+}</code></pre>
+<p>正确写法是显式用 <code>std::ref</code> 传引用：</p>
+<pre><code class="language-cpp">#include &lt;future&gt;
+#include &lt;functional&gt;
+#include &lt;thread&gt;
+
+int main() {
+    std::promise&lt;int&gt; pr;
+    std::thread t([](std::promise&lt;int&gt;&amp; p) {
+        p.set_value(9);
+    }, std::ref(pr));  // 对
+    t.join();
+}</code></pre>
+<p>另一个常见坑是 <code>std::future</code> 同样不可复制，不能写 <code>std::future&lt;int&gt; f2 = fut;</code>；多个读者需要结果时应改用 <code>std::shared_future</code>。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th><code>std::launch::async</code></th>
+<th><code>std::launch::deferred</code></th>
+<th>省略参数（默认）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>执行时机</td>
+<td>调用 <code>async</code> 时立即创建线程</td>
+<td>首次调用 <code>get</code> 或 <code>wait</code> 时才执行</td>
+<td>由实现决定</td>
+</tr>
+<tr>
+<td>是否保证另起线程</td>
+<td>是</td>
+<td>否，当前线程延迟执行</td>
+<td>不保证</td>
+</tr>
+<tr>
+<td>典型用途</td>
+<td>CPU 并行、IO 解耦</td>
+<td>惰性计算、可能不执行的任务</td>
+<td>一般异步；要求并行时需显式指定</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<code>async</code> 当场开工，<code>deferred</code> 见 <code>get</code> 才动，不写策略就交给实现。</p>
+</p>
+<h2>再深入一点：两种启动策略</h2>
+<p><code>std::async</code> 的第一个参数决定任务何时开始：<code>std::launch::async</code> 在调用 <code>async</code> 时就创建线程；<code>std::launch::deferred</code> 不立即创建线程，直到首次调用 <code>get</code> 或 <code>wait</code> 才执行。</p>
+<pre><code class="language-cpp">#include &lt;future&gt;
+#include &lt;iostream&gt;
+
+int main() {
+    auto fut = std::async(std::launch::deferred, [] {
+        std::cout &lt;&lt; &quot;runn&quot;;
+        return 8;
+    });
+    std::cout &lt;&lt; &quot;createdn&quot;;
+    std::cout &lt;&lt; fut.get() &lt;&lt; &#039;n&#039;;
+}</code></pre>
+<p>预期输出顺序是 <code>created</code>、<code>run</code>、<code>8</code>，这证明 deferred 任务直到 <code>get</code> 才真正执行。</p>
+<p>需要说明：如果省略第一个参数，标准规定为 <code>std::launch::async | std::launch::deferred</code>，具体选哪种由实现决定；想保证另起线程，应显式写 <code>std::launch::async</code>。</p>
+<details>
+<summary>先想 10 秒：为什么 async 还要把 promise 和 packaged_task 包起来？</summary>
+<p>它把“包装任务 → 保存结果 → 返回取货单”这条固定流程一次做完，调用者不用自己拼三个组件，也不容易漏掉 <code>get_future</code> 或线程 <code>join</code>。</p>
+</details>
+<p>所以需要异步结果时，应优先考虑高层次的 <code>std::async</code>，而不是手工创建 <code>std::thread</code>。</p>
+</p>
+<h2>一句话记住</h2>
+<p>异步不直接给你结果，而是给你一张 <code>future</code> 取货单；<code>async</code> 自动完成“干活 + 塞结果”，需要时再 <code>get</code>。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/thread/future" target="_blank" rel="noopener">cppreference：std::future</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/thread/async" target="_blank" rel="noopener">cppreference：std::async</a></li>
+<li><a href="https://www.cnblogs.com/qicosmos/p/3534211.html" target="_blank" rel="noopener">std::async 相关对象关系讨论</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：41184），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/%e8%af%ad%e8%a8%80-c%e8%af%ad%e8%a8%80-cplusplus%e5%9f%ba%e7%a1%80-cplusplus11-%e5%bc%82%e6%ad%a5%e7%bc%96%e7%a8%8b-async/" title="std::async 与 future：启动策略、等待与异常" target="_blank" rel="external">https://www.pingquan.vip/%e8%af%ad%e8%a8%80-c%e8%af%ad%e8%a8%80-cplusplus%e5%9f%ba%e7%a1%80-cplusplus11-%e5%bc%82%e6%ad%a5%e7%bc%96%e7%a8%8b-async/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/41184/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/41184/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3216/" title="PHP 实例 AJAX 与 XML"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2822/" title="Python3 math.sin() 方法 -求正弦值"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

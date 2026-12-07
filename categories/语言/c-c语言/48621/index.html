@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>右值引用与移动语义：引用折叠、std::move 的真相与手写 movable buffer | 麒麟科技</title>
+  <meta name="description" content="学完你能做什么 给定常见表达式，判断它是左值、将亡值还是纯右值，并说明能否绑定到 T&amp;&amp;。 默写引用折叠四条规则，解释 std::forward 为什么能保留实参的值类别。 写出与 std::move…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="右值引用与移动语义：引用折叠、std::move 的真相与手写 movable buffer">
+  <meta property="og:url" content="https://www.pingquan.vip/cpp11-v2-rvalue-move/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="学完你能做什么 给定常见表达式，判断它是左值、将亡值还是纯右值，并说明能否绑定到 T&amp;&amp;。 默写引用折叠四条规则，解释 std::forward 为什么能保留实参的值类别。 写出与 std::move…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/cpp11-v2-rvalue-move/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-rvalue-move-diagram.png">
+  <meta property="article:published_time" content="2021-06-22T09:00:00">
+  <meta property="article:modified_time" content="2026-10-29T09:59:01">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++11">
+  <meta property="article:tag" content="右值引用">
+  <meta property="article:tag" content="引用折叠">
+  <meta property="article:tag" content="性能优化">
+  <meta property="article:tag" content="移动语义">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-rvalue-move-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-48621" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/cpp11-v2-rvalue-move/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">右值引用与移动语义：引用折叠、std::move 的真相与手写 movable buffer</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/cpp11-v2-rvalue-move/" target="_blank">
+            <time datetime="2021-06-22T09:00:00" itemprop="datePublished">2021-06-22</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c11/" rel="tag" target="_blank">C++11</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%8f%b3%e5%80%bc%e5%bc%95%e7%94%a8/" rel="tag" target="_blank">右值引用</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%bc%95%e7%94%a8%e6%8a%98%e5%8f%a0/" rel="tag" target="_blank">引用折叠</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">性能优化</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%a7%bb%e5%8a%a8%e8%af%ad%e4%b9%89/" rel="tag" target="_blank">移动语义</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/cpp11-v2-rvalue-move/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/cpp11-v2-rvalue-move/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/cpp11-v2-rvalue-move/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>写给已经掌握 C++11 基本语法、却想弄清“移动语义背后到底发生了什么”的读者：读完后，你能沿着类型转换、重载决议、对象布局和异常保证四条线，完整讲清一次移动。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>给定常见表达式，判断它是左值、将亡值还是纯右值，并说明能否绑定到 <code>T&amp;&amp;</code>。</li>
+<li>默写引用折叠四条规则，解释 <code>std::forward</code> 为什么能保留实参的值类别。</li>
+<li>写出与 <code>std::move</code> 等价的 <code>mini_move</code>，并指出它不移动任何资源。</li>
+</p>
+<li>实现带计数器的 <code>mini::buffer</code>，用输出证明移动构造只交接指针。</li>
+<li>解释 <code>noexcept</code> 与 vector 扩容的关系，以及 <code>return std::move(local)</code> 的常见反效果。</li>
+</ul>
+<h2>先建立直觉：移动不是搬运，而是所有权交接</h2>
+<p>把对象想成仓库钥匙和货架。拷贝像复制货物：新货架、新箱子，源仓库不受影响；移动像交接钥匙：目标拿到钥匙，源对象把钥匙交出去。真正被改写的是所有权记录，不是把货物逐件搬走。</p>
+<p>三件事要分开：语言标准规定值类别、引用绑定和移后状态；编译器负责推导、重载决议和生成代码；标准库根据类型特征选择拷贝或移动。遇到“到底会不会移动”，先问是哪一层。</p>
+<p>先记住一句：右值引用是类型，<code>std::move</code> 是转型，移动构造和移动赋值才是操作。</p>
+<h2>从最小例子开始</h2>
+<p>先看一个最小实验。绑定右值引用不会复制，也不会移动；它只是让引用指向一个允许被当作将亡值使用的表达式。</p>
+<pre><code class="language-cpp">void take(int&amp;)  { std::cout &lt;&lt; "lvalue\n"; }
+void take(int&amp;&amp;) { std::cout &lt;&lt; "rvalue\n"; }
+
+int x = 7;
+int&amp;&amp; rr = std::move(x);
+take(rr);             // lvalue
+take(std::move(rr));  // rvalue
+</code></pre>
+<p><code>take(rr)</code> 打印 lvalue，因为 <code>rr</code> 有名字、地址稳定，表达式 <code>rr</code> 本身是左值；<code>take(std::move(rr))</code> 把 <code>rr</code> 重新转成将亡值，于是选中 <code>int&amp;&amp;</code> 重载。写成 <code>int&amp;&amp; r = x</code> 则无法通过编译：<code>x</code> 是左值，不能绑定到普通右值引用。</p>
+<details>
+<summary>先想 10 秒：<code>int&amp;&amp; r = x;</code> 为什么编译不过？</summary>
+<p>因为 <code>x</code> 是左值，而具体类型上的右值引用只能绑定右值。先把 <code>x</code> 转成将亡值，例如 <code>std::move(x)</code>，才符合绑定条件；绑定本身仍不移动资源。</p>
+</details>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp11-v2-rvalue-move-diagram.png" alt="原理：编译器与标准库做了什么（示意图）" width="2000" height="1200" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：原理：编译器与标准库做了什么</figcaption></figure>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>左值（对象）</th>
+<th>将亡值（对象）</th>
+<th>纯右值（对象）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>身份</td>
+<td>有身份，能指认对象</td>
+<td>有身份，但被标记为可搬走</td>
+<td>无身份，只表示一个值</td>
+</tr>
+<tr>
+<td>典型来源</td>
+<td>变量名、<code>*p</code>、<code>a[i]</code></td>
+<td><code>std::move(x)</code>、转型到右值引用</td>
+<td><code>42</code>、<code>a + b</code>、返回非引用的调用</td>
+</tr>
+<tr>
+<td>绑定 <code>T&amp;&amp;</code></td>
+<td>否</td>
+<td>是</td>
+<td>是</td>
+</tr>
+<tr>
+<td>资源复用意图</td>
+<td>默认保留</td>
+<td>明确允许搬走</td>
+<td>用于初始化新对象</td>
+</tr>
+<tr>
+<td>直接取地址</td>
+<td>通常可以</td>
+<td>不能直接写 <code>&amp;</code>，它要求左值</td>
+<td>不可以</td>
+</tr>
+</tbody>
+</table>
+<h2>原理：编译器与标准库做了什么</h2>
+<p>把 <code>buffer b2 = std::move(b1);</code> 拆成编译期和运行期两段。下面是机制示意；字段顺序、寄存器传参和是否内联由编译器和 ABI（应用二进制接口）决定，标准只规定可观察语义。</p>
+<h3>值类别：身份与可搬走是两把尺子</h3>
+<p>值类别先看两件事：有没有身份，是否允许资源被复用。有身份、不能默认搬走的表达式是左值；有身份、被标记为可搬走的是将亡值；没有身份、只表示一个值的是纯右值。将亡值加纯右值合称右值。</p>
+</p>
+<p><code>std::move(x)</code> 的结果是将亡值；<code>42</code>、<code>x + 1</code> 是纯右值；变量名、<code>*p</code>、<code>a[i]</code> 通常是左值。将亡值仍指认某个真实对象；但一元 <code>&amp;</code> 要求左值，所以不能直接写 <code>&amp;std::move(x)</code>。</p>
+<p>最容易错的是具名右值引用。<code>int&amp;&amp; rr</code> 的声明类型是右值引用，但表达式 <code>rr</code> 是左值。语言这样做是为了避免同一个名字被反复当作“可搬走”，否则第二次使用就可能读到已被偷走的内容。</p>
+<h3>引用折叠：四条规则让转发成立</h3>
+<p>引用折叠只在类型替换时出现，四条规则是：<code>T&amp; &amp;</code>、<code>T&amp; &amp;&amp;</code>、<code>T&amp;&amp; &amp;</code> 都折叠成 <code>T&amp;</code>；只有 <code>T&amp;&amp; &amp;&amp;</code> 折叠成 <code>T&amp;&amp;</code>。一句话：链条里只要出现一个左值引用，结果就是左值引用。</p>
+</p>
+<p>模板 <code>template&lt;class T&gt; void f(T&amp;&amp; x)</code> 之所以能接两种实参，就是推导加折叠：左值实参让 <code>T = U&amp;</code>，参数成为 <code>U&amp; &amp;&amp;</code>，折叠为 <code>U&amp;</code>；右值实参让 <code>T = U</code>，参数保持 <code>U&amp;&amp;</code>。这种模板里的 <code>T&amp;&amp;</code> 常叫转发引用。<code>std::forward&lt;T&gt;(x)</code> 的核心一步是 <code>static_cast&lt;T&amp;&amp;&gt;(x)</code>，按同样的规则还原实参的值类别。若直接使用形参 <code>x</code>，它仍是左值，所以传给下一层前需要转发。</p>
+<details>
+<summary>先想 10 秒：为什么模板里的 <code>T&amp;&amp;</code> 能接左值？</summary>
+<p>左值实参让 <code>T</code> 推导为 <code>U&amp;</code>，参数类型成为 <code>U&amp; &amp;&amp;</code>，再按折叠规则变成 <code>U&amp;</code>。不是右值引用变成了左值引用，而是推导出的类型触发了折叠。</p>
+</details>
+<h3><code>std::move</code> 的真相与真正的资源交接</h3>
+<p><code>std::move</code> 的常见等价实现如下。</p>
+<pre><code class="language-cpp">template &lt;class T&gt;
+typename std::remove_reference&lt;T&gt;::type&amp;&amp;
+mini_move(T&amp;&amp; value) noexcept {
+    return static_cast&lt;typename std::remove_reference&lt;T&gt;::type&amp;&amp;&gt;(value);
+}
+</code></pre>
+<p><code>mini_move</code> 只做引用剥离和 <code>static_cast</code>，不读取成员、不分配、不释放，也不调用移动构造。它把表达式变成将亡值，让重载决议有理由选 <code>buffer(buffer&amp;&amp;)</code>。它不修改被转换的对象；返回的引用仍指向原对象。</p>
+<p>真正的交接发生在移动构造：先复制指针、大小、容量，再把源指针置空。堆上的 <code>int</code> 数组地址没变，只是所有者从 <code>b1</code> 变成 <code>b2</code>。之后 <code>b1</code> 析构 <code>delete[] nullptr</code>，<code>b2</code> 析构释放数组，各释放一次。</p>
+<p>若源是 const 对象，<code>std::move</code> 得到 <code>const T&amp;&amp;</code>，移动构造的 <code>T&amp;&amp;</code> 接不住，只能退回 <code>const T&amp;</code> 拷贝；没有移动成员时也会退回复制。</p>
+<h3><code>noexcept</code>、vector 扩容与强异常保证</h3>
+<p>vector 扩容要搬迁旧元素。若移动构造可能抛异常，搬到一半失败，旧元素有的已被掏空，强异常保证（失败后原内容仍可恢复）很难维持。标准库的常见实现使用 <code>move_if_noexcept</code>：移动构造 <code>noexcept</code>（或类型不可拷贝）才移动，否则拷贝。这是实现策略，服务于标准要求的异常保证。<code>noexcept</code> 是编译期可见的承诺，若实际抛出会 <code>terminate</code>，所以只为真正不会抛的操作标注。</p>
+</p>
+<h3>返回值：省略、隐式移动与反效果</h3>
+<p>返回局部对象时，编译器可做 NRVO（具名返回值优化），把 <code>local</code> 直接构造在调用方预留的位置。C++11 允许但不强制；若没省略，<code>return local</code> 会把 <code>local</code> 当作右值去移动。<code>return std::move(local)</code> 让表达式不再是一个名字，反而阻止 NRVO，通常多出一次移动。直接写 <code>return local</code>。</p>
+</p>
+<h2>自己动手：实现一个简化版</h2>
+</p>
+<p>下面只保留核心机制：一块 <code>int</code> 堆数组、大小、容量、五个特殊成员和计数器。拷贝构造分配并复制；移动构造偷指针并置空；拷贝赋值先拷贝再交换，移动赋值先释放旧资源再用 <code>swap</code> 接管；析构 <code>delete[]</code>。代码以 <code>-std=c++11</code> 编译。</p>
+</p>
+<pre><code class="language-cpp">#include &lt;algorithm&gt;
+#include &lt;cstddef&gt;
+#include &lt;iostream&gt;
+#include &lt;utility&gt;
+
+namespace mini {
+
+class buffer {
+public:
+    static int ctor_count;
+    static int copy_count;
+    static int move_count;
+    static int copy_assign_count;
+    static int move_assign_count;
+    static int dtor_count;
+
+    explicit buffer(std::size_t n)
+        : data_(n ? new int[n]() : nullptr), size_(n), capacity_(n) {
+        ++ctor_count;
+    }
+
+    buffer(const buffer&amp; other)
+        : data_(other.capacity_ ? new int[other.capacity_]() : nullptr),
+          size_(other.size_), capacity_(other.capacity_) {
+        if (size_ != 0) {
+            std::copy(other.data_, other.data_ + size_, data_);
+        }
+        ++copy_count;
+    }
+
+    buffer(buffer&amp;&amp; other) noexcept
+        : data_(other.data_), size_(other.size_), capacity_(other.capacity_) {
+        other.data_ = nullptr;
+        other.size_ = 0;
+        other.capacity_ = 0;
+        ++move_count;
+    }
+
+    buffer&amp; operator=(const buffer&amp; other) {
+        ++copy_assign_count;
+        if (this != &amp;other) {
+            buffer tmp(other);
+            swap(tmp);
+        }
+        return *this;
+    }
+
+    buffer&amp; operator=(buffer&amp;&amp; other) noexcept {
+        ++move_assign_count;
+        if (this != &amp;other) {
+            reset();
+            swap(other);
+        }
+        return *this;
+    }
+
+    ~buffer() {
+        ++dtor_count;
+        delete[] data_;
+    }
+
+    std::size_t size() const noexcept { return size_; }
+    int&amp; operator[](std::size_t i) noexcept { return data_[i]; }
+    const int&amp; operator[](std::size_t i) const noexcept { return data_[i]; }
+
+    void swap(buffer&amp; other) noexcept {
+        std::swap(data_, other.data_);
+        std::swap(size_, other.size_);
+        std::swap(capacity_, other.capacity_);
+    }
+
+private:
+    void reset() noexcept {
+        delete[] data_;
+        data_ = nullptr;
+        size_ = 0;
+        capacity_ = 0;
+    }
+
+    int* data_;
+    std::size_t size_;
+    std::size_t capacity_;
+};
+
+int buffer::ctor_count = 0;
+int buffer::copy_count = 0;
+int buffer::move_count = 0;
+int buffer::copy_assign_count = 0;
+int buffer::move_assign_count = 0;
+int buffer::dtor_count = 0;
+
+} // namespace mini
+
+int main() {
+    {
+        mini::buffer a(4);
+        for (std::size_t i = 0; i &lt; a.size(); ++i) {
+            a[i] = static_cast&lt;int&gt;(i + 7);
+        }
+
+        mini::buffer b(a);
+        mini::buffer c(std::move(a));
+        b = std::move(c);
+
+        std::cout &lt;&lt; "a.size()=" &lt;&lt; a.size() &lt;&lt; '\n';
+        std::cout &lt;&lt; "b.size()=" &lt;&lt; b.size()
+                  &lt;&lt; ", b[0]=" &lt;&lt; b[0] &lt;&lt; '\n';
+    }
+
+    std::cout &lt;&lt; "构造:" &lt;&lt; mini::buffer::ctor_count &lt;&lt; '\n';
+    std::cout &lt;&lt; "拷贝构造:" &lt;&lt; mini::buffer::copy_count &lt;&lt; '\n';
+    std::cout &lt;&lt; "移动构造:" &lt;&lt; mini::buffer::move_count &lt;&lt; '\n';
+    std::cout &lt;&lt; "拷贝赋值:" &lt;&lt; mini::buffer::copy_assign_count &lt;&lt; '\n';
+    std::cout &lt;&lt; "移动赋值:" &lt;&lt; mini::buffer::move_assign_count &lt;&lt; '\n';
+    std::cout &lt;&lt; "析构:" &lt;&lt; mini::buffer::dtor_count &lt;&lt; '\n';
+}
+</code></pre>
+<p>预期输出：<code>a.size()=0</code>；<code>b.size()=4, b[0]=7</code>；<code>构造:1</code>；<code>拷贝构造:1</code>；<code>移动构造:1</code>；<code>拷贝赋值:0</code>；<code>移动赋值:1</code>；<code>析构:3</code>。移动构造计数为 1、拷贝构造为 1，说明前者没有复制数组。移动赋值先 <code>reset</code> 释放旧目标，再 <code>swap</code> 接管源；源随后回到空状态。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>拷贝（对象）</th>
+<th>移动（对象）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>资源处理</td>
+<td>分配新资源并逐元素复制</td>
+<td>交接指针或句柄，不复制元素</td>
+</tr>
+<tr>
+<td>典型成本</td>
+<td>O(n)</td>
+<td>O(1) 指针操作</td>
+</tr>
+<tr>
+<td>源对象之后</td>
+<td>保持原值</td>
+<td>有效但未指定；本实现置空</td>
+</tr>
+<tr>
+<td>触发条件</td>
+<td>源以 const 左值或复制语义传入</td>
+<td>非 const 右值绑定到 <code>T&amp;&amp;</code></td>
+</tr>
+<tr>
+<td>异常视角</td>
+<td>可能分配失败；原对象通常不变</td>
+<td>常标 <code>noexcept</code>，便于容器搬迁</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：拷贝复制资源，移动交接句柄；左值有名字，纯右值没身份，将亡值有身份且允许被搬走。</p>
+<h2>对比：拷贝、移动与三种值类别</h2>
+<p>拷贝与移动的差别在资源来源；左值、将亡值、纯右值的差别在身份和是否允许搬走。看表时先确认“对象”是谁，再看触发条件。</p>
+<h2>易错点：先错后对</h2>
+<ol>
+<li><strong>对 const 对象调用 <code>std::move</code></strong>：得到 <code>const T&amp;&amp;</code>，移动构造的 <code>T&amp;&amp;</code> 接不住，重载决议退回拷贝。<code>std::move</code> 并不会强行移动。</li>
+<li><strong>自移动赋值</strong>：若实现先 <code>delete[]</code> 旧指针，再读取 <code>other.data_</code>，而 <code>other</code> 就是自己，就会二次释放或读到空。先比较 <code>this</code> 与 <code>&amp;other</code>，或走安全的 <code>swap</code> 路径。</li>
+<li><strong>移后继续读</strong>：标准只保证移后对象有效但未指定：可以析构、可以重新赋值，不应假设内容还在，也不应假设一定为空。标准库容器移后通常为空，但那是常见表现。</li>
+</p>
+<li><strong>把 <code>std::move</code> 当成“一定会移动”</strong>：没有移动成员、源是 const、重载选了拷贝，或者编译器直接省略了对象，都可能不产生移动。移动次数不是判断语义的唯一标准。</li>
+</ol>
+<h2>边界与现代 C++</h2>
+<p>管理资源的类要按规则五处理：析构、拷贝构造、拷贝赋值、移动构造、移动赋值一起考虑。用户声明拷贝构造、拷贝赋值、移动赋值或析构后，移动构造通常不再隐式声明；移动赋值也有类似限制。用 <code>= default</code> 或 <code>= delete</code> 写清楚。默认逐成员移动裸指针只会复制地址，随后两次 <code>delete[]</code>，所以 <code>mini::buffer</code> 必须手写。</p>
+<p>对 <code>int</code> 这类平凡类型，移动就是拷贝，<code>std::move</code> 不会带来额外收益。C++17 起部分复制省略变成强制，纯右值在需要时才物化；但 NRVO 仍非强制，移后状态仍有效但未指定。</p>
+<p>还要记住：标准规定可观察语义，具体字段布局、是否内联、是否真的发出一次函数调用属于实现定义与 ABI 细节；vector 何时选择移动，也属于标准库实现策略。可移植代码依赖规则，不依赖某家编译器的计数。</p>
+<h2>一句话记住</h2>
+<blockquote>
+<p>右值引用管绑定，<code>std::move</code> 管转型，移动构造管交接；<code>noexcept</code> 决定容器敢不敢用，<code>return local</code> 别再套 <code>move</code>。</p>
+</blockquote>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://stroustrup.com/C++11FAQ.html">Stroustrup C++11 FAQ</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/value_category">cppreference：值类别</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/reference">cppreference：引用</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/utility/move">cppreference：std::move</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/move_constructor">cppreference：移动构造函数</a></li>
+</p>
+<li><a href="https://zh.cppreference.com/w/cpp/language/copy_elision">cppreference：复制省略</a></li>
+</ul>
+<p>其他参考：<a href="https://zhuanlan.zhihu.com/p/139515439" target="_blank" rel="noopener">知乎《C++11 新特性》</a>；<a href="https://github.com/YingnanHan/Analysis-of-the-Core-Features-of-Modern-C-Language/blob/main/03.05%20lambda%E8%A1%A8%E8%BE%BE%E5%BC%8F%E4%B8%AD%E7%9A%84%E7%B1%BB%E5%9E%8B%E6%8E%A8%E5%AF%BC/%E6%BA%90.cpp" target="_blank" rel="noopener">GitHub：lambda 表达式中的类型推导（源.cpp）</a>。</p>
+</p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/?p=48621），并保留原文链接。</p>
+</div>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/cpp11-v2-rvalue-move/" title="右值引用与移动语义：引用折叠、std::move 的真相与手写 movable buffer" target="_blank" rel="external">https://www.pingquan.vip/cpp11-v2-rvalue-move/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48621/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48621/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48622/" title="完美转发与可变参数模板：std::forward、参数包展开与手写 emplace_back"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48620/" title="auto 与 decltype 的推导规则：编译器在编译期做了什么"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

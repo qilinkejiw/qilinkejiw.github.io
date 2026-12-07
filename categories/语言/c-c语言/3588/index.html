@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>并发性 | 麒麟科技</title>
+  <meta name="description" content="如果你已经会 Rust 的函数、所有权和 Result，但看…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="并发性">
+  <meta property="og:url" content="https://www.pingquan.vip/ka5f1o1y/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="如果你已经会 Rust 的函数、所有权和 Result，但看…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/ka5f1o1y/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/ka5f1o1y-diagram.png">
+  <meta property="article:published_time" content="2016-02-28T09:00:00">
+  <meta property="article:modified_time" content="2026-11-15T12:31:03">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="Rust">
+  <meta property="article:tag" content="入门">
+  <meta property="article:tag" content="多线程">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/ka5f1o1y-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-3588" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/ka5f1o1y/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">并发性</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/ka5f1o1y/" target="_blank">
+            <time datetime="2016-02-28T09:00:00" itemprop="datePublished">2016-02-28</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/rust/" rel="tag" target="_blank">Rust</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%85%a5%e9%97%a8/" rel="tag" target="_blank">入门</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%a4%9a%e7%ba%bf%e7%a8%8b/" rel="tag" target="_blank">多线程</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/ka5f1o1y/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/ka5f1o1y/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/ka5f1o1y/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>如果你已经会 Rust 的函数、所有权和 <code>Result</code>，但看到线程、<code>Arc</code>、<code>Mutex</code> 还只会照抄，这篇就从“为什么需要它们”讲起。建议先看直觉和最小例子，再回头理解类型约束。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>说清并发与并行的区别，以及 Rust 为什么不会自动把普通循环变成多线程。</li>
+<li>用 <code>Send</code> 和 <code>Sync</code> 解释一个类型能否跨线程移动或共享。</li>
+<li>写出可编译的 <code>Arc&lt;Mutex&lt;T&gt;&gt;</code> 多线程修改示例，并说明每个包装层的作用。</li>
+<li>用 <code>join</code> 或通道等待线程结束，而不是靠 <code>sleep</code> 猜时间。</li>
+<li>看懂三类常见报错：值被移动、锁守卫不能跨线程、子线程发生 panic。</li>
+</ul>
+</p>
+<h2>先建立直觉：并发不等于并行</h2>
+<p>并发像一位厨师在两锅菜之间来回切换，任务的生命周期重叠，但不一定同时进行；并行像两位厨师各守一锅，真的在同一时刻干活。单核 CPU 也能并发，多核 CPU 才谈得上并行。</p>
+<p>现代机器核心越来越多，但 Rust 不会自动把普通 <code>for</code> 循环拆到多个核心上。线程、任务和并行库都需要你显式使用，编译器负责检查你是否把危险的所有权和引用关系带进了并发代码。</p>
+<p>并发里最麻烦的错误之一是<strong>数据竞争</strong>：两个线程同时访问同一块内存，至少一个在写，而且没有同步措施。安全 Rust 不允许这种代码通过编译；这也是“Rust 的内存安全同样覆盖并发”的核心含义。</p>
+<p>还要区分语言和标准库。线程、通道、<code>Arc</code>、<code>Mutex</code> 的 API 主要由标准库提供；<code>Send</code> 和 <code>Sync</code> 定义在核心库中，并由编译器自动推导。标准库不是唯一方案，例如 <a href="https://github.com/carllerche/mio" target="_blank" rel="noopener">mio</a> 就提供了另一套事件驱动 I/O 思路。</p>
+</p>
+<h2>从最简单的用法开始：spawn 与 join</h2>
+<p>下面的代码在本地 Rust 工具链中编译运行。它创建一个子线程，并用句柄等待子线程结束。</p>
+<pre data-no-enhance="1"><code class="language-rust">use std::thread;
+
+fn main() {
+    let handle = thread::spawn(|| "Hello from a thread!");
+
+    println!("{}", handle.join().unwrap());
+}</code></pre>
+<p>预期输出：<code>Hello from a thread!</code></p>
+<p><code>spawn</code> 接收一个闭包，在新线程中执行，并返回 <code>JoinHandle</code>。<code>join()</code> 会等待该线程结束，再取出闭包返回值；因为线程可能 panic，结果仍是 <code>Result</code>。如果省略 <code>join</code>，主线程可能先结束，整个进程退出，子线程就不一定有机会完成打印。</p>
+<p>闭包若要在新线程里独立存活，通常需要 <code>move</code> 把用到的值搬进去，并满足 <code>'static</code> 约束。否则编译器无法证明借用不会比线程活得更久。</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/ka5f1o1y-diagram.png" alt="再往下看：Send 与 Sync 到底保证什么（示意图）" width="2000" height="1320" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：再往下看：Send 与 Sync 到底保证什么</figcaption></figure>
+</p>
+<h2>再往下看：Send 与 Sync 到底保证什么</h2>
+<p><code>Send</code> 回答“这个值能不能整体交给另一个线程”。当 <code>T: Send</code> 时，<code>T</code> 的所有权和析构责任都可以安全地转移。通道发送数据时正需要这个保证：值从发送线程移交给接收线程。</p>
+<p>如果封装了一个不保证线程安全的 C 库，就不应该让包装类型实现 <code>Send</code>。否则编译器会误以为它可以离开当前线程，而底层全局状态可能已经被并发踩坏。这里的原则是“有证据才承诺”，不要随手写 <code>unsafe impl Send</code>。</p>
+<p><code>Sync</code> 回答的是另一个问题：<code>T</code> 的共享引用能不能被多个线程同时使用。粗略地说，<code>T: Sync</code> 等价于 <code>&amp;T: Send</code>；多个线程同时持有不可变引用时，不会因此产生数据竞争。</p>
+<p><code>Arc&lt;T&gt;</code> 是原子引用计数指针，克隆和销毁计数可以跨线程安全进行。但原子计数只保护“有多少个所有者”，并不自动保护里面的数据；共享可变值仍需要同步机制。</p>
+<details>
+<summary>先想 10 秒：<code>Rc&lt;T&gt;</code> 为什么不能直接跨线程？</summary>
+<p><code>Rc&lt;T&gt;</code> 的引用计数是普通整数。两个线程同时 clone 或 drop，可能同时修改计数而产生竞争；所以 <code>Rc&lt;T&gt;</code> 不满足 <code>Send</code>。把计数换成原子操作，就得到 <code>Arc&lt;T&gt;</code>。不过 <code>Arc</code> 只解决共同拥有，不解决共同修改。</p>
+</details>
+</p>
+<h2>共享可变状态：为什么第一个版本过不了编译</h2>
+<p>下面这个例子看起来只是让三个线程各改一个元素，但它无法编译：</p>
+<pre data-no-enhance="1"><code class="language-rust">use std::thread;
+
+fn main() {
+    let mut data = vec![1u32, 2, 3];
+
+    for i in 0..3 {
+        thread::spawn(move || {
+            data[i] += 1;
+        });
+    }
+}</code></pre>
+<p>预期结果是编译失败，核心错误是 <code>error[E0382]: use of moved value: data</code>。第一次 <code>move</code> 已经把 <code>Vec</code> 的所有权交给第一个闭包，后续循环没有东西可再移动。更重要的是，即使绕过移动检查，也不应该让三个线程各拿一个“所有者”：那等于三个线程都能释放同一块内存。</p>
+<p>常见误解是先在主线程加锁，再把锁守卫搬进新线程：<code>let guard = data.lock().unwrap(); thread::spawn(move || ...)</code>。这也会被拒绝，报 <code>MutexGuard ... cannot be sent between threads safely</code>。<code>MutexGuard</code> 绑定锁的生命周期，并在析构时解锁，不能随便跨线程延长借用；正确做法是让每个线程自己获取锁。</p>
+<p>把“共同拥有”和“互斥修改”拆成两层后，代码就能工作：</p>
+<pre data-no-enhance="1"><code class="language-rust">use std::sync::{Arc, Mutex};
+use std::thread;
+
+fn main() {
+    let data = Arc::new(Mutex::new(vec![1u32, 2, 3]));
+    let mut handles = Vec::new();
+
+    for i in 0..3 {
+        let data = Arc::clone(&amp;data);
+        handles.push(thread::spawn(move || {
+            let mut guard = data.lock().unwrap();
+            guard[i] += 1;
+        }));
+    }
+
+    for handle in handles {
+        handle.join().unwrap();
+    }
+
+    println!("{:?}", *data.lock().unwrap());
+}</code></pre>
+<p>预期输出：<code>[2, 3, 4]</code>。</p>
+<p><code>Arc::clone</code> 只增加引用计数，让每个线程都持有一个轻量句柄；真正的 <code>Vec</code> 仍是同一个。每个线程内部再调用 <code>lock()</code>，同一时刻只有一个线程能拿到 <code>MutexGuard</code>，因此 <code>guard[i] += 1</code> 不会并发写同一元素。守卫离开作用域时自动解锁，<code>join</code> 则确保所有线程都完成后再读取结果。</p>
+</p>
+<h2>对比：Send、Sync、Arc、Mutex 各管什么</h2>
+<table>
+<thead>
+<tr>
+<th>对象</th>
+<th>回答的问题</th>
+<th>关键限制</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Send</code></td>
+<td>值能否整体搬到另一个线程</td>
+<td><code>Rc&lt;T&gt;</code> 的计数不是原子的，因此不满足</td>
+</tr>
+<tr>
+<td><code>Sync</code></td>
+<td><code>&amp;T</code> 能否被多个线程同时共享</td>
+<td><code>RefCell&lt;T&gt;</code> 的运行时借用检查不适合并发共享</td>
+</tr>
+<tr>
+<td><code>Arc&lt;T&gt;</code></td>
+<td>多个线程怎样共同拥有同一个值</td>
+<td>跨线程通常要求 <code>T: Send + Sync</code>；它不提供可变访问</td>
+</tr>
+<tr>
+<td><code>Mutex&lt;T&gt;</code></td>
+<td>共享值怎样安全地被修改</td>
+<td>一次只放行一个守卫；能防止数据竞争，但不防止死锁</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>Send 管搬家，Sync 管共享；共享还要改，Arc 发钥匙、Mutex 守门。</strong></p>
+</p>
+<h2>实战：用通道等待线程，而不是猜时间</h2>
+<p>原示例用 <code>sleep(50ms)</code> 等线程结束，但 50 毫秒只是猜测：太短会提前退出，太长会白白等待。更可靠的办法是 <code>join</code> 或通道；下面用通道收集每个线程发送的值。</p>
+<pre data-no-enhance="1"><code class="language-rust">use std::sync::mpsc;
+use std::thread;
+
+fn main() {
+    let (tx, rx) = mpsc::channel();
+    let mut handles = Vec::new();
+
+    for i in 0..10u32 {
+        let tx = tx.clone();
+        handles.push(thread::spawn(move || {
+            tx.send(i).unwrap();
+        }));
+    }
+
+    let mut total = 0;
+    for _ in 0..10 {
+        total += rx.recv().unwrap();
+    }
+
+    for handle in handles {
+        handle.join().unwrap();
+    }
+
+    println!("{}", total);
+}</code></pre>
+<p>预期输出：<code>45</code>。消息到达顺序由调度决定，并不保证是 0 到 9，所以例子求和而不是假设顺序。</p>
+<p><code>mpsc</code> 表示“多生产者、单消费者”。<code>send</code> 会把值交给通道，失败时返回 <code>Err</code>，因为接收端可能已经退出；<code>recv</code> 会阻塞到有消息为止。发送的类型必须是 <code>Send</code>。如果只关心“某个线程做完了”，发送一个 <code>()</code> 作为完成信号也可以。</p>
+</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>先锁后 spawn：</strong>错在主线程获取的守卫被搬进闭包；对的做法是让每个线程在闭包内部调用 <code>lock</code>。</li>
+<li><strong>用 <code>Rc&lt;Mutex&lt;T&gt;&gt;</code>：</strong>虽然 Mutex 能守住数据，但 Rc 的计数仍可能被并发修改；改用 <code>Arc</code>。</li>
+<li><strong>以为 <code>Arc</code> 能直接修改内容：</strong>它只提供共享所有权。要修改，需要 <code>Mutex</code>、原子类型或其他同步容器。</li>
+<li><strong>以为 Mutex 能解决一切：</strong>它防止数据竞争，却挡不住死锁；两个线程按相反顺序拿两把锁就可能互相等待。</li>
+</ul>
+</p>
+<h2>再深入一点：panic、毒锁与边界</h2>
+<p>线程内部的 panic 默认不会直接把整个进程带走，它会被线程边界截住：</p>
+<pre data-no-enhance="1"><code class="language-rust">use std::thread;
+
+fn main() {
+    let result = thread::spawn(|| {
+        panic!("oops!");
+    }).join();
+
+    assert!(result.is_err());
+    println!("主线程继续运行");
+}</code></pre>
+<p>预期结果是 stderr 中出现 <code>oops!</code>，随后主线程打印 <code>主线程继续运行</code>。<code>join</code> 返回 <code>Err</code>，调用者可以决定如何汇报、重试或降级。若编译配置使用 <code>panic = "abort"</code>，则 panic 会终止进程，不会给 <code>join</code> 留下处理机会。</p>
+<details>
+<summary>先想 10 秒：有了 Mutex，就不会死锁了吗？</summary>
+<p>不会。Mutex 只保证同一时刻一个线程进入临界区，不保证加锁顺序。线程 A 拿锁 1 等锁 2，线程 B 拿锁 2 等锁 1，就会永久等待。常见做法是统一加锁顺序、缩短持锁时间，并避免在持锁时调用可能再次加锁的代码。另外，线程持锁时 panic 会让 Mutex 进入“中毒”状态，后续 <code>lock()</code> 可能返回错误，生产代码应显式处理。</p>
+</details>
+</p>
+<h2>一句话记住</h2>
+<blockquote>
+<p>Send 决定值能不能搬过河，Sync 决定共享引用能不能一起用；要共同拥有就上 Arc，要共同修改就让 Mutex 守门。</p>
+</blockquote>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://doc.rust-lang.org/book/ch16-00-concurrency.html" target="_blank" rel="noopener">The Rust Programming Language：无畏并发</a></li>
+<li><a href="https://doc.rust-lang.org/std/marker/trait.Send.html" target="_blank" rel="noopener">std::marker::Send</a> 与 <a href="https://doc.rust-lang.org/std/marker/trait.Sync.html" target="_blank" rel="noopener">std::marker::Sync</a></li>
+<li><a href="https://doc.rust-lang.org/std/sync/mpsc/" target="_blank" rel="noopener">std::sync::mpsc 通道文档</a></li>
+<li><a href="https://doc.rust-lang.org/stable/std/sync/struct.Mutex.html" target="_blank" rel="noopener">Mutex 与 lock 方法</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/ka5f1o1y/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/ka5f1o1y/" title="并发性" target="_blank" rel="external">https://www.pingquan.vip/ka5f1o1y/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3588/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3588/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2567/" title="Python3 sqrt()方法 – 求平方根"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2990/" title="C语言 内存管理"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

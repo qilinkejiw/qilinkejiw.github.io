@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>惊群问题：多个线程同时被唤醒之后 | 麒麟科技</title>
+  <meta name="description" content="这篇内容面向刚接触并发的 C++ 学习者：先从一个生活场景建…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="惊群问题：多个线程同时被唤醒之后">
+  <meta property="og:url" content="https://www.pingquan.vip/c_%e6%80%a7%e8%83%bd%e6%a6%a8%e6%b1%81%e6%9c%ba%e4%b9%8b%e6%83%8a%e7%be%a4%e9%97%ae%e9%a2%98/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇内容面向刚接触并发的 C++ 学习者：先从一个生活场景建…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/c_%e6%80%a7%e8%83%bd%e6%a6%a8%e6%b1%81%e6%9c%ba%e4%b9%8b%e6%83%8a%e7%be%a4%e9%97%ae%e9%a2%98/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/c_e680a7e883bde6a6a8e6b181e69cbae4b98be6838ae7bea4e997aee9a298-diagram.png">
+  <meta property="article:published_time" content="2012-07-23T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T07:09:29">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="原子操作">
+  <meta property="article:tag" content="并发编程">
+  <meta property="article:tag" content="性能优化">
+  <meta property="article:tag" content="锁">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/c_e680a7e883bde6a6a8e6b181e69cbae4b98be6838ae7bea4e997aee9a298-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-4540" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/c_%e6%80%a7%e8%83%bd%e6%a6%a8%e6%b1%81%e6%9c%ba%e4%b9%8b%e6%83%8a%e7%be%a4%e9%97%ae%e9%a2%98/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">惊群问题：多个线程同时被唤醒之后</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/c_%e6%80%a7%e8%83%bd%e6%a6%a8%e6%b1%81%e6%9c%ba%e4%b9%8b%e6%83%8a%e7%be%a4%e9%97%ae%e9%a2%98/" target="_blank">
+            <time datetime="2012-07-23T09:00:00" itemprop="datePublished">2012-07-23</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%8e%9f%e5%ad%90%e6%93%8d%e4%bd%9c/" rel="tag" target="_blank">原子操作</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%b9%b6%e5%8f%91%e7%bc%96%e7%a8%8b/" rel="tag" target="_blank">并发编程</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">性能优化</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e9%94%81/" rel="tag" target="_blank">锁</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/c_%e6%80%a7%e8%83%bd%e6%a6%a8%e6%b1%81%e6%9c%ba%e4%b9%8b%e6%83%8a%e7%be%a4%e9%97%ae%e9%a2%98/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/c_%e6%80%a7%e8%83%bd%e6%a6%a8%e6%b1%81%e6%9c%ba%e4%b9%8b%e6%83%8a%e7%be%a4%e9%97%ae%e9%a2%98/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/c_%e6%80%a7%e8%83%bd%e6%a6%a8%e6%b1%81%e6%9c%ba%e4%b9%8b%e6%83%8a%e7%be%a4%e9%97%ae%e9%a2%98/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇内容面向刚接触并发的 C++ 学习者：先从一个生活场景建立画面感，再动手跑最小代码，最后回到内核与线程池，弄清“一次唤醒多人、只有一人干活”的代价。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能用一句话解释什么是惊群问题，并指出它浪费的是什么。</li>
+<li>能区分 <code>notify_one()</code> 与 <code>notify_all()</code> 的适用场景。</li>
+<li>能说清 Linux 为什么解决了 <code>accept</code> 的惊群，以及 <code>EPOLLEXCLUSIVE</code> 如何减少多个 <code>epoll</code> 实例间的惊群；同一 <code>epoll</code> fd 多线程等待仍需应用层处理。</li>
+<li>能说出 Nginx 用全局互斥锁减少 <code>epoll</code> 惊群的基本思路。</li>
+<li>能判断线程池中“一次该叫醒几个线程”才不会造成无谓消耗。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/c_e680a7e883bde6a6a8e6b181e69cbae4b98be6838ae7bea4e997aee9a298-diagram.png" alt="先建立直觉：一群小鸟与一条虫（示意图）" width="2000" height="1280" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：一群小鸟与一条虫</figcaption></figure>
+</p>
+<h2>先建立直觉：一群小鸟与一条虫</h2>
+<p>想象电线上停着 6 只小鸟，它们都在等食物。你只投下一条小虫，6 只鸟却同时起飞抢夺；最终只有一只鸟吃到虫，其余 5 只只能空着嘴飞回电线继续休息。</p>
+<p>这 5 只鸟并不是不努力，而是这一趟“醒来、起飞、抢不到、再回去休息”完全白费了体力。计算机里的惊群问题也是同一种浪费：多个等待者同时被叫醒，但事件只能满足一个，其他等待者不得不重新睡回去。</p>
+<details>
+<summary>先想 10 秒：小鸟为什么会白飞一趟？</summary>
+<p>因为食物只有一条，能成功吃到的只有一只鸟。真正的浪费不是抢食物本身，而是其他鸟本可以继续休息，却被迫完成了一整圈无收益动作。</p>
+</details>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th><code>cv.wait(lock)</code></th>
+<th><code>cv.wait(lock, pred)</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>行为</td>
+<td>释放锁并阻塞，被通知后重新加锁返回</td>
+<td>先检查谓词，条件不满足时持续等待</td>
+</tr>
+<tr>
+<td>等价写法</td>
+<td>只负责“睡下—被叫醒”</td>
+<td>等价于 <code>while (!pred()) cv.wait(lock);</code></td>
+</tr>
+<tr>
+<td>虚假唤醒</td>
+<td>返回后需自行再判断条件</td>
+<td>谓词不成立会继续等待，能自动防御</td>
+</tr>
+<tr>
+<td>适用建议</td>
+<td>特殊场景或需自行循环时使用</td>
+<td>推荐，尤其任务队列、状态标志等条件判断</td>
+</tr>
+<tr>
+<td>本文示例</td>
+<td>未单独使用</td>
+<td><code>cv.wait(lock, [] { return done || !jobs.empty(); });</code></td>
+</tr>
+</tbody>
+</table>
+<p>要点：带谓词的 <code>wait</code> 把“被叫醒”和“条件真的成立”放在一起校验。</p>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>在 C++ 中，<strong>线程</strong>是程序里独立干活的执行流；<strong>条件变量</strong>是让线程在“条件不满足时休眠、条件满足时被通知”的工具。线程池通常维护一个任务队列：工作线程发现队列为空就睡觉，生产者放入任务后负责叫人。</p>
+<p>下面是最小可运行版本：每放入一个任务只叫醒一个工作线程；等到程序要结束时，再用 <code>notify_all()</code> 让所有工作线程醒来退出。</p>
+<pre><code class="language-cpp">#include &lt;condition_variable&gt;
+#include &lt;iostream&gt;
+#include &lt;mutex&gt;
+#include &lt;queue&gt;
+#include &lt;thread&gt;
+#include &lt;vector&gt;
+
+std::queue&lt;int&gt; jobs;
+std::mutex mtx;
+std::condition_variable cv;
+bool done = false;
+
+void worker(int id) {
+    while (true) {
+        std::unique_lock&lt;std::mutex&gt; lock(mtx);
+        cv.wait(lock, [] { return done || !jobs.empty(); });
+        if (jobs.empty() &amp;&amp; done) {
+            return;
+        }
+        int job = jobs.front();
+        jobs.pop();
+        lock.unlock();
+        std::cout &lt;&lt; "worker " &lt;&lt; id &lt;&lt; " got job " &lt;&lt; job &lt;&lt; "n";
+    }
+}
+
+int main() {
+    std::vector&lt;std::thread&gt; ws;
+    for (int i = 0; i &lt; 3; ++i) {
+        ws.emplace_back(worker, i);
+    }
+
+    for (int j = 0; j &lt; 3; ++j) {
+        {
+            std::lock_guard&lt;std::mutex&gt; lock(mtx);
+            jobs.push(j);
+        }
+        cv.notify_one();
+    }
+
+    {
+        std::lock_guard&lt;std::mutex&gt; lock(mtx);
+        done = true;
+    }
+    cv.notify_all();
+
+    for (auto&amp;&amp; w : ws) {
+        w.join();
+    }
+}</code></pre>
+<p>预期输出（线程编号和任务分配顺序均可能不同，例如）：<code>worker 0 got job 0</code>、<code>worker 0 got job 1</code>、<code>worker 2 got job 2</code>。重点是：普通任务到达时只叫醒一个等待者，而不是把所有线程都拍醒；<code>notify_one()</code> 不保证三个 worker 各取一个任务。</p>
+</p>
+<h2>再往下看：为什么所有等待者会被一起叫醒</h2>
+<p>多个线程或进程同时等待一个事件时，系统会把它们放进<strong>等待队列</strong>。事件到达后，唤醒动作有两种选择：只取队列里一个等待者，或者把整个队列都标记为可运行。</p>
+<p><code>notify_one()</code> 只叫醒一个；<code>notify_all()</code> 会把所有等待者都叫醒。后者并不总是错的：如果每个被叫醒的线程都有独立任务可做，它们一起醒来就是有收益的。只有“事件本来只够一个线程推进，却把大家都叫醒，导致多数线程醒来后白跑一圈又睡下”时，才构成惊群。</p>
+<p>惊群的代价不是唤醒本身，而是大量线程在“醒来、抢锁、发现没活、重新休眠”之间空转，白白消耗 CPU 调度资源和上下文切换。</p>
+</p>
+<h2>对比</h2>
+<table>
+<thead>
+<tr>
+<th>对象</th>
+<th>等待方式</th>
+<th>事件到达后</th>
+<th>内核能否精准唤醒</th>
+<th>常见对策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>旧版 <code>accept</code></td>
+<td>多个线程等同一个监听 fd</td>
+<td>全部被唤醒，只有一个成功</td>
+<td>能：内核知道只有一个能成功</td>
+<td>Linux 2.6 后只唤醒第一个</td>
+</tr>
+<tr>
+<td><code>epoll</code></td>
+<td>多个线程监控同一个 fd</td>
+<td>监控该 fd 的线程都被唤醒</td>
+<td>不能：内核不知道要几个线程处理</td>
+<td>Nginx 用互斥锁限制加入者</td>
+</tr>
+<tr>
+<td>线程池</td>
+<td>条件变量等待任务队列</td>
+<td>取决于 <code>notify_one</code> 或 <code>notify_all</code></td>
+<td>由应用自己决定</td>
+<td>只够一人处理就用 <code>notify_one</code></td>
+</tr>
+</tbody>
+</table>
+<p>一句口诀：谁需要，叫谁；内核不知道需要几个，才只能全叫。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th><code>notify_one()</code></th>
+<th><code>notify_all()</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>唤醒范围</td>
+<td>有等待者时，解除一个等待线程的阻塞</td>
+<td>唤醒所有等待线程</td>
+</tr>
+<tr>
+<td>线程池典型场景</td>
+<td>只入队一个任务，且该任务只需一个线程处理</td>
+<td>全体线程都要推进，如准备退出、检查新的全局状态</td>
+</tr>
+<tr>
+<td>调度开销</td>
+<td>较小，上下文切换少</td>
+<td>较大，可能产生无谓唤醒与上下文切换</td>
+</tr>
+<tr>
+<td>是否一定构成惊群</td>
+<td>正常单任务场景通常不会</td>
+<td>不一定；只有被唤醒者抢不到处理权又睡回去才算</td>
+</tr>
+<tr>
+<td>选择判断</td>
+<td>一个任务叫一个消费者</td>
+<td>人人都有活可干时才全叫</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：单任务用 <code>notify_one()</code>，全体收尾或人人有活才用 <code>notify_all()</code>。</p>
+</p>
+<h2>实战：线程池里该通知几个线程</h2>
+<p>线程池最经典的模型是<strong>生产者-消费者模型</strong>：生产者往队列放任务，消费者从队列取任务。放一个只能由单个线程处理的任务时，应使用 <code>notify_one()</code>，避免其他线程被叫醒后又因抢不到任务而睡回去。</p>
+<pre><code class="language-cpp">// 错：只放入一个任务，却把所有等待者都叫醒
+cv.notify_all();
+
+// 对：一个任务只叫醒一个消费者
+cv.notify_one();</code></pre>
+<p>反过来，如果业务本来就需要所有线程继续推进，例如要求全体工作线程立即检查新的全局状态或准备退出，那么 <code>notify_all()</code> 就是正确选择，不能算惊群，因为每个被唤醒者都有事可做。</p>
+</p>
+<h2>易错点</h2>
+<p><strong>先错后对：</strong>不是所有“全体唤醒”都是惊群。</p>
+<ul>
+<li>错：只要看到 <code>notify_all()</code> 就认定有惊群问题。</li>
+<li>对：只有当大量线程醒来后抢不到处理权、只能重新休眠时，才是无谓消耗。</li>
+</ul>
+<p><strong>另一个易错点：</strong>以为 <code>notify_all()</code> 一定比 <code>notify_one()</code> 更“保险”。如果只有一个任务，<code>notify_all()</code> 会让多数线程白醒一次；此时 <code>notify_one()</code> 既足够又省调度开销。</p>
+<details>
+<summary>先想 10 秒：notify_all 一定产生惊群吗？</summary>
+<p>不一定。只有当事件只能满足一个处理者，却把所有等待者都叫醒时，才会让多数线程白跑一趟。若每个被叫醒的线程都需要继续推进，则全体唤醒不是惊群。</p>
+</details>
+</p>
+<h2>再深入一点：Linux 与 Nginx 的做法</h2>
+<h3>accept：内核为什么只叫第一个</h3>
+<p>Linux 2.6 之前，多个线程用 <code>accept</code> 同时监听同一个 <code>listenfd</code> 时，只要该 fd 变为可读，所有等待线程都会被唤醒；最终只有一个 <code>accept</code> 返回成功，其余调用返回 <code>EAGAIN</code>，再回到等待状态。Linux 2.6 之后，内核收到一个连接时只唤醒等待队列上的第一个线程或进程，因为内核清楚地知道：一次新连接只能有一个 <code>accept</code> 成功。</p>
+<h3>epoll：内核为什么通常不能只叫第一个</h3>
+<p>多个线程用 <code>epoll</code> 监控同一个 fd 时，事件到来仍会把监控该 fd 的线程都唤醒。原因在于 <code>epoll</code> 面对的不是“一个连接只能一人接走”这种确定规则：内核不知道业务需要几个线程去读事件、处理多少数据，因此通常不敢只叫醒一个，只能把所有等待者都叫醒。Linux 4.5+ 的 <code>EPOLLEXCLUSIVE</code> 可让多个 <code>epoll</code> 实例监控同一 fd 时只唤醒一个或部分等待者，减少惊群；但同一个 <code>epoll</code> fd 被多线程等待时，仍需应用层处理。</p>
+<h3>Nginx 的 accept_mutex</h3>
+<p>Nginx 解决 <code>epoll</code> 惊群的思路，是把“谁能监听”交给应用层控制：多个进程在把 <code>listenfd</code> 加入 <code>epoll</code> 之前，先抢一把全局的 <code>accept_mutex</code> 互斥锁；只有抢到锁的进程才把 <code>listenfd</code> 加进自己的 <code>epoll</code>。这样连接事件到达时，只有真正持有监听 fd 的进程会被唤醒并处理连接，其他进程不会白白醒来。</p>
+</p>
+<h2>一句话记住</h2>
+<p>惊群不是“唤醒太多人”本身，而是“事件只够一人处理，却把所有人都叫醒，再让他们空手睡回去”。</p>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/thread/condition_variable/notify_one">cppreference：std::condition_variable::notify_one</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/thread/condition_variable/notify_all">cppreference：std::condition_variable::notify_all</a></li>
+<li><a href="https://zhuanlan.zhihu.com/p/37861062">知乎：惊群问题讨论</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：4540），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/c_%e6%80%a7%e8%83%bd%e6%a6%a8%e6%b1%81%e6%9c%ba%e4%b9%8b%e6%83%8a%e7%be%a4%e9%97%ae%e9%a2%98/" title="惊群问题：多个线程同时被唤醒之后" target="_blank" rel="external">https://www.pingquan.vip/c_%e6%80%a7%e8%83%bd%e6%a6%a8%e6%b1%81%e6%9c%ba%e4%b9%8b%e6%83%8a%e7%be%a4%e9%97%ae%e9%a2%98/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4540/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4540/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4921/" title="C++ 中的几种锁：互斥、自旋、读写与递归锁"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/15716/" title="C 语言进程管理函数"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

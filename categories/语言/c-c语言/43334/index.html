@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>IO 性能排错手册：iostat、strace、perf 与 /proc | 麒麟科技</title>
+  <meta name="description" content="按延迟、吞吐、CPU 三条线建立 IO 排错路径，给出 iostat、strace、pidstat、perf、bpftrace 的用法。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="IO 性能排错手册：iostat、strace、perf 与 /proc">
+  <meta property="og:url" content="https://www.pingquan.vip/io-troubleshooting/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="按延迟、吞吐、CPU 三条线建立 IO 排错路径，给出 iostat、strace、pidstat、perf、bpftrace 的用法。">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/io-troubleshooting/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/io-11-troubleshoot.png">
+  <meta property="article:published_time" content="2024-05-26T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T05:06:33">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="iostat">
+  <meta property="article:tag" content="IO排错">
+  <meta property="article:tag" content="perf">
+  <meta property="article:tag" content="strace">
+  <meta property="article:tag" content="性能分析">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/io-11-troubleshoot.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-43334" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/io-troubleshooting/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">IO 性能排错手册：iostat、strace、perf 与 /proc</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/io-troubleshooting/" target="_blank">
+            <time datetime="2024-05-26T09:00:00" itemprop="datePublished">2024-05-26</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/iostat/" rel="tag" target="_blank">iostat</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/io%e6%8e%92%e9%94%99/" rel="tag" target="_blank">IO排错</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/perf/" rel="tag" target="_blank">perf</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/strace/" rel="tag" target="_blank">strace</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%80%a7%e8%83%bd%e5%88%86%e6%9e%90/" rel="tag" target="_blank">性能分析</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/io-troubleshooting/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/io-troubleshooting/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/io-troubleshooting/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p class="ioc-lead">IO 排错最怕“凭感觉调参数”。正确做法是先分清现象：是单次延迟高、整体吞吐低，还是 CPU 被 sys/memcpy 吃掉；再看设备、内核、进程三层证据。下面这套路径可以覆盖大多数 Linux IO 问题。</p>
+<figure class="ioc-figure">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/io-11-troubleshoot.png" alt="IO 变慢时按延迟、吞吐、CPU 三条线排查的路径" width="1200" height="675" loading="lazy" decoding="async"><figcaption>先分现象，再选工具：延迟看 strace/iostat，吞吐看 fio/pidstat，CPU 看 perf/bpftrace。</figcaption></figure>
+<h2 id="_1">先量化：四个指标</h2>
+<p>在动任何代码之前，先记录：</p>
+<ol>
+<li><strong>吞吐</strong>：MB/s、IOPS，是否达到设备或网络上限。</li>
+<li><strong>延迟</strong>：p50/p99/p999，平均值会掩盖长尾。</li>
+<li><strong>CPU</strong>：<code>us/sy/wa</code> 占比，尤其是 <code>sy</code> 和 <code>wa</code>。</li>
+<li><strong>等待队列</strong>：设备 <code>aqu-sz</code>、进程 runnable、连接 backlog。</li>
+</ol>
+<p>没有这四个数，后面的讨论很容易变成“我觉得”。</p>
+<h2 id="_2">三条证据链</h2>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>先看</th>
+<th>再看</th>
+<th>可能原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>单次慢、p99 抖动</td>
+<td><code>strace -T</code></td>
+<td><code>iostat -x</code></td>
+<td>短读重试、设备排队、fsync</td>
+</tr>
+<tr>
+<td>吞吐上不去</td>
+<td><code>fio</code> 基线</td>
+<td><code>pidstat -d</code></td>
+<td>IO 太小、队列太浅、单线程</td>
+</tr>
+<tr>
+<td>CPU <code>sy</code> 高</td>
+<td><code>perf top</code></td>
+<td><code>bpftrace</code></td>
+<td>系统调用多、拷贝多、锁竞争</td>
+</tr>
+</tbody>
+</table>
+<h2 id="iostat">iostat 怎么看</h2>
+<pre><code class="language-bash">iostat -x 1
+</code></pre>
+<p>重点字段：</p>
+<ul>
+<li><code>r/s</code>、<code>w/s</code>：每秒读写次数。</li>
+<li><code>rkB/s</code>、<code>wkB/s</code>：吞吐。</li>
+<li><code>r_await</code>、<code>w_await</code>：平均等待时间，包含排队。</li>
+<li><code>aqu-sz</code>：平均队列长度，持续升高说明设备忙不过来。</li>
+<li><code>%util</code>：设备利用率，接近 100% 通常意味着饱和（NVMe 多队列下要结合队列看）。</li>
+</ul>
+<p>如果 <code>await</code> 高但 <code>%util</code> 不高，可能是上层串行、锁竞争或小 IO 太多；如果 <code>%util</code> 高且 <code>aqu-sz</code> 高，才是设备真的饱和。</p>
+<h2 id="strace">strace 定位单次调用</h2>
+<pre><code class="language-bash">strace -f -T -e trace=openat,read,write,pread64,pwrite64,fsync,fdatasync 
+       -p &lt;pid&gt;
+</code></pre>
+<p><code>-T</code> 显示每个系统调用耗时。常见发现：</p>
+<ul>
+<li>大量 4 KB <code>read</code>：IO 太小，考虑批量。</li>
+<li><code>read</code> 返回 <code>EINTR</code> 后反复重试：信号频繁。</li>
+<li><code>fsync</code> 单次几毫秒：持久化策略太激进。</li>
+<li><code>pread64</code> 很多但每次很短：分片或缓冲区设置不合理。</li>
+</ul>
+<p><code>strace</code> 本身有开销，适合定位而不是长期监控。</p>
+<h2 id="pidstat-iotop">pidstat 与 iotop 找进程</h2>
+<pre><code class="language-bash">pidstat -d 1
+iotop -oPa
+</code></pre>
+<p>先确认“是谁在读写”。有时应用变慢不是自己 IO 多，而是同机另一个进程把设备打满；容器环境还要看 cgroup IO 限制。</p>
+<h2 id="perf-cpu">perf 找 CPU 热点</h2>
+<pre><code class="language-bash">perf top
+perf stat -e cache-misses,page-faults,context-switches -p &lt;pid&gt; -- sleep 10
+</code></pre>
+<p>常见热点：</p>
+<ul>
+<li><code>memcpy</code>/<code>copy_user_enhanced_fast_string</code>：拷贝太多或块太大。</li>
+<li><code>sys_read</code>/<code>sys_write</code>：系统调用太频繁。</li>
+<li>锁函数：多线程共享缓冲区或 fd offset。</li>
+<li><code>page_fault</code>：mmap 缺页或内存池不足。</li>
+</ul>
+<h2 id="proc">/proc 与脏页</h2>
+<pre><code class="language-bash">cat /proc/&lt;pid&gt;/io
+grep -E 'Dirty|Writeback|Cached|MemFree' /proc/meminfo
+vmstat 1
+</code></pre>
+<p><code>/proc/&lt;pid&gt;/io</code> 的 <code>rchar</code>/<code>wchar</code> 是应用请求量，<code>read_bytes</code>/<code>write_bytes</code> 是实际到设备的量。两者差距大，说明大量命中 page cache。</p>
+<p><code>Dirty</code> 持续很高、<code>Writeback</code> 长时间不降，可能是写入速度超过设备回写能力，或者 <code>fsync</code> 策略导致集中刷盘。</p>
+<h2 id="bpftrace">bpftrace 一条命令</h2>
+<p>没有 bpftrace 时先装工具；有的话可以快速看内核路径：</p>
+<pre><code class="language-bash">bpftrace -e 'tracepoint:syscalls:sys_enter_read { @[comm] = count(); }'
+</code></pre>
+<p>更细的可以挂 <code>vfs_read</code>、<code>filemap_fault</code>、块层 tracepoint，统计延迟分布。生产环境使用前要评估开销和权限。</p>
+<h2 id="_3">一次慢读复盘</h2>
+<p>假设一个日志查询接口 p99 从 50 ms 涨到 800 ms：</p>
+<ol>
+<li><code>iostat -x</code> 发现 <code>r_await</code> 升高、<code>aqu-sz</code> 变大，设备排队。</li>
+<li><code>pidstat -d</code> 发现另一个批处理进程在扫大文件。</li>
+<li><code>strace -T</code> 看到查询进程大量 4 KB <code>pread</code>，没有批量。</li>
+<li>把查询改成 256 KB 批量 <code>pread</code>，并给批处理加 <code>ionice</code>/限速。</li>
+<li>复测 p99 回落到 80 ms，<code>aqu-sz</code> 下降。</li>
+</ol>
+<p>这个链条里，每一步都有证据，没有“拍脑袋调 buffer”。</p>
+<h2 id="_4">排错清单</h2>
+<ul>
+<li>[ ] 记录吞吐、p50/p99、CPU、队列长度。</li>
+<li>[ ] 确认是单次慢还是整体慢。</li>
+<li>[ ] 看设备 <code>await</code>、<code>aqu-sz</code>、<code>%util</code>。</li>
+<li>[ ] 找占用设备的进程，而不只是看应用自己。</li>
+<li>[ ] 看系统调用次数、大小、返回值。</li>
+<li>[ ] 看 page cache 命中、脏页、回写。</li>
+<li>[ ] 看 CPU 热点是拷贝、syscall 还是锁。</li>
+<li>[ ] 改一个变量，复测同一组指标。</li>
+</ul>
+<h2 id="_5">小结</h2>
+<ul>
+<li>排错顺序是现象 → 设备 → 内核 → 应用，不要反过来。</li>
+<li><code>await</code>、<code>aqu-sz</code>、<code>%util</code> 要一起看，单独一个指标容易误判。</li>
+<li><code>strace -T</code> 适合定位单次调用，<code>perf</code>/<code>bpftrace</code> 适合看热点和内核路径。</li>
+<li>每次只改一个变量，并用同一组指标复测。</li>
+</ul>
+<p><strong>练习：</strong> 用 <code>fio</code> 在后台制造随机读压力，同时对一个顺序读程序做 <code>strace -T</code> 和 <code>iostat -x</code>，观察 <code>await</code> 与 <code>aqu-sz</code> 的变化，解释应用延迟为什么上升。</p>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">版权声明</div>
+<p>本文为本站原创整理，欢迎分享（请注明出处）。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/io-troubleshooting/" title="IO 性能排错手册：iostat、strace、perf 与 /proc" target="_blank" rel="external">https://www.pingquan.vip/io-troubleshooting/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43334/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43334/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/185996/" title="IO 调优速查：HugePages、脏页回写、/dev/shm 清理"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3258/" title="PHP String 函数"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

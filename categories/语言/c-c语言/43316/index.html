@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>顺序读写与预读：把磁盘和 SSD 的吞吐吃满 | 麒麟科技</title>
+  <meta name="description" content="page cache、readahead、posix_fadvise、O_DIRECT 对齐、块大小与 fsync 策略，一次讲清顺序读写。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="顺序读写与预读：把磁盘和 SSD 的吞吐吃满">
+  <meta property="og:url" content="https://www.pingquan.vip/sequential-read-prefetch/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="page cache、readahead、posix_fadvise、O_DIRECT 对齐、块大小与 fsync 策略，一次讲清顺序读写。">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/sequential-read-prefetch/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/io-02-sequential.gif">
+  <meta property="article:published_time" content="2012-05-26T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T05:06:33">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="fio">
+  <meta property="article:tag" content="O_DIRECT">
+  <meta property="article:tag" content="page cache">
+  <meta property="article:tag" content="回写">
+  <meta property="article:tag" content="脏页">
+  <meta property="article:tag" content="调度器">
+  <meta property="article:tag" content="顺序读写">
+  <meta property="article:tag" content="预读">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/io-02-sequential.gif">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-43316" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/sequential-read-prefetch/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">顺序读写与预读：把磁盘和 SSD 的吞吐吃满</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/sequential-read-prefetch/" target="_blank">
+            <time datetime="2012-05-26T09:00:00" itemprop="datePublished">2012-05-26</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/fio/" rel="tag" target="_blank">fio</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/o_direct/" rel="tag" target="_blank">O_DIRECT</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/page-cache/" rel="tag" target="_blank">page cache</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%9b%9e%e5%86%99/" rel="tag" target="_blank">回写</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e8%84%8f%e9%a1%b5/" rel="tag" target="_blank">脏页</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e8%b0%83%e5%ba%a6%e5%99%a8/" rel="tag" target="_blank">调度器</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e9%a1%ba%e5%ba%8f%e8%af%bb%e5%86%99/" rel="tag" target="_blank">顺序读写</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e9%a2%84%e8%af%bb/" rel="tag" target="_blank">预读</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/sequential-read-prefetch/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/sequential-read-prefetch/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/sequential-read-prefetch/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p class="ioc-lead">顺序读写的核心不是“按顺序调用 read”，而是让访问模式、页缓存、预读器和设备特性站在同一边。做对了，普通 HDD 也能跑出接近峰值的吞吐；做错了，NVMe 也会被小随机 IO 拖垮。</p>
+<figure class="ioc-figure">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/io-02-sequential.gif" alt="顺序读预读窗口与随机读对比动图" width="1200" height="675" loading="lazy" decoding="async"><figcaption>动图：顺序读时预读窗口不断向前滑动，后续页提前进入 page cache；随机读则很难命中预读。</figcaption></figure>
+<h2 id="page-cache">page cache 与预读器</h2>
+<p>Linux 会把读过的文件页留在 page cache 里。第一次读未命中时，内核从设备回填；后续再读同一页，通常直接命中内存。预读器则会根据访问模式，提前把后面的页读进来。</p>
+<p>顺序访问给预读器最强的信号：offset 单调递增、步长稳定。它会逐步扩大预读窗口，让设备一次处理更大的请求。随机访问则相反，预读器很难判断你下一步要去哪，提前读的页大概率白读。</p>
+<h2 id="_1">顺序读为什么快</h2>
+<ul>
+<li><strong>块层可以合并请求</strong>：连续逻辑块更容易变成大 IO。</li>
+<li><strong>设备寻道/闪存页命中更好</strong>：HDD 少寻道，SSD 少跨页。</li>
+<li><strong>预读命中率更高</strong>：后续页已经在 page cache。</li>
+<li><strong>写路径更容易批量回写</strong>：脏页可以按顺序刷盘。</li>
+</ul>
+<p>但“顺序”不只是 offset 连续，还包括：不要在多线程里把大文件切成过小的块、不要让多个流交错读写同一区域、不要频繁 <code>lseek</code> 跳来跳去。</p>
+<h2 id="_2">六个可调参数</h2>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>作用</th>
+<th>建议起点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>单次 IO 大小</td>
+<td>决定系统调用次数与设备请求大小</td>
+<td>128 KB–1 MB 起测</td>
+</tr>
+<tr>
+<td>队列深度</td>
+<td>让设备同时处理多个请求</td>
+<td>NVMe 可从 32 起测</td>
+</tr>
+<tr>
+<td><code>posix_fadvise</code></td>
+<td>告诉内核访问模式</td>
+<td>顺序读用 <code>SEQUENTIAL</code></td>
+</tr>
+<tr>
+<td>预读窗口</td>
+<td>控制提前读多少</td>
+<td>先用系统默认，再压测</td>
+</tr>
+<tr>
+<td><code>O_DIRECT</code> 对齐</td>
+<td>绕过 page cache 时的硬约束</td>
+<td>按逻辑块/页大小对齐</td>
+</tr>
+<tr>
+<td><code>fsync</code> 策略</td>
+<td>控制持久化频率</td>
+<td>批量组提交，别每条都刷</td>
+</tr>
+</tbody>
+</table>
+<h2 id="posix_fadvise">posix_fadvise 的正确用法</h2>
+<p><code>posix_fadvise</code> 不是“加速开关”，而是给内核的访问模式提示：</p>
+<pre><code class="language-c">int fd = open(path, O_RDONLY);
+if (fd &lt; 0) return -1;
+
+/* 告诉内核：我会顺序读，请积极预读。 */
+posix_fadvise(fd, 0, 0, POSIX_FADV_SEQUENTIAL);
+
+/* 如果确定马上要读某一段，可以提前触发回填。 */
+posix_fadvise(fd, 0, 0, POSIX_FADV_WILLNEED);
+
+/* 读完且确定不再用，释放页缓存（谨慎使用）。 */
+posix_fadvise(fd, 0, 0, POSIX_FADV_DONTNEED);
+</code></pre>
+<p><code>WILLNEED</code> 是异步建议，不保证数据已经到位；<code>DONTNEED</code> 只释放干净的页缓存，脏页仍要回写。把 <code>DONTNEED</code> 当成“立即释放内存”会失望。</p>
+<h2 id="o_direct">O_DIRECT 的边界</h2>
+<p><code>O_DIRECT</code> 尽量绕过 page cache，适合自己管理缓存的大块 IO，但不是默认更快的选项：</p>
+<ul>
+<li>缓冲区地址、偏移和长度通常要按设备逻辑块大小对齐；不满足会返回 <code>EINVAL</code>。</li>
+<li>小 IO 可能比 buffered 更慢，因为失去了页缓存的合并与预读。</li>
+<li>不同文件系统、不同内核对对齐要求不完全一致。</li>
+<li>用 <code>O_DIRECT</code> 读写时，仍要处理短读短写。</li>
+</ul>
+<div class="ioc-callout ioc-warn"><strong>不要这样做：</strong>为了“高性能”全局加 `O_DIRECT`，却没有做对齐、没有批量、没有自己的缓存层。结果通常是吞吐下降、代码更难维护。</div>
+<h2 id="fio">用 fio 做基线</h2>
+<p>不要用 <code>dd</code> 的单次结果下结论。至少用 <code>fio</code> 覆盖顺序读、随机读、不同块大小和队列深度：</p>
+<pre><code class="language-bash"># 顺序读，1 MB 块，队列深度 32
+fio --name=seq-read --filename=/data/test.bin --rw=read 
+    --bs=1M --iodepth=32 --ioengine=libaio --direct=1 
+    --size=4G --runtime=60 --time_based
+
+# 随机读，4 KB 块，观察 IOPS 与延迟
+fio --name=rand-read --filename=/data/test.bin --rw=randread 
+    --bs=4k --iodepth=64 --ioengine=libaio --direct=1 
+    --size=4G --runtime=60 --time_based
+</code></pre>
+<p>测试前要明确缓存状态：冷缓存、热缓存、是否 <code>direct=1</code>。不同条件的结果不能直接比较。</p>
+<h2 id="fsync">写路径：脏页与 fsync</h2>
+<p><code>write</code> 成功只代表数据进了 page cache，不代表已经落盘。内核会在后台回写脏页，<code>fsync</code>/<code>fdatasync</code> 则要求把指定文件的数据和必要元数据刷到持久介质。</p>
+<p>高吞吐写入通常不是“每条都 fsync”，而是：</p>
+<ol>
+<li>应用层批量聚合。</li>
+<li>用 <code>writev</code> 或大块 <code>write</code> 顺序追加。</li>
+<li>按时间窗口或字节数做组提交。</li>
+<li>只在关键边界调用 <code>fdatasync</code>。</li>
+</ol>
+<p>代价是故障时可能丢失最后一个窗口的数据，需要业务自己定义可接受的持久化语义。</p>
+<h2 id="_3">先说结论：哪些参数值得动</h2>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>优先动作</th>
+<th>不要先做什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>写入周期性卡顿</td>
+<td>应用层批量 + 组提交；必要时降低 <code>dirty_background_ratio</code> 或用 <code>dirty_background_bytes</code></td>
+<td>不要直接把 <code>dirty_ratio</code> 拉满</td>
+</tr>
+<tr>
+<td>持续写入延迟高</td>
+<td>观察 <code>Dirty</code>/<code>Writeback</code>、<code>iostat -x</code>；用 cgroup <code>io.max</code> 限流</td>
+<td>不要照抄老文章的 <code>pdflush</code> 参数</td>
+</tr>
+<tr>
+<td>顺序读吞吐低</td>
+<td>提高块大小、队列深度、<code>read_ahead_kb</code></td>
+<td>不要对随机读盲目加预读</td>
+</tr>
+<tr>
+<td>NVMe 延迟抖动</td>
+<td>先看 <code>none</code>/<code>mq-deadline</code>、队列深度和多队列</td>
+<td>不要全局切到已淘汰的 <code>cfq</code>/<code>deadline</code></td>
+</tr>
+<tr>
+<td>容器里调参无效</td>
+<td>查 cgroup v2 <code>io.max</code>、<code>memory.high</code> 和宿主机回写</td>
+<td>不要只改容器内 <code>/proc/sys/vm</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="_4">为什么照抄老参数常常没用</h3>
+<p>很多 2.6 内核时代的文章仍在流传，但环境已经变了：</p>
+<ul>
+<li><code>pdflush</code> 已被 per-BDI writeback 线程取代，<code>nr_pdflush_threads</code> 不是现代调优入口。</li>
+<li><code>cfq</code>、<code>anticipatory</code> 多数现代内核已移除；<code>deadline</code> 也常被 <code>mq-deadline</code> 取代。</li>
+<li><code>dirty_expire_centisecs</code> 常见默认是 3000（30 秒），不是 30000（300 秒）。</li>
+<li>默认 <code>dirty_ratio</code>、<code>dirty_background_ratio</code> 随内核/发行版变化，不能把老文章的 40/10 当固定值。</li>
+<li>容器里的写入还受 cgroup <code>io.max</code>、<code>memory.max</code> 和宿主机回写影响，容器内改全局 sysctl 往往不是你以为的那层。</li>
+</ul>
+<p>所以先记录 <code>Dirty</code>、<code>Writeback</code>、<code>iostat -x</code> 的基线，再决定是否动参数。没有基线，调参只是换一种抖动。</p>
+<h2 id="_5">脏页回写与块设备参数</h2>
+<p><code>write</code> 返回成功，只说明数据进了 page cache；什么时候写到设备，由内核回写线程和脏页阈值决定。老资料里的 <code>pdflush</code> 已经在现代内核中被 per-BDI writeback 线程取代，<code>/proc/sys/vm/nr_pdflush_threads</code> 也可能不存在，不要再按那套参数调优。另一个常见笔误是把 <code>dirty_expire_centisecs</code> 写成 30000；常见默认是 3000，即 30 秒，不是 300 秒。</p>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>常见默认/含义</th>
+<th>调优方向</th>
+<th>风险</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>vm.dirty_background_ratio</code></td>
+<td>约占可用内存 10%</td>
+<td>持续写入可适当降低，提前平滑回写</td>
+<td>太低会增加小 IO、降低合并</td>
+</tr>
+<tr>
+<td><code>vm.dirty_ratio</code></td>
+<td>约占可用内存 20%</td>
+<td>通常作为第二道阈值；持续写可降低</td>
+<td>太高会让应用在阈值处集中等待</td>
+</tr>
+<tr>
+<td><code>vm.dirty_background_bytes</code> / <code>dirty_bytes</code></td>
+<td>按字节设置，和 ratio 二选一</td>
+<td>大内存/容器更可控</td>
+<td>配错会让脏页长期堆积</td>
+</tr>
+<tr>
+<td><code>vm.dirty_writeback_centisecs</code></td>
+<td>500，即 5 秒</td>
+<td>频繁写可适当调小</td>
+<td>太小导致回写过于频繁</td>
+</tr>
+<tr>
+<td><code>vm.dirty_expire_centisecs</code></td>
+<td>3000，即 30 秒</td>
+<td>延迟敏感业务可调小</td>
+<td>太小会牺牲写合并</td>
+</tr>
+<tr>
+<td><code>vm.swappiness</code></td>
+<td>常见 60</td>
+<td>延迟敏感可降低</td>
+<td>0 不等于禁用 Swap</td>
+</tr>
+<tr>
+<td><code>vm.vfs_cache_pressure</code></td>
+<td>100</td>
+<td>目录/inode 热可降低</td>
+<td>过低可能积压可回收缓存</td>
+</tr>
+<tr>
+<td><code>vm.min_free_kbytes</code></td>
+<td>按内存规模计算</td>
+<td>一般不要手调</td>
+<td>过高会触发更早回收/OOM</td>
+</tr>
+<tr>
+<td><code>queue/nr_requests</code></td>
+<td>设备队列深度</td>
+<td>大并发读可适度提高</td>
+<td>太高增加延迟和内存</td>
+</tr>
+<tr>
+<td><code>queue/read_ahead_kb</code></td>
+<td>每设备预读上限</td>
+<td>顺序读可提高</td>
+<td>随机读会浪费带宽和缓存</td>
+</tr>
+</tbody>
+</table>
+<p>现代块设备还要看调度器：</p>
+<table>
+<thead>
+<tr>
+<th>设备/场景</th>
+<th>常见起点</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>NVMe</td>
+<td><code>none</code></td>
+<td>多队列设备通常把调度交给硬件；高并发可再试 <code>mq-deadline</code></td>
+</tr>
+<tr>
+<td>SATA SSD / HDD</td>
+<td><code>mq-deadline</code></td>
+<td>兼顾延迟和合并；HDD 更依赖顺序化</td>
+</tr>
+<tr>
+<td>桌面交互</td>
+<td><code>bfq</code></td>
+<td>公平性更好，但高吞吐场景未必最优</td>
+</tr>
+<tr>
+<td>高并发 NVMe</td>
+<td><code>none</code> / <code>kyber</code></td>
+<td>需要压测，不要凭标签选</td>
+</tr>
+<tr>
+<td>老内核</td>
+<td><code>cfq</code> / <code>deadline</code></td>
+<td>仅历史环境；现代内核多已移除</td>
+</tr>
+</tbody>
+</table>
+<p>不要看到一篇文章就全局改 <code>deadline</code>，先看 <code>/sys/block/&lt;dev&gt;/queue/scheduler</code> 和实际设备类型。队列参数是每设备、每控制器的，容器里的“全局调参”往往会误伤其他业务。</p>
+<pre><code class="language-bash"># 看脏页与回写
+grep -E 'Dirty|Writeback|WritebackTmp' /proc/meminfo
+sysctl vm.dirty_background_ratio vm.dirty_ratio 
+        vm.dirty_writeback_centisecs vm.dirty_expire_centisecs
+
+# 看设备队列和调度器
+cat /sys/block/nvme0n1/queue/scheduler
+cat /sys/block/nvme0n1/queue/nr_requests
+cat /sys/block/nvme0n1/queue/read_ahead_kb
+
+# 看是否真的在等回写
+iostat -x 1
+</code></pre>
+<div class="ioc-callout ioc-warn"><strong>优先级：</strong>应用层批量、限流、组提交，通常比全局改脏页比例更安全。内核参数是系统级的，容器或多租户环境里尤其容易“调好一个服务，拖慢其他服务”。</div>
+<h2 id="_6">小结</h2>
+<ul>
+<li>顺序访问要同时优化 offset 模式、IO 大小、队列深度和预读提示。</li>
+<li><code>posix_fadvise</code> 是提示，不是保证；<code>WILLNEED</code> 不等于数据已到。</li>
+<li><code>O_DIRECT</code> 适合能保证对齐、自己管理缓存的大块 IO，不是通用加速键。</li>
+<li>写路径要区分“写入 page cache”和“持久化”，用组提交替代逐条 <code>fsync</code>。</li>
+<li>脏页回写参数是全局的，优先在应用层做批量与背压；现代内核不要再按 <code>pdflush</code> 老资料调优。</li>
+</ul>
+<p><strong>练习：</strong> 用 <code>fio</code> 分别测 4 KB、128 KB、1 MB 的顺序读和随机读，画出吞吐与延迟曲线，解释拐点出现的原因。</p>
+<p><strong>延伸阅读：</strong> <a href="https://www.kernel.org/doc/html/latest/admin-guide/sysctl/vm.html">Linux 内核文档：虚拟内存参数</a></p>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">版权声明</div>
+<p>本文为本站原创整理，欢迎分享（请注明出处）。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/sequential-read-prefetch/" title="顺序读写与预读：把磁盘和 SSD 的吞吐吃满" target="_blank" rel="external">https://www.pingquan.vip/sequential-read-prefetch/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43316/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43316/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43318/" title="并行读文件：多线程 pread、io_uring 与异步 IO 的正确姿势"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43314/" title="Linux 文件读写全景：read、write、pread、writev 怎么选"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

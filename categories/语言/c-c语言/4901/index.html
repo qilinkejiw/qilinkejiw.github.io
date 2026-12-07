@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>并发基础：数据竞争与同步原语 | 麒麟科技</title>
+  <meta name="description" content="这篇讲解面向刚接触并发的 C++ 学习者：按「直觉 → 最小…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="并发基础：数据竞争与同步原语">
+  <meta property="og:url" content="https://www.pingquan.vip/thread-basics/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇讲解面向刚接触并发的 C++ 学习者：按「直觉 → 最小…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/thread-basics/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/thread-basics-diagram.png">
+  <meta property="article:published_time" content="2019-12-17T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T04:02:45">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="C++进阶">
+  <meta property="article:tag" content="模板与泛型">
+  <meta property="article:tag" content="线程">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/thread-basics-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-4901" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/thread-basics/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">并发基础：数据竞争与同步原语</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/thread-basics/" target="_blank">
+            <time datetime="2019-12-17T09:00:00" itemprop="datePublished">2019-12-17</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c%e8%bf%9b%e9%98%b6/" rel="tag" target="_blank">C++进阶</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%a8%a1%e6%9d%bf%e4%b8%8e%e6%b3%9b%e5%9e%8b/" rel="tag" target="_blank">模板与泛型</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%ba%bf%e7%a8%8b/" rel="tag" target="_blank">线程</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/thread-basics/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/thread-basics/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/thread-basics/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇讲解面向刚接触并发的 C++ 学习者：按「直觉 → 最小例子 → 原理 → 进阶」的顺序读，每个示例都先动手跑一遍，再回头看“为什么必须这样”。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能说清进程与线程各自共享、隔离了什么，并用 <code>ps -eLf</code> 从 LWP 看出同一进程里的多个线程。</li>
+<li>能写出 <code>pthread_create</code> / <code>pthread_join</code> / <code>pthread_detach</code> 的最小程序，并解释 <code>void*</code> 返回值为什么不能指向线程栈。</li>
+<li>能用 <code>std::thread</code> 加 <code>lock_guard</code> 把并发累加修成确定结果。</li>
+<li>能用 <code>condition_variable</code> 写出带谓词的生产者/消费者，防住虚假唤醒。</li>
+<li>能用 GDB 看线程调用栈、用 TSan 找数据竞争。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/thread-basics-diagram.png" alt="先建立直觉：同一套公寓里的室友（示意图）" width="2000" height="1240" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：同一套公寓里的室友</figcaption></figure>
+<h2>先建立直觉：同一套公寓里的室友</h2>
+<p>在 Linux 内核里，进程和线程并不是两种本质不同的东西。内核调度的基本单位都是 <code>task_struct</code>，也就是“任务”；创建时传给 <code>clone()</code> 的标志位决定了共享多少。传了 <code>CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_SIGHAND</code>，就是共享地址空间、工作目录、文件描述符表和信号处理的线程；几乎不共享，就是进程。所以“线程是轻量进程”不只是一句比喻：它们确实是同一种内核结构，只是共享程度不同。</p>
+<p>可以这样想：进程像一栋独栋别墅，有自己的房屋、水电表；线程像同一套公寓里的几个室友，共享客厅和厨房，但每人有独立卧室。</p>
+<ul>
+<li><strong>共享：</strong>代码段、全局/静态数据、堆、打开的文件、信号处理、工作目录。</li>
+<li><strong>私有：</strong>每个线程自己的栈、寄存器现场、线程局部存储 TLS。</li>
+</ul>
+<details>
+<summary>先想 10 秒：为什么函数里的局部变量通常安全，全局变量却危险？</summary>
+<p>局部变量放在“卧室”也就是线程私有的栈上，别人进不来；全局变量和堆对象放在“客厅”里，所有线程都能同时读写，于是需要同步。</p>
+</details>
+<p>默认情况下 Linux 每个线程栈约 8 MB，可用 <code>pthread_attr_setstacksize</code> 调整；线程一多，每个线程一个栈就是内存开销的大头。标识上，同进程线程调用 <code>getpid()</code> 得到同一个值，但 <code>pthread_self()</code> / <code>gettid()</code> 各不相同，后者在内核里叫 LWP；敲 <code>ps -eLf</code> 会看到 PID 相同、LWP 不同的多行。</p>
+<table>
+<thead>
+<tr>
+<th>对比项</th>
+<th>POSIX pthread</th>
+<th>C++ std::thread</th>
+<th>使用要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>创建线程</td>
+<td><code>pthread_create(&amp;tid, nullptr, fn, arg)</code></td>
+<td><code>std::thread t(fn, arg)</code></td>
+<td>两者都会立即启动新线程，执行顺序由调度器决定</td>
+</tr>
+<tr>
+<td>等待回收</td>
+<td><code>pthread_join(tid, &amp;ret)</code></td>
+<td><code>t.join()</code></td>
+<td>阻塞等待并回收资源；同一线程只能 join 一次</td>
+</tr>
+<tr>
+<td>分离线程</td>
+<td><code>pthread_detach(tid)</code></td>
+<td><code>t.detach()</code></td>
+<td>与 join 二选一；detach 后不得再访问已销毁的局部对象</td>
+</tr>
+<tr>
+<td>传参方式</td>
+<td>参数和返回值都塞进一个 <code>void*</code></td>
+<td>构造时自动拷贝参数；传引用需 <code>std::ref</code></td>
+<td>pthread 传局部变量地址时必须保证变量活到线程用完</td>
+</tr>
+<tr>
+<td>获取返回值</td>
+<td>返回 <code>void*</code>，结果通常在堆上分配</td>
+<td><code>std::thread</code> 无返回值，需 <code>std::async</code>/<code>future</code></td>
+<td>绝不能返回指向线程栈局部变量的指针</td>
+</tr>
+<tr>
+<td>错误报告</td>
+<td>返回 <code>int</code> 错误码，不设置 <code>errno</code></td>
+<td>构造或操作失败抛异常</td>
+<td>pthread 检查返回值；std::thread 用 try/catch 或确保作用域安全</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：pthread 靠错误码，std::thread 靠异常；两者都必须在销毁前 join 或 detach。</p>
+<h2>从最简单的用法开始</h2>
+<p>操作系统层的线程接口来自 POSIX 的 <code>pthread</code>，它是纯 C 风格：线程函数签名固定为 <code>void* (*)(void*)</code>，参数和返回值都只能塞进一个 <code>void*</code>；函数通过 <code>int</code> 错误码报告失败，而不是设置 <code>errno</code>。</p>
+<pre><code class="language-cpp">#include &lt;pthread.h&gt;
+#include &lt;cstdio&gt;
+#include &lt;cstdlib&gt;
+#include &lt;unistd.h&gt;
+
+void* worker(void* arg) {
+    long id = reinterpret_cast&lt;long&gt;(arg);
+    std::printf("worker %ldn", id);
+
+    long* out = static_cast&lt;long*&gt;(std::malloc(sizeof(long)));
+    *out = id * id;
+    return out;
+}
+
+void* background(void*) {
+    sleep(1);
+    std::printf("background donen");
+    return nullptr;
+}
+
+int main() {
+    pthread_t t1, t2, bg;
+    pthread_create(&amp;t1, nullptr, worker, reinterpret_cast&lt;void*&gt;(1L));
+    pthread_create(&amp;t2, nullptr, worker, reinterpret_cast&lt;void*&gt;(2L));
+
+    void* r1 = nullptr;
+    void* r2 = nullptr;
+    pthread_join(t1, &amp;r1);
+    pthread_join(t2, &amp;r2);
+    std::printf("results=%ld,%ldn",
+                *static_cast&lt;long*&gt;(r1),
+                *static_cast&lt;long*&gt;(r2));
+    std::free(r1);
+    std::free(r2);
+
+    pthread_create(&amp;bg, nullptr, background, nullptr);
+    pthread_detach(bg);
+    sleep(2);
+    return 0;
+}</code></pre>
+<p>编译要加 <code>-pthread</code>：<code>g++ -std=c++17 -Wall -pthread -o demo demo.cpp</code>。一次可能的输出是：</p>
+<pre><code class="language-shell">worker 1
+worker 2
+results=1,4
+background done</code></pre>
+<p>前两行先后不保证，这正是并发程序的第一个特点：执行顺序不可复现。<code>pthread_create</code> 把线程句柄写进第一个输出参数；<code>pthread_join</code> 阻塞等待并回收资源；<code>pthread_detach</code> 表示“不等了，结束后系统自动回收”。两者只能选一个，一个线程也只能 <code>join</code> 一次。返回结果要在堆上分配，绝不能返回指向线程栈局部变量的指针；把 <code>(void*)1L</code> 直接当参数传没问题，但传局部变量地址时，必须保证变量活到线程用完为止。</p>
+<h2>再往下看：为什么 counter++ 会丢数字</h2>
+<p><code>counter++</code> 看起来一步完成，实际常被拆成三步：从内存读进寄存器、寄存器加一、写回内存。两个线程若都读到 5，各自算出 6 再写回，最终只有 6 而不是 7，这就是“丢失更新”。</p>
+<p>更关键的是标准规定：C++11 起有了形式化内存模型。如果两个线程访问同一内存位置、至少一个是写，且两者之间没有 happens-before 关系，就构成数据竞争；数据竞争是未定义行为，优化器可以假定它不存在并大幅改写代码，而不只是“可能读到旧值”。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;thread&gt;
+#include &lt;mutex&gt;
+#include &lt;vector&gt;
+
+std::mutex mtx;
+long long counter = 0;
+
+void add(long n) {
+    for (long i = 0; i &lt; n; ++i) {
+        std::lock_guard&lt;std::mutex&gt; guard(mtx);
+        ++counter;
+    }
+}
+
+int main() {
+    std::vector&lt;std::thread&gt; workers;
+    for (int i = 0; i &lt; 4; ++i) {
+        workers.emplace_back(add, 100000L);
+    }
+    for (auto&amp; t : workers) {
+        t.join();
+    }
+    std::cout &lt;&lt; counter &lt;&lt; "n";
+    return 0;
+}</code></pre>
+<p>预期输出是 <code>400000</code>。这里用了 RAII：<code>lock_guard</code> 构造时加锁，离开作用域时析构解锁，即使中途抛异常也不会漏解锁。<code>std::thread</code> 构造时把参数拷进线程自己的存储再调用，要传引用需用 <code>std::ref</code>。还有一条硬规则：线程对象析构时若还 <code>joinable</code>（既没 <code>join</code> 也没 <code>detach</code>），会调用 <code>std::terminate</code> 终止程序。删掉锁后，输出通常小于 <code>400000</code>。老写法要手动 <code>pthread_mutex_lock</code> / <code>pthread_mutex_unlock</code>，Windows 还要改 <code>EnterCriticalSection</code>；现在标准库替你翻译成底层调用，源代码可跨平台。</p>
+<details>
+<summary>先想 10 秒：删掉锁以后，结果为什么“通常”偏小，而不是必然偏小？</summary>
+<p>两次读、两次写是否交错取决于调度时机；多数时候会丢更新，偶尔也能碰巧全对。正因为结果不稳定，数据竞争才危险。</p>
+</details>
+<h2>对比</h2>
+<table>
+<thead>
+<tr>
+<th>对比项</th>
+<th>进程</th>
+<th>线程</th>
+<th>mutex + lock_guard</th>
+<th>condition_variable</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>内核本质</td>
+<td>task_struct，共享少</td>
+<td>task_struct，共享 VM/FS/FILES/SIGHAND</td>
+<td>用户态互斥对象</td>
+<td>用户态等待/唤醒对象</td>
+</tr>
+<tr>
+<td>生活类比</td>
+<td>独栋别墅</td>
+<td>合租室友</td>
+<td>卫生间门锁</td>
+<td>叫醒服务</td>
+</tr>
+<tr>
+<td>主要作用</td>
+<td>隔离资源</td>
+<td>共享地址空间并行</td>
+<td>同一时刻只许一个人改</td>
+<td>没数据先睡、有数据再醒</td>
+</tr>
+<tr>
+<td>典型坑</td>
+<td>通信与切换成本高</td>
+<td>共享数据易竞争</td>
+<td>忘解锁、重复 lock</td>
+<td>虚假唤醒、忘 notify</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：进程隔资源，线程共客厅；改共享就上锁，等条件靠通知。</p>
+<h2>实战：生产者与消费者</h2>
+<p>互斥锁解决“不许同时改”，但解决不了“没数据时先睡一会儿”。如果消费者空转轮询队列是否为空，会白白烧 CPU；<code>condition_variable</code> 让消费者发现队列空就交出锁并睡下，生产者放入数据后再叫醒它。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;thread&gt;
+#include &lt;mutex&gt;
+#include &lt;condition_variable&gt;
+#include &lt;queue&gt;
+
+std::mutex mtx;
+std::condition_variable cv;
+std::queue&lt;int&gt; q;
+
+void producer() {
+    for (int i = 1; i &lt;= 5; ++i) {
+        {
+            std::lock_guard&lt;std::mutex&gt; lock(mtx);
+            q.push(i);
+            std::cout &lt;&lt; "produce " &lt;&lt; i &lt;&lt; "n";
+        }
+        cv.notify_one();
+    }
+}
+
+void consumer() {
+    for (int i = 1; i &lt;= 5; ++i) {
+        std::unique_lock&lt;std::mutex&gt; lock(mtx);
+        cv.wait(lock, [] { return !q.empty(); });
+        int v = q.front();
+        q.pop();
+        std::cout &lt;&lt; "consume " &lt;&lt; v &lt;&lt; "n";
+    }
+}
+
+int main() {
+    std::thread p(producer);
+    std::thread c(consumer);
+    p.join();
+    c.join();
+    return 0;
+}</code></pre>
+<p>预期输出：1 到 5 各被 produce、consume 一次，但具体交错顺序不固定。三点很关键：必须用 <code>unique_lock</code>，因为 <code>wait</code> 要“先解锁去睡、醒来再重新加锁”，而 <code>lock_guard</code> 没有 <code>unlock</code>；判断条件必须放在循环或谓词里，因为操作系统允许虚假唤醒；<code>notify_one</code> 应在放锁之后调用。多条件场景可用 <code>notify_all</code>，让每个等待者自己按谓词过滤。</p>
+<details>
+<summary>先想 10 秒：为什么 wait 不能配 lock_guard？</summary>
+<p>因为等待时必须暂时释放锁，醒来后再重新获得锁；<code>lock_guard</code> 不支持手动解锁，只有 <code>unique_lock</code> 能配合 <code>wait</code> 完成这一收一放。</p>
+</details>
+<h2>易错点</h2>
+<ul>
+<li><strong>错误：</strong>忘记 <code>join</code> 或 <code>detach</code>。<strong>正确：</strong>线程对象离开作用域前必须二选一，否则析构时 <code>terminate</code>。</li>
+<li><strong>错误：</strong><code>detach</code> 后线程还在访问已销毁的局部对象。<strong>正确：</strong><code>detach</code> 只给完全独立、生命周期可控的任务，不传悬垂指针。</li>
+<li><strong>错误：</strong><code>wait</code> 用 <code>if</code> 判断，或配 <code>lock_guard</code>。<strong>正确：</strong>用谓词循环加 <code>unique_lock</code>，醒来再验一次条件。</li>
+<li><strong>错误：</strong>忘了 <code>notify</code>，等待线程永远睡下去。<strong>正确：</strong>这种“死等”是进程挂住但 CPU 占用约 0，和互相持锁的死锁不同，排查时先看线程停在哪。</li>
+<li><strong>错误：</strong>锁粒度太大，或两个锁交叉获取。<strong>正确：</strong>单个计数器可用 <code>std::atomic&lt;long long&gt;</code>；一次锁多个互斥量用 <code>std::scoped_lock</code> 统一处理顺序。</li>
+<li><strong>错误：</strong>把 <code>volatile</code> 当同步。<strong>正确：</strong>它只影响编译优化，不提供原子性和内存屏障，多线程共享数据不能用它同步。</li>
+<li><strong>错误：</strong>同一线程对 <code>std::mutex</code> 重复加锁。<strong>正确：</strong>这是未定义行为；确实需要重入时显式使用 <code>recursive_mutex</code>。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>对比项</th>
+<th><code>std::lock_guard</code></th>
+<th><code>std::unique_lock</code></th>
+<th><code>std::shared_lock</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>适用对象</td>
+<td><code>std::mutex</code>、<code>std::recursive_mutex</code></td>
+<td><code>std::mutex</code> 及可锁类型</td>
+<td><code>std::shared_mutex</code></td>
+</tr>
+<tr>
+<td>能否手动解锁</td>
+<td>不能，离开作用域才解锁</td>
+<td>能，支持 <code>lock/unlock/try_lock</code></td>
+<td>能，持有读锁期间可解锁</td>
+</tr>
+<tr>
+<td>能否转移所有权</td>
+<td>不可移动</td>
+<td>可移动</td>
+<td>可移动、不可复制</td>
+</tr>
+<tr>
+<td>典型搭配</td>
+<td>简单互斥临界区</td>
+<td><code>condition_variable::wait</code> 的唯一选择</td>
+<td>读多写少场景的读者锁</td>
+</tr>
+<tr>
+<td>典型场景</td>
+<td>计数器累加、短临界区</td>
+<td>生产者/消费者等条件等待</td>
+<td>配置表、缓存等只读访问</td>
+</tr>
+<tr>
+<td>易错点</td>
+<td>忘构造锁对象、重复加锁</td>
+<td>用 <code>if</code> 配 wait、漏 notify</td>
+<td>读锁内直接升级写锁导致死锁</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：简单互斥选 lock_guard，条件等待选 unique_lock，只读共享选 shared_lock。</p>
+<h2>再深入一点：读写锁与现场排查</h2>
+<p>很多只读线程并不互相冲突，只有写需要独占。C++17 的 <code>std::shared_mutex</code> 把读锁与写锁分开：读者可多人同持，写者独占，适合配置表、缓存这类“读极多、写极少”的数据。C++14 可用 <code>std::shared_timed_mutex</code>。</p>
+<pre><code class="language-cpp">#include &lt;shared_mutex&gt;
+
+std::shared_mutex rw;
+int shared_data = 0;
+
+int read() {
+    std::shared_lock&lt;std::shared_mutex&gt; lock(rw);
+    return shared_data;
+}
+
+void write(int v) {
+    std::unique_lock&lt;std::shared_mutex&gt; lock(rw);
+    shared_data = v;
+}</code></pre>
+<p><code>shared_lock</code> 给读者，<code>unique_lock</code> 给写者；写者若错用共享锁，互斥就形同虚设。也绝不能在读锁里直接升级成写锁，那会死锁；要先放读锁、再取写锁，并重新检查数据是否已被别人改过。</p>
+<p>程序卡住时，先用 GDB 看每个线程停在哪：<code>info threads</code> 列出线程，<code>thread 2</code> 切换现场，<code>bt</code> 看调用栈，<code>thread apply all bt</code> 一次打印全部线程，<code>info locals</code> 看共享变量和锁状态。Windows 的 WinDbg 对应做法是 <code>~*k</code> 打印全部线程栈、<code>!threads</code> 看线程列表、<code>!locks</code> 查关键区。数据竞争肉眼难找，可用 <code>g++ -fsanitize=thread -g -O1 -pthread</code> 编出 TSan 版本，它会指出哪两个线程、哪一行发生竞争；但 TSan 追求运行速度，不能和 ASan 同时开启。</p>
+<h2>一句话记住</h2>
+<p>能局部就局部、能原子就原子；共享就加锁，加锁交给 RAII，等条件交给谓词和通知。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/thread/thread">std::thread</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/thread/mutex">std::mutex</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/thread/condition_variable">std::condition_variable</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/thread/shared_mutex">std::shared_mutex</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/atomic/atomic">std::atomic</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：4901），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/thread-basics/" title="并发基础：数据竞争与同步原语" target="_blank" rel="external">https://www.pingquan.vip/thread-basics/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4901/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4901/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3008/" title="C语言 标准库 – &lt;locale.h&gt;"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2964/" title="C语言 数组"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

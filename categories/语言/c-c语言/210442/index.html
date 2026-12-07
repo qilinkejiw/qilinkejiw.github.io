@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>安全内存回收：hazard pointer、epoch、RCU 与 ABA | 麒麟科技</title>
+  <meta name="description" content="解释摘除与释放为何必须分离，比较 hazard pointer、epoch、RCU 的读开销与回收延迟，并配套 ABA 防护。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="安全内存回收：hazard pointer、epoch、RCU 与 ABA">
+  <meta property="og:url" content="https://www.pingquan.vip/%e5%ae%89%e5%85%a8%e5%86%85%e5%ad%98%e5%9b%9e%e6%94%b6%ef%bc%9ahazard-pointer%e3%80%81epoch%e3%80%81rcu-%e4%b8%8e-aba/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="解释摘除与释放为何必须分离，比较 hazard pointer、epoch、RCU 的读开销与回收延迟，并配套 ABA 防护。">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/%e5%ae%89%e5%85%a8%e5%86%85%e5%ad%98%e5%9b%9e%e6%94%b6%ef%bc%9ahazard-pointer%e3%80%81epoch%e3%80%81rcu-%e4%b8%8e-aba/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/11/cpp-perf-reclaim-timeline.png">
+  <meta property="article:published_time" content="2024-08-17T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T07:09:02">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="ABA">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="epoch">
+  <meta property="article:tag" content="hazard pointer">
+  <meta property="article:tag" content="RCU">
+  <meta property="article:tag" content="无锁">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/11/cpp-perf-reclaim-timeline.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-210442" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/%e5%ae%89%e5%85%a8%e5%86%85%e5%ad%98%e5%9b%9e%e6%94%b6%ef%bc%9ahazard-pointer%e3%80%81epoch%e3%80%81rcu-%e4%b8%8e-aba/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">安全内存回收：hazard pointer、epoch、RCU 与 ABA</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/%e5%ae%89%e5%85%a8%e5%86%85%e5%ad%98%e5%9b%9e%e6%94%b6%ef%bc%9ahazard-pointer%e3%80%81epoch%e3%80%81rcu-%e4%b8%8e-aba/" target="_blank">
+            <time datetime="2024-08-17T09:00:00" itemprop="datePublished">2024-08-17</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/aba/" rel="tag" target="_blank">ABA</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/epoch/" rel="tag" target="_blank">epoch</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/hazard-pointer/" rel="tag" target="_blank">hazard pointer</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/rcu/" rel="tag" target="_blank">RCU</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%97%a0%e9%94%81/" rel="tag" target="_blank">无锁</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/%e5%ae%89%e5%85%a8%e5%86%85%e5%ad%98%e5%9b%9e%e6%94%b6%ef%bc%9ahazard-pointer%e3%80%81epoch%e3%80%81rcu-%e4%b8%8e-aba/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/%e5%ae%89%e5%85%a8%e5%86%85%e5%ad%98%e5%9b%9e%e6%94%b6%ef%bc%9ahazard-pointer%e3%80%81epoch%e3%80%81rcu-%e4%b8%8e-aba/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/%e5%ae%89%e5%85%a8%e5%86%85%e5%ad%98%e5%9b%9e%e6%94%b6%ef%bc%9ahazard-pointer%e3%80%81epoch%e3%80%81rcu-%e4%b8%8e-aba/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>无锁数据结构的读路径可以不阻塞，但“旧对象什么时候能释放”才是工程难点。释放太早，读者访问悬空指针；释放太晚，内存峰值和回收队列失控。本文比较 hazard pointer、epoch 和 RCU，并给出 ABA 与验收边界。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>解释为什么 CAS 成功不等于旧对象可以立刻删除。</li>
+<li>用 hazard pointer 保护单个读者长期持有的对象地址。</li>
+</p>
+<li>用 epoch/RCU 等待旧读者退出，理解宽限期与回收队列。</li>
+<li>为无锁结构设计“安全回收 + ABA 防护 + 压力测试”三者配套的方案。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/11/cpp-perf-reclaim-timeline.png" alt="hazard pointer、epoch 与 RCU 的安全回收时间线" width="1600" height="1000" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：三种协议都在回答“读者何时离开旧版本”；选型取决于读路径长度与回收延迟容忍度</figcaption></figure>
+<h2>先建立直觉：删除一个节点，先要确认没人还拿着它</h2>
+</p>
+<p>无锁栈的经典流程是：读者先读取 <code>head</code>，再对 <code>head->next</code> 做 CAS；成功后把旧 <code>head</code> 摘下来。问题是，另一个读者可能刚刚读到旧 <code>head</code>，还没来得及访问 <code>next</code>。如果你立刻 <code>delete head</code>，它就会访问已释放内存。</p>
+<p>所以，<strong>从共享结构中摘除</strong>与<strong>释放内存</strong>必须分开。摘除后先进入“待回收”状态，等所有可能持有它的读者退出，再真正释放。</p>
+<h2>Hazard pointer：读者公开“我正在用这个地址”</h2>
+<pre><code class="language-cpp">// 简化示意：每个线程有若干 hazard 槽位
+std::atomic&lt;Node*&gt; hazard[MaxThreads][Slots];
+
+Node* acquire(std::atomic&lt;Node*&gt;&amp; head, int slot) {
+    for (;;) {
+        Node* p = head.load(std::memory_order_acquire);
+        hazard[tid][slot].store(p, std::memory_order_seq_cst);
+        if (head.load(std::memory_order_acquire) == p) return p;
+        // 若 head 已变化，重试；避免“发布 hazard 前对象已被替换”
+    }
+}
+void release(int slot) {
+    hazard[tid][slot].store(nullptr, std::memory_order_release);
+}</code></pre>
+<p>回收者要扫描所有线程的 hazard 槽位：如果待回收地址仍被任何槽位指向，就不能释放；否则放入延迟队列，等下一次扫描再释放。关键细节包括：发布 hazard 与重新验证 head 的顺序、槽位数量、线程退出时的清理、以及回收扫描频率。</p>
+<p>hazard pointer 的优点是读者不需要全局计数，适合读路径可能较长、对象地址必须稳定的场景；缺点是每个读操作有额外发布/清除开销，回收者要扫描全部线程，线程数很大时成本上升。</p>
+<h2>Epoch：用“代”判断读者是否还可能看到旧对象</h2>
+<p>每个线程进入临界区时记录当前 epoch，退出时清空；回收者只有在“所有线程都离开旧 epoch”后，才能释放该 epoch 之前摘除的对象。它比逐地址 hazard 扫描便宜，适合读路径短、读者频繁进入退出的场景。</p>
+<pre><code class="language-cpp">// 概念示意
+struct ThreadState { std::atomic&lt;uint64_t&gt; epoch{0}; };
+
+void read_begin(ThreadState&amp; t, uint64_t global) {
+    t.epoch.store(global, std::memory_order_seq_cst);
+    std::atomic_thread_fence(std::memory_order_seq_cst);
+}
+void read_end(ThreadState&amp; t) {
+    t.epoch.store(0, std::memory_order_release);
+}</code></pre>
+<p>实现时要处理：读者在进入前被抢占、线程本地状态初始化、全局 epoch 推进、回收队列按 epoch 分桶、以及长时间不进入临界区的线程。若读者可能睡眠或执行很久，回收会被拖住，需要设置上限或改用 RCU。</p>
+</p>
+<h2>RCU：读多写少、允许旧版本短暂存在</h2>
+<p>RCU 的读者通常只做 <code>rcu_read_lock</code>（很多实现里是编译器/内存屏障标记）和 <code>rcu_read_unlock</code>，不修改共享计数；写者发布新版本，等一个宽限期（所有旧读者退出）后释放旧版本。它适合路由表、配置、只读索引等读极多、写极少的场景。</p>
+</p>
+<p>代价是：读者看到的是旧快照，业务必须容忍；宽限期可能很长；内存峰值会增加；写者需要处理并发更新和版本发布顺序。不要把 RCU 当成“免费的无锁”，它把复杂度从读路径转移到了回收与版本管理。</p>
+<h2>ABA：地址复用会让 CAS “看错历史”</h2>
+<p>线程 A 读到 <code>head = p</code>，被抢占；线程 B 把 <code>p</code> 弹出、释放，又分配了同一地址的新节点并压回。A 恢复后看到地址仍是 <code>p</code>，CAS 成功，但对象内容已经换了。解决办法：</p>
+<ul>
+<li>给指针加版本号/标签，使用双字 CAS 或带标签指针；</li>
+<li>延迟释放，降低同地址复用概率；</li>
+<li>使用 hazard pointer/epoch 同时保护读路径；</li>
+</p>
+<li>重新读取并验证关键字段，而不仅比较地址。</li>
+</ul>
+<p>ABA 防护不能只靠“内存分配器通常不会立刻复用”这种概率假设；在高频分配场景，复用很快发生。</p>
+<h2>选型表</h2>
+<table>
+<thead>
+<tr>
+<th>方案</th>
+<th>读开销</th>
+<th>回收延迟</th>
+<th>适合</th>
+<th>不适合</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Hazard pointer</td>
+<td>每次读发布/清除</td>
+<td>低到中</td>
+<td>地址稳定、读路径可较长</td>
+<td>线程极多、读极短</td>
+</tr>
+<tr>
+<td>Epoch</td>
+<td>进入/退出计数</td>
+<td>中</td>
+<td>读短、频繁、批量回收</td>
+<td>读者长时间睡眠</td>
+</tr>
+<tr>
+<td>RCU</td>
+<td>极低</td>
+<td>可能很长</td>
+<td>读极多写极少</td>
+<td>不能容忍旧快照</td>
+</tr>
+<tr>
+<td>互斥锁</td>
+<td>加解锁</td>
+<td>立即可控</td>
+<td>争用不高、正确性优先</td>
+<td>高争用热路径</td>
+</tr>
+</tbody>
+</table>
+<h2>验收：正确性先于吞吐</h2>
+<ol>
+<li>TSan 跑并发用例，重点看回收队列与读者退出路径。</li>
+<li>压力测试覆盖线程创建/销毁、异常退出、长时间空转和突发写。</li>
+<li>记录待回收对象数、宽限期、内存峰值，防止“正确但 OOM”。</li>
+<li>用故障注入延迟读者，验证回收不会误释放。</li>
+</p>
+<li>保留互斥锁回退路径，按负载或平台切换。</li>
+</ol>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>摘除后立刻 delete。</strong> 对的做法是先进入延迟回收，确认无读者持有。</li>
+</p>
+<li><strong>hazard 槽位发布前就读取 next。</strong> 对的做法是按协议先发布、再验证、再访问。</li>
+<li><strong>RCU 读者里睡眠。</strong> 对的做法是缩短读临界区，或改用可阻塞的同步方案。</li>
+</p>
+<li><strong>只做 ABA 标签，不做安全回收。</strong> 对的做法是两者配套，并验证异常路径。</li>
+</ul>
+<h2>一句话记住</h2>
+<p>无锁结构的正确性 = 原子更新 + 安全回收 + ABA 防护 + 内存序证明；少一项，早晚会以“偶发崩溃”的形式回来。</p>
+<h2>延伸阅读</h2>
+</p>
+<ul>
+<li><a href="https://en.cppreference.com/w/cpp/atomic/atomic_compare_exchange">compare_exchange</a>、<a href="https://docs.kernel.org/RCU/">Linux RCU 文档</a></li>
+<li><a href="https://github.com/facebook/folly/blob/main/folly/synchronization/Hazptr.h">Folly Hazptr</a>、<a href="https://github.com/rigtorp/awesome-lockfree">awesome-lockfree</a></li>
+<li><a href="https://www.pingquan.vip/?p=5010" target="_blank" rel="noopener">compare_exchange 实战</a> ｜ <a href="https://www.pingquan.vip/?p=4942" target="_blank" rel="noopener">RCU</a> ｜ <a href="https://www.pingquan.vip/?p=53500" target="_blank" rel="noopener">atomic 全接口</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/%e5%ae%89%e5%85%a8%e5%86%85%e5%ad%98%e5%9b%9e%e6%94%b6%ef%bc%9ahazard-pointer%e3%80%81epoch%e3%80%81rcu-%e4%b8%8e-aba/），并保留本页链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/%e5%ae%89%e5%85%a8%e5%86%85%e5%ad%98%e5%9b%9e%e6%94%b6%ef%bc%9ahazard-pointer%e3%80%81epoch%e3%80%81rcu-%e4%b8%8e-aba/" title="安全内存回收：hazard pointer、epoch、RCU 与 ABA" target="_blank" rel="external">https://www.pingquan.vip/%e5%ae%89%e5%85%a8%e5%86%85%e5%ad%98%e5%9b%9e%e6%94%b6%ef%bc%9ahazard-pointer%e3%80%81epoch%e3%80%81rcu-%e4%b8%8e-aba/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/210442/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/210442/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48061/" title="综合项目与学习路线：写出你的迷你汇编库"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/53500/" title="无锁编程 · std::atomic 全接口与 C++11 六种内存序（下）"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

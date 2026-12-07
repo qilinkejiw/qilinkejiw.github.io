@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>STL 性能：容器、算法与抽象成本 | 麒麟科技</title>
+  <meta name="description" content="写给会一点 C++、却被“都是 O(N)，容器到底怎么选”卡…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="STL 性能：容器、算法与抽象成本">
+  <meta property="og:url" content="https://www.pingquan.vip/cpp-stl-performance/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="写给会一点 C++、却被“都是 O(N)，容器到底怎么选”卡…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/cpp-stl-performance/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-stl-performance-diagram.png">
+  <meta property="article:published_time" content="2024-02-26T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T07:09:08">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="STL">
+  <meta property="article:tag" content="容器选型">
+  <meta property="article:tag" content="性能优化">
+  <meta property="article:tag" content="算法复杂度">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-stl-performance-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-49873" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/cpp-stl-performance/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">STL 性能：容器、算法与抽象成本</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/cpp-stl-performance/" target="_blank">
+            <time datetime="2024-02-26T09:00:00" itemprop="datePublished">2024-02-26</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/stl/" rel="tag" target="_blank">STL</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%ae%b9%e5%99%a8%e9%80%89%e5%9e%8b/" rel="tag" target="_blank">容器选型</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">性能优化</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%ae%97%e6%b3%95%e5%a4%8d%e6%9d%82%e5%ba%a6/" rel="tag" target="_blank">算法复杂度</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/cpp-stl-performance/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/cpp-stl-performance/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/cpp-stl-performance/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>写给会一点 C++、却被“都是 O(N)，容器到底怎么选”卡住的自学者：先看生活类比，再跑最小例子，最后用原理和测试把选择讲透。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>算出向 vector 前端插入 N 个元素的总移动次数，并解释为什么是 O(N²)。</li>
+<li>区分 size 与 capacity，说明一次扩容做了什么、reserve 改变了什么。</li>
+<li>按尾部、前端、中间插入，以及遍历、查找，为任务选容器并说出理由。</li>
+<li>解释 multiset 为什么查找快，插入删除却更贵。</li>
+<li>判断自定义实现何时可能超过 STL，何时不该尝试。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-stl-performance-diagram.png" alt="先建立直觉：复杂度是地图，容器是收纳方式（示意图）" width="2000" height="1240" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：复杂度是地图，容器是收纳方式</figcaption></figure>
+</p>
+<h2>先建立直觉：复杂度是地图，容器是收纳方式</h2>
+<p>渐近复杂度本质上是把算法映射到“输入变大时，代价按什么量级增长”的档位。数组和 vector 像一整排紧挨着的书架格：找第 5 本很快，但在最前面塞一本，后面所有书都得右移。list 像每本书系一根绳子连下一本：改顺序只动绳结，可要找第 5 本得一本本摸。deque 像前后都能加抽屉的柜子。</p>
+<p>复杂度又像地图比例尺：只说距离按什么量级增长，不说实际走几分钟。N 个整数求和，每个看一次，是 O(N)。往 vector 前端插 N 个元素，第 1 次挪 0 个，第 2 次挪 1 个……总移动 1+2+…+(N−1)=N(N−1)/2，最高阶是 N²，所以记 O(N²)。</p>
+<p>它还会丢掉常数和低阶项：7N² 与 N² 都记 O(N²)，2N 与 4N 都记 O(N)。这对研究趋势够用，对程序员却不够——同样 O(N)，常数差几倍，手感完全不同。STL 对常见操作给出了渐近复杂度保证，通常已是同类中很优的起点，但常数因子仍要自己看。</p>
+<details>
+<summary>先想 10 秒：1+2+…+(N−1) 为什么不是 O(N)？</summary>
+<p>等差求和结果是 N(N−1)/2，最高次项是 N²；渐近记号只留最高阶并丢掉系数 1/2。单次前端插入是 O(N)，连续 N 次才累积成 O(N²)。</p>
+</details>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>下面只统计：往 vector 前端插入 10000 个元素时，已有元素被移动了多少次。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;vector&gt;
+
+int main() {
+    const int n = 10000;
+    std::vector&lt;int&gt; v;
+    long long moved = 0;
+
+    for (int i = 0; i &lt; n; ++i) {
+        moved += static_cast&lt;long long&gt;(v.size());
+        v.insert(v.begin(), i);
+    }
+    std::cout &lt;&lt; v.size() &lt;&lt; &#039; &#039; &lt;&lt; moved &lt;&lt; &#039;n&#039;;
+}</code></pre>
+<p>预期输出：</p>
+<pre><code>10000 49995000
+</code></pre>
+<p>第 i 次插入前已有 i 个元素，全要后移一格，总量正是 0+1+…+9999。一万级就到五千万次移动，所以原书把前端插入测试限制在 1 万个元素，再多会慢得没法等。</p>
+<table>
+<thead>
+<tr>
+<th>术语 / 操作</th>
+<th>作用</th>
+<th>本文要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>size()</code></td>
+<td>当前实际元素个数</td>
+<td>只统计已构造元素，<code>reserve</code> 不改变它</td>
+</tr>
+<tr>
+<td><code>capacity()</code></td>
+<td>不重新分配时可容纳的元素数</td>
+<td>恒有 <code>capacity() &gt;= size()</code>，多余部分是预留房间</td>
+</tr>
+<tr>
+<td><code>reserve(n)</code></td>
+<td>把容量至少扩到 n</td>
+<td>不改 size、不构造元素，访问超 size 仍是未定义行为</td>
+</tr>
+<tr>
+<td><code>push_back(x)</code></td>
+<td>尾部追加一个元素</td>
+<td>均摊 O(1)；容量不足时触发扩容</td>
+</tr>
+<tr>
+<td><code>pop_back()</code></td>
+<td>删除尾部元素</td>
+<td>O(1)，通常不减小 capacity</td>
+</tr>
+<tr>
+<td><code>insert(begin(), x)</code></td>
+<td>前端插入一个元素</td>
+<td>O(N)，已有元素整体后移；连续 N 次是 O(N²)</td>
+</tr>
+<tr>
+<td>扩容（reallocation）</td>
+<td>申请新块并搬移旧元素</td>
+<td>复制/移动后销毁旧块，旧迭代器、指针、引用失效</td>
+</tr>
+</tbody>
+</table>
+<p>记住：<code>size</code> 看“住了多少人”，<code>capacity</code> 看“还有多少空房”；<code>reserve</code> 只腾空房，不搬人进去。</p>
+</p>
+<h2>再往下看：size、capacity 与扩容</h2>
+<p>size 是现在真正存了多少个元素；capacity 是在不重新分配内存的前提下最多能存多少个。多出来的容量只是“预留房间”。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;vector&gt;
+
+int main() {
+    std::vector&lt;int&gt; v;
+    for (int i = 0; i &lt; 5; ++i) {
+        std::cout &lt;&lt; v.size() &lt;&lt; &#039;/&#039; &lt;&lt; v.capacity() &lt;&lt; &#039;n&#039;;
+        v.push_back(i);
+    }
+    std::cout &lt;&lt; v.size() &lt;&lt; &#039;/&#039; &lt;&lt; v.capacity() &lt;&lt; &#039;n&#039;;
+
+    v.reserve(1000000);
+    std::cout &lt;&lt; (v.capacity() &gt;= 1000000) &lt;&lt; &#039; &#039; &lt;&lt; v.size() &lt;&lt; &#039;n&#039;;
+}</code></pre>
+<p>libstdc++ 上常见输出：</p>
+<pre><code>0/0
+1/1
+2/2
+3/4
+4/4
+5/8
+1 5
+</code></pre>
+<p>不同实现的增长策略不同：有的按 1、2、4、8 翻倍，有的第一次就分配较大块。共同点是：容量满后，下一次插入会申请更大的新块，把旧元素复制或移动过去，再销毁旧块；指向旧元素的迭代器、指针、引用全部失效。</p>
+<p>元素便宜时（int），复制无所谓；元素昂贵时（例如用 3 字节字符数组存每一位的 BigInt），复制和销毁就很贵。原书用 100 万个 int 与 100 万个 BigInt 对比：<code>vector&lt;BigInt&gt;</code> 明显变慢，而 <code>vector&lt;BigInt*&gt;</code> 几乎和 int 一样快，因为复制指针便宜，代价是多一次间接访问和生命周期管理。</p>
+<p><code>reserve(n)</code> 提前把容量扩到至少 n，避免反复搬家；它只改 capacity，不改 size，也不构造元素。原书测试中预留容量让插入快了两倍以上。</p>
+</p>
+<h2>对比：不同操作该看哪个容器</h2>
+<table>
+<thead>
+<tr>
+<th>操作</th>
+<th>array</th>
+<th>vector</th>
+<th>deque</th>
+<th>list</th>
+<th>multiset</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>尾部插入/删除</td>
+<td>已知下标写入 O(1)，不能自动扩容</td>
+<td>均摊 O(1)，可能扩容</td>
+<td>O(1)</td>
+<td>O(1)</td>
+<td>O(log N)</td>
+</tr>
+<tr>
+<td>前端插入/删除</td>
+<td>手动搬移 O(N)</td>
+<td>O(N)，连续 N 次是 O(N²)</td>
+<td>O(1)</td>
+<td>O(1)</td>
+<td>O(log N)</td>
+</tr>
+<tr>
+<td>中间插入/删除</td>
+<td>手动搬移 O(N)</td>
+<td>O(N)</td>
+<td>O(N)</td>
+<td>已定位时 O(1)</td>
+<td>O(log N)</td>
+</tr>
+<tr>
+<td>遍历全部元素</td>
+<td>O(N)，缓存最友好</td>
+<td>O(N)，缓存友好</td>
+<td>O(N)，较友好</td>
+<td>O(N)，节点分散较慢</td>
+<td>O(N)，节点分散较慢</td>
+</tr>
+<tr>
+<td>查找某个值</td>
+<td>O(N)</td>
+<td>O(N)</td>
+<td>O(N)</td>
+<td>O(N)</td>
+<td>成员 find 为 O(log N)</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>连续内存爱尾部，分散节点爱中间；要查找先有序，要遍历选连续。</strong></p>
+<table>
+<thead>
+<tr>
+<th>常见任务</th>
+<th>优先容器</th>
+<th>依据 / 提醒</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>只做尾部追加与遍历</td>
+<td><code>array</code> 或 <code>vector</code></td>
+<td>连续内存、缓存友好；大小未知要增长用 <code>vector</code></td>
+</tr>
+<tr>
+<td>频繁前端插入/删除</td>
+<td><code>deque</code> 或 <code>list</code></td>
+<td>两端操作 O(1)；<code>vector</code> 每次搬移是 O(N)</td>
+</tr>
+<tr>
+<td>已定位后的中间插入/删除</td>
+<td><code>list</code></td>
+<td>定位后改指针 O(1)；数组/vector 需搬移 O(N)</td>
+</tr>
+<tr>
+<td>反复按值查找</td>
+<td><code>multiset</code></td>
+<td>必须用成员 <code>find</code> 才 O(log N)，<code>std::find</code> 是 O(N)</td>
+</tr>
+<tr>
+<td>元素很大且容量经常增长</td>
+<td><code>list&lt;BigInt&gt;</code> 或 <code>vector&lt;BigInt*&gt;</code></td>
+<td>避免扩容时反复复制/销毁大对象</td>
+</tr>
+<tr>
+<td>纯求和/归约遍历</td>
+<td><code>array</code> / <code>vector</code> + <code>accumulate</code></td>
+<td>缓存行能装下更多相邻元素，明显快于 list</td>
+</tr>
+</tbody>
+</table>
+<p>选型顺序：先看操作位置与频率，再看元素大小；最后用真实数据测试，别只背复杂度表。</p>
+</p>
+<h2>实战：把 100 万个元素放进去</h2>
+<p>原书用 <code>std::generate</code> 生成 100 万个随机整数，分别插入预分配数组、vector、list、multiset。数组最快：没有逐元素分配，也没有扩容；vector 只需偶尔搬家；list 每个节点单独分配并维护前驱、后继指针；multiset 维持有序，插入 O(log N)。但数组不是永远赢：需要频繁查找时，multiset 的有序性就值回票价；大小已知且固定用 array，大小未知要增长用 vector。</p>
+<p>换成 BigInt 后结论可能翻转：如果 BigInt 没有 <code>noexcept</code> 移动构造（或只提供复制构造），<code>vector&lt;BigInt&gt;</code> 扩容会复制大量大对象；而 <code>list&lt;BigInt&gt;</code> 不要求连续空间、没有容量翻倍问题，可能反而更快。若 BigInt 的移动构造是 <code>noexcept</code>，<code>vector</code> 通常会移动元素，优势会明显不同，仍应实测。</p>
+<p>前端插入差距更夸张：vector 每次整体后移，1 万个元素已很慢；list 每次只改几个指针，集合多大都一样快。前端删除同理，原书测试中 list 比 vector 快约 100 倍。STL 干脆不给 vector 提供 <code>push_front</code>/<code>pop_front</code>，用“没有接口”阻止低效代码；需要两端操作就用 deque。尾部删除则相反，vector 仍胜 list，<code>pop_back</code> 很便宜。</p>
+<p>遍历以 <code>std::accumulate</code> 为代表：数组和 vector 速度相同，都明显快过 list。连续内存把相邻元素一起装入缓存行；list 节点分散，每个还多存两个指针，同样一条缓存行装不下几个有效值。一条缓存行能装多少元素，取决于元素大小和缓存行大小。accumulate 默认做加法，也能传函数对象改成任意归约。</p>
+<p>查找最容易踩坑：对 multiset 用通用 <code>std::find</code>，它只能线性扫描，原书 100 次查找花了 23000 ms；改用成员 <code>s.find(x)</code> 才能利用有序性做 O(log N) 查找，快得多。通用算法要兼容无序容器，不能假设“你有序”。有序性让 multiset 插入删除更贵，却在查找上赢回来。</p>
+<p>自定义求和也常被拿来挑战 STL。传函数指针或函数对象，原书的 <code>myIntegerSum</code> 与 <code>stlIntegerSum</code> 速度相同；STL 已有 <code>std::multiplies</code> 这类函数对象，没必要重造。一般结论：全面超过 STL 很难，但特定场景可以，例如针对特定数据布局手写 reverse，原书得到约 4 倍提升，因为通用实现要照顾各种迭代器和类型。</p>
+</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>错：</strong>O(N²) 一律不能用。<strong>对：</strong>先看 N。1 万次前端插入约五千万次移动，或许还能忍；100 万次就完全不是一个量级。</li>
+<li><strong>错：</strong>vector 总比 list 快。<strong>对：</strong>尾部插入和遍历通常如此；前端插入或元素很大时，list 可能反超。</li>
+<li><strong>错：</strong>对 multiset 用 <code>std::find</code> 也是 O(log N)。<strong>对：</strong>通用 find 是线性扫描；要利用有序性，必须用成员 find。</li>
+<li><strong>错：</strong><code>reserve(n)</code> 会把 size 变成 n。<strong>对：</strong>它只预留容量，size 不变也不构造元素；访问超出 size 仍是未定义行为。</li>
+<li><strong>错：</strong>扩容只是容量数字变大。<strong>对：</strong>通常会申请新内存、搬迁全部元素、销毁旧内存，旧迭代器和引用失效。</li>
+</ul>
+</p>
+<h2>再深入一点：为什么 STL 也有打不过的时候</h2>
+<p>通用实现必须取舍。以 list 的 <code>size()</code> 为例：方案一是额外存大小计数器，插入删除顺手加减，<code>size()</code> 为 O(1)，但每次修改多一点开销；方案二是不存，调用时从头数，插入删除更轻，<code>size()</code> 却变成 O(N)。早期实现只能二选一，总有一种负载不理想。现代 C++ 从 C++11 起要求标准容器 <code>size()</code> 为常数时间，主流实现选择缓存大小；但例子仍说明通用库无法为每个局部场景都最优。</p>
+<p>所以结论有三条：容器效率取决于真实访问模式，别只背复杂度表；不了解 STL 在该领域的假设和取舍，就很难稳定超过它；特定场景确实可能超过，但要用测试数据说话。</p>
+<details>
+<summary>先想 10 秒：reserve 之后插入 N 个元素仍是 O(N)，为什么能快两倍以上？</summary>
+<p>它没改变渐近阶，只降低了常数：省掉多次申请内存、搬迁元素和销毁旧内存。元素越大，省下的复制成本越明显。</p>
+</details>
+</p>
+<h2>一句话记住</h2>
+<p>先看操作位置和元素大小，再谈复杂度；连续容器赢在遍历和尾部，节点容器赢在中间和前端，有序容器赢在查找。</p>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/container/vector">cppreference：std::vector</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/container/list">cppreference：std::list</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/container/multiset">cppreference：std::multiset</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/algorithm/find">cppreference：std::find</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/numeric/accumulate">cppreference：std::accumulate</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：49873），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/cpp-stl-performance/" title="STL 性能：容器、算法与抽象成本" target="_blank" rel="external">https://www.pingquan.vip/cpp-stl-performance/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49873/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49873/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49874/" title="引用计数：共享所有权的收益与代价"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49871/" title="内存池：从单线程到多线程的分配策略"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

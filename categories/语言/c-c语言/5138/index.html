@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>shared_from_this | 麒麟科技</title>
+  <meta name="description" content="这是一篇写给“已经会用 shared_ptr，却说不清它为什么能把自身交出去”的 C++11 读者的机制课；读完后，你能从对象布局、控制块和引用计数三个层面解释 enable_shared_from_this，并手写…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="shared_from_this">
+  <meta property="og:url" content="https://www.pingquan.vip/shared_from_this/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这是一篇写给“已经会用 shared_ptr，却说不清它为什么能把自身交出去”的 C++11 读者的机制课；读完后，你能从对象布局、控制块和引用计数三个层面解释 enable_shared_from_this，并手写…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/shared_from_this/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/shared_from_this-diagram.png">
+  <meta property="article:published_time" content="2021-06-22T09:00:00">
+  <meta property="article:modified_time" content="2026-11-20T10:10:51">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++11">
+  <meta property="article:tag" content="shared_from_this">
+  <meta property="article:tag" content="shared_ptr">
+  <meta property="article:tag" content="weak_ptr">
+  <meta property="article:tag" content="智能指针">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/shared_from_this-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-5138" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/shared_from_this/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">shared_from_this</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/shared_from_this/" target="_blank">
+            <time datetime="2021-06-22T09:00:00" itemprop="datePublished">2021-06-22</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c11/" rel="tag" target="_blank">C++11</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/shared_from_this/" rel="tag" target="_blank">shared_from_this</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/shared_ptr/" rel="tag" target="_blank">shared_ptr</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/weak_ptr/" rel="tag" target="_blank">weak_ptr</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%99%ba%e8%83%bd%e6%8c%87%e9%92%88/" rel="tag" target="_blank">智能指针</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/shared_from_this/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/shared_from_this/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/shared_from_this/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这是一篇写给“已经会用 shared_ptr，却说不清它为什么能把自身交出去”的 C++11 读者的机制课；读完后，你能从对象布局、控制块和引用计数三个层面解释 enable_shared_from_this，并手写一个可编译的最小版本。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>说清 shared_from_this() 返回的 shared_ptr 与原 owner 共享同一个控制块，而不是另造一个所有权。</li>
+<li>画出对象里的 weak_ptr 成员、控制块的 strong/weak 计数，以及 lock() 的调用链。</li>
+<li>解释栈对象、构造函数内调用为什么会抛 bad_weak_ptr，并给出可落地的修法。</li>
+<li>独立写出 mini::shared_ptr 与 mini::enable_shared_from_this，并预测每行输出的 use_count()。</li>
+</ul>
+<h2>先建立直觉：一张预埋的“领票凭证”</h2>
+<p>把对象想成一间房，enable_shared_from_this&lt;T&gt; 像房里预埋的一个空抽屉。常见实现会在抽屉里放一个 weak_ptr&lt;T&gt;；标准只规定 shared_from_this() 的可观察行为，并不强制这个成员一定叫 weak_this_，也不强制它一定是 weak_ptr，但主流标准库通常就是这么做的。</p>
+<p>抽屉不是对象自己填的。只有当 shared_ptr 接管这个对象时，它才会把控制块地址写进抽屉，这一步叫“注入”。之后调用 shared_from_this()，本质是拿抽屉里的弱引用去 lock()：控制块还在、强计数大于零，就换回一张新的强引用票；否则换票失败，抛 bad_weak_ptr。</p>
+<p>所以关键不是“把 this 变成 shared_ptr”，而是“对象在 shared_ptr 接管时，记下了自己的控制块”。没有接管，就没有凭证。</p>
+<h2>从最小例子开始</h2>
+<p>先看一个只使用标准库的例子。Session 公开继承 enable_shared_from_this&lt;Session&gt;，ping() 里通过 shared_from_this() 取得一个指向自己的 shared_ptr。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;memory&gt;
+
+struct Session : std::enable_shared_from_this&lt;Session&gt; {
+    int id;
+    explicit Session(int i) : id(i) {}
+    void ping() {
+        std::shared_ptr&lt;Session&gt; self = shared_from_this();
+        std::cout &lt;&lt; "ping " &lt;&lt; id &lt;&lt; ", count=" &lt;&lt; self.use_count() &lt;&lt; "\n";
+    }
+};
+
+int main() {
+    std::shared_ptr&lt;Session&gt; sp(new Session(7));
+    sp-&gt;ping();
+    std::cout &lt;&lt; "outside count=" &lt;&lt; sp.use_count() &lt;&lt; "\n";
+}
+</code></pre>
+<p>预期输出是两行：<code>ping 7, count=2</code> 和 <code>outside count=1</code>。ping() 内部的 2 来自“原来的 sp + 新拿到的 self”，self 在函数结束时析构，强计数回到 1。这里的 2 不是两个控制块，而是同一个控制块上的两个强引用。</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/shared_from_this-diagram.png" alt="原理：编译器与标准库做了什么（示意图）" width="2000" height="1280" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：原理：编译器与标准库做了什么</figcaption></figure>
+<h2>原理：编译器与标准库做了什么</h2>
+<p>把这件事拆成三层看，最不容易混淆：语言标准规定“必须表现成什么样”，编译器负责继承布局和普通成员调用，标准库负责注入与提升。</p>
+<h3>语言标准：只承诺可观察行为</h3>
+<p>标准要求 enable_shared_from_this&lt;T&gt; 是一个基类模板；shared_from_this() 返回的 shared_ptr&lt;T&gt; 要与当前管理该对象的 shared_ptr 共享所有权；如果对象当前没有 owner，就抛 bad_weak_ptr。标准没有规定基类里必须放 weak_ptr，也没有规定控制块的具体布局；这些属于实现策略。</p>
+<p>另外，enable_shared_from_this 的复制构造在标准语义下不复制“凭证”，复制一个对象不会因此复制控制块。复制出来的对象若没有被新的 shared_ptr 接管，它的 shared_from_this() 仍然可能失败。这一点常被忽略。</p>
+<h3>编译器：继承、布局与名字查找</h3>
+<p>写 <code>struct Session : enable_shared_from_this&lt;Session&gt;</code>，编译器会为 Session 安排一个基类子对象；shared_from_this 只是从这个基类继承来的普通成员函数。调用 <code>sp-&gt;shared_from_this()</code> 没有特殊的语法改写，编译器做的是普通的成员名查找、this 指针调整和模板实例化。对象里通常先放基类子对象（其中是 weak_this_），再放派生类成员；常见实现中 weak_ptr 是两个指针大小，但偏移和对齐都是实现定义，不能写进可移植代码。</p>
+<p>代价也在这里：只要类型继承了 enable_shared_from_this，在常见实现里每个对象就多出一个 weak_ptr 成员，并多一次弱计数。它不是空基类，不能指望空基类优化把它完全消掉。</p>
+<h3>标准库：构造时注入，调用时提升</h3>
+<p>真正把凭证写进去的是 shared_ptr 的裸指针构造函数。它先建立控制块，再检查 T 是否存在无歧义、可访问的 enable_shared_from_this&lt;U&gt; 基类；如果存在，就把该基类的 weak_ptr 指向同一个控制块。shared_from_this() 则反过来使用这份凭证：</p>
+<pre><code class="language-cpp">// 伪代码：省略了 traits 检测、原子操作和异常安全
+shared_ptr(T* p) : ptr_(p), cb_(make_control_block(p)) {
+    if (T 有无歧义的 enable_shared_from_this&lt;U&gt; 基类)
+        static_cast&lt;enable_shared_from_this&lt;U&gt;*&gt;(p)-&gt;weak_this_ = weak_ptr&lt;U&gt;(*this);
+}
+
+shared_ptr&lt;T&gt; shared_from_this() {
+    return shared_ptr&lt;T&gt;(weak_this_);  // 内部 lock：强计数为 0 就失败
+}
+</code></pre>
+<p>lock() 的检查与提升通常是一个原子操作：强计数大于零就加一，返回指向同一控制块的 shared_ptr；等于零就返回空。shared_from_this() 承诺返回强引用，所以空结果不能静默返回，标准要求抛 bad_weak_ptr。</p>
+<p>控制块里通常有两个计数：strong 表示 shared_ptr 的数量，weak 表示 weak_ptr 的数量（常见实现还包含一个由强引用持有的隐式计数）。强计数归零时对象被销毁，但控制块要等到弱计数也归零才释放；这正是 weak_ptr 能在对象销毁后安全地报告 expired() 的原因。</p>
+<p>代价可以逐项数出来：每个对象多一个 weak_ptr；每次注入多一次弱计数；每次 shared_from_this() 成功都多一次强计数；多线程下这些计数通常是原子操作，有原子指令和缓存行成本；失败路径还可能抛异常。若只是观察，不需要延长生命周期，weak_from_this() 往往更轻。</p>
+<h3>为什么不能在构造函数里调用</h3>
+<p>看构造顺序就清楚了：<code>new T</code> 先分配内存，再执行 T 的基类、成员和构造函数体；只有构造函数体返回、new 表达式交出 T* 之后，shared_ptr 的构造函数才有机会建立控制块并注入 weak_this_。也就是说，在 T 的构造函数体里，凭证还没有写进去，shared_from_this() 只能失败。</p>
+<p>这不是某个编译器的怪癖，而是所有权建立时序决定的。即使使用 make_shared，对象构造与控制块初始化可以放在同一块分配里，注入仍然发生在对象构造完成之后；构造函数体里依旧拿不到稳定的控制块。</p>
+<details>
+<summary>先想 10 秒：如果在构造函数里捕获 shared_from_this() 的异常并忽略，会怎样？</summary>
+<p>对象仍然会被正常构造出来，但之后如果没有用 shared_ptr 接管，任何一次 shared_from_this() 都会继续失败；如果后来被 shared_ptr 接管，只有接管之后的调用才有效。把初始化逻辑放到构造完成后的 init()/start()，或者用工厂函数先返回 shared_ptr 再调用初始化，才是可控的做法。</p>
+</details>
+<h2>自己动手：实现一个简化版</h2>
+<p>下面这份代码只保留主线：控制块、强/弱计数、注入、lock 和 shared_from_this。它不使用自定义删除器、数组、别名构造和原子计数，也不追求工业级异常安全。mini::weak_from_this 是为了配合对比表而提供的；真实标准中它是 C++17 才加入的。</p>
+<pre><code class="language-cpp">#include &lt;cstddef&gt;
+#include &lt;exception&gt;
+#include &lt;iostream&gt;
+#include &lt;type_traits&gt;
+#include &lt;utility&gt;
+
+namespace mini {
+
+struct bad_weak_ptr : std::exception {
+    const char* what() const noexcept override { return "mini::bad_weak_ptr"; }
+};
+
+template&lt;class T&gt; class shared_ptr;
+template&lt;class T&gt; class weak_ptr;
+template&lt;class T&gt; class enable_shared_from_this;
+
+struct control_block {
+    std::size_t strong;
+    std::size_t weak;
+    void* object;
+    void (*destroy)(void*);
+    control_block(void* p, void (*d)(void*))
+        : strong(1), weak(1), object(p), destroy(d) {}
+};
+
+template&lt;class T&gt;
+void destroy_object(void* p) {
+    delete static_cast&lt;T*&gt;(p);
+}
+
+template&lt;class T&gt;
+class weak_ptr {
+public:
+    weak_ptr() noexcept : ptr_(0), cb_(0) {}
+    weak_ptr(const weak_ptr&amp; other) noexcept : ptr_(other.ptr_), cb_(other.cb_) {
+        if (cb_) ++cb_-&gt;weak;
+    }
+    ~weak_ptr() { release(); }
+
+    shared_ptr&lt;T&gt; lock() const noexcept;
+    bool expired() const noexcept { return !cb_ || cb_-&gt;strong == 0; }
+    long use_count() const noexcept {
+        return cb_ ? static_cast&lt;long&gt;(cb_-&gt;strong) : 0;
+    }
+
+private:
+    friend class shared_ptr&lt;T&gt;;
+    template&lt;class U&gt; friend class enable_shared_from_this;
+
+    void release() noexcept {
+        if (cb_ &amp;&amp; --cb_-&gt;weak == 0) delete cb_;
+    }
+
+    T* ptr_;
+    control_block* cb_;
+};
+
+template&lt;class T&gt;
+class shared_ptr {
+public:
+    shared_ptr() noexcept : ptr_(0), cb_(0) {}
+
+    explicit shared_ptr(T* p)
+        : ptr_(p), cb_(p ? new control_block(p, &amp;destroy_object&lt;T&gt;) : 0) {
+        if (cb_) inject(ptr_);
+    }
+
+    shared_ptr(const shared_ptr&amp; other) noexcept
+        : ptr_(other.ptr_), cb_(other.cb_) {
+        if (cb_) ++cb_-&gt;strong;
+    }
+
+    shared_ptr(shared_ptr&amp;&amp; other) noexcept
+        : ptr_(other.ptr_), cb_(other.cb_) {
+        other.ptr_ = 0;
+        other.cb_ = 0;
+    }
+
+    ~shared_ptr() { release(); }
+
+    shared_ptr&amp; operator=(shared_ptr other) noexcept {
+        swap(other);
+        return *this;
+    }
+
+    void swap(shared_ptr&amp; other) noexcept {
+        std::swap(ptr_, other.ptr_);
+        std::swap(cb_, other.cb_);
+    }
+
+    T* get() const noexcept { return ptr_; }
+    T&amp; operator*() const { return *ptr_; }
+    T* operator-&gt;() const noexcept { return ptr_; }
+    long use_count() const noexcept {
+        return cb_ ? static_cast&lt;long&gt;(cb_-&gt;strong) : 0;
+    }
+    explicit operator bool() const noexcept { return ptr_ != 0; }
+
+private:
+    template&lt;class U&gt; friend class shared_ptr;
+    template&lt;class U&gt; friend class weak_ptr;
+    template&lt;class U&gt; friend class enable_shared_from_this;
+
+    explicit shared_ptr(const weak_ptr&lt;T&gt;&amp; w) : ptr_(w.ptr_), cb_(w.cb_) {
+        if (!cb_ || cb_-&gt;strong == 0) {
+            ptr_ = 0;
+            cb_ = 0;
+            throw bad_weak_ptr();
+        }
+        ++cb_-&gt;strong;
+    }
+
+    void release() noexcept {
+        if (!cb_) return;
+        if (--cb_-&gt;strong == 0) {
+            cb_-&gt;destroy(cb_-&gt;object);
+            if (--cb_-&gt;weak == 0) delete cb_;
+        }
+    }
+
+    template&lt;class U&gt;
+    struct esft_traits {
+        template&lt;class V&gt; static std::true_type test(enable_shared_from_this&lt;V&gt;*);
+        static std::false_type test(...);
+        typedef decltype(test(static_cast&lt;U*&gt;(0))) type;
+    };
+
+    template&lt;class U&gt;
+    void inject_impl(U* p, std::true_type);
+    template&lt;class U&gt;
+    void inject_impl(U*, std::false_type) {}
+
+    template&lt;class U&gt;
+    void inject(U* p) {
+        inject_impl(p, typename esft_traits&lt;U&gt;::type());
+    }
+
+    T* ptr_;
+    control_block* cb_;
+};
+
+template&lt;class T&gt;
+class enable_shared_from_this {
+public:
+    shared_ptr&lt;T&gt; shared_from_this() {
+        return shared_ptr&lt;T&gt;(weak_this_);
+    }
+    weak_ptr&lt;T&gt; weak_from_this() noexcept {
+        return weak_this_;
+    }
+protected:
+    enable_shared_from_this() noexcept {}
+    enable_shared_from_this(const enable_shared_from_this&amp;) noexcept {}
+    enable_shared_from_this&amp; operator=(const enable_shared_from_this&amp;) noexcept {
+        return *this;
+    }
+    ~enable_shared_from_this() {}
+private:
+    template&lt;class U&gt; friend class shared_ptr;
+    weak_ptr&lt;T&gt; weak_this_;
+};
+
+template&lt;class T&gt;
+shared_ptr&lt;T&gt; weak_ptr&lt;T&gt;::lock() const noexcept {
+    if (!cb_ || cb_-&gt;strong == 0) return shared_ptr&lt;T&gt;();
+    return shared_ptr&lt;T&gt;(*this);
+}
+
+template&lt;class T&gt;
+template&lt;class U&gt;
+void shared_ptr&lt;T&gt;::inject_impl(U* p, std::true_type) {
+    enable_shared_from_this&lt;U&gt;* base = p;
+    base-&gt;weak_this_.ptr_ = p;
+    base-&gt;weak_this_.cb_ = cb_;
+    ++cb_-&gt;weak;
+}
+
+} // namespace mini
+
+struct Resource : mini::enable_shared_from_this&lt;Resource&gt; {
+    int id;
+    explicit Resource(int i) : id(i) {}
+    ~Resource() { std::cout &lt;&lt; "destroy Resource " &lt;&lt; id &lt;&lt; "\n"; }
+};
+
+struct SelfInCtor : mini::enable_shared_from_this&lt;SelfInCtor&gt; {
+    SelfInCtor() {
+        std::cout &lt;&lt; "   SelfInCtor: call shared_from_this\n";
+        shared_from_this();
+    }
+};
+
+int main() {
+    mini::shared_ptr&lt;Resource&gt; sp(new Resource(7));
+    std::cout &lt;&lt; "1) sp.use_count() = " &lt;&lt; sp.use_count() &lt;&lt; "\n";
+
+    mini::shared_ptr&lt;Resource&gt; sp2 = sp-&gt;shared_from_this();
+    std::cout &lt;&lt; "2) after shared_from_this() = " &lt;&lt; sp.use_count() &lt;&lt; "\n";
+
+    {
+        mini::shared_ptr&lt;Resource&gt; sp3 = sp2-&gt;shared_from_this();
+        std::cout &lt;&lt; "3) inner scope = " &lt;&lt; sp.use_count() &lt;&lt; "\n";
+    }
+    std::cout &lt;&lt; "4) after inner scope = " &lt;&lt; sp.use_count() &lt;&lt; "\n";
+
+    mini::weak_ptr&lt;Resource&gt; wp = sp-&gt;weak_from_this();
+    std::cout &lt;&lt; "5) weak expired before reset = " &lt;&lt; wp.expired() &lt;&lt; "\n";
+
+    sp2 = mini::shared_ptr&lt;Resource&gt;();
+    std::cout &lt;&lt; "6) after sp2 reset = " &lt;&lt; sp.use_count() &lt;&lt; "\n";
+
+    sp = mini::shared_ptr&lt;Resource&gt;();
+    std::cout &lt;&lt; "7) weak expired after reset = " &lt;&lt; wp.expired() &lt;&lt; "\n";
+    std::cout &lt;&lt; "8) lock empty? " &lt;&lt; (wp.lock() ? "no" : "yes") &lt;&lt; "\n";
+
+    Resource stack(9);
+    try {
+        stack.shared_from_this();
+    } catch (const mini::bad_weak_ptr&amp; e) {
+        std::cout &lt;&lt; "9) stack object: " &lt;&lt; e.what() &lt;&lt; "\n";
+    }
+
+    try {
+        mini::shared_ptr&lt;SelfInCtor&gt; p(new SelfInCtor());
+    } catch (const mini::bad_weak_ptr&amp;) {
+        std::cout &lt;&lt; "10) in constructor: bad_weak_ptr\n";
+    }
+}
+</code></pre>
+<p>预期输出：</p>
+<pre><code class="language-text">1) sp.use_count() = 1
+2) after shared_from_this() = 2
+3) inner scope = 3
+4) after inner scope = 2
+5) weak expired before reset = 0
+6) after sp2 reset = 1
+destroy Resource 7
+7) weak expired after reset = 1
+8) lock empty? yes
+9) stack object: mini::bad_weak_ptr
+   SelfInCtor: call shared_from_this
+10) in constructor: bad_weak_ptr
+destroy Resource 9
+</code></pre>
+<p>关键路径只有三处。第一，<code>shared_ptr(T*)</code> 先建控制块，再调用 inject；esft_traits 用重载探测基类，inject_impl 把 weak_this_ 指向控制块并执行 <code>++weak</code>。第二，shared_from_this() 走 private 构造，由 lock 检查 strong 并执行 <code>++strong</code>。第三，release() 先销毁对象，再减 weak；对象里的 weak_this_ 析构也会减 weak，所以控制块不会在对象刚销毁时被提前释放。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>this</th>
+<th>shared_from_this()</th>
+<th>weak_from_this()（C++17）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>返回类型</td>
+<td><code>T*</code></td>
+<td><code>shared_ptr&lt;T&gt;</code> / <code>shared_ptr&lt;const T&gt;</code>；const 重载 C++11 起就有</td>
+<td><code>weak_ptr&lt;T&gt;</code></td>
+</tr>
+<tr>
+<td>强计数</td>
+<td>不参与，不变</td>
+<td>成功时 +1</td>
+<td>不变，只增加弱计数</td>
+</tr>
+<tr>
+<td>对象已销毁</td>
+<td>悬空指针，解引用未定义</td>
+<td>抛 bad_weak_ptr</td>
+<td>返回空 weak_ptr，不抛</td>
+</tr>
+<tr>
+<td>前提</td>
+<td>无</td>
+<td>对象正被 shared_ptr 管理，注入已完成</td>
+<td>对象曾由 shared_ptr 管理；C++17 才有</td>
+</tr>
+<tr>
+<td>典型用途</td>
+<td>传参、观察，不延长生命周期</td>
+<td>把自身所有权交出去，或延长生命周期</td>
+<td>缓存、观察者、延迟 lock，避免强环</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：this 不带所有权，shared 加一票，weak 只挂号。</p>
+<h2>对比：this、shared_from_this 与 weak_from_this</h2>
+<p>三者最容易被混为一谈，其实它们回答的是不同问题：this 只回答“对象在哪”，shared_from_this 回答“给我一份强所有权”，weak_from_this 回答“给我一个以后还能问对象是否活着的挂号单”。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>this</th>
+<th>shared_from_this()</th>
+<th>weak_from_this()（C++17）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>返回类型</td>
+<td><code>T*</code></td>
+<td><code>shared_ptr&lt;T&gt;</code> / <code>shared_ptr&lt;const T&gt;</code>；const 重载 C++11 起就有</td>
+<td><code>weak_ptr&lt;T&gt;</code></td>
+</tr>
+<tr>
+<td>强计数</td>
+<td>不参与，不变</td>
+<td>成功时 +1</td>
+<td>不变，只增加弱计数</td>
+</tr>
+<tr>
+<td>对象已销毁</td>
+<td>悬空指针，解引用未定义</td>
+<td>抛 bad_weak_ptr</td>
+<td>返回空 weak_ptr，不抛</td>
+</tr>
+<tr>
+<td>前提</td>
+<td>无</td>
+<td>对象正被 shared_ptr 管理，注入已完成</td>
+<td>对象曾由 shared_ptr 管理；C++17 才有</td>
+</tr>
+<tr>
+<td>典型用途</td>
+<td>传参、观察，不延长生命周期</td>
+<td>把自身所有权交出去，或延长生命周期</td>
+<td>缓存、观察者、延迟 lock，避免强环</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：this 不带所有权，shared 加一票，weak 只挂号。</p>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>错误写法</th>
+<th>直接后果</th>
+<th>根因</th>
+<th>修法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>栈对象</td>
+<td><code>Session s(1); s.shared_from_this();</code></td>
+<td>抛 bad_weak_ptr</td>
+<td>没有 shared_ptr 接管，weak_this_ 为空</td>
+<td>改用 shared_ptr 管理；或只观察时用 weak_from_this()</td>
+</tr>
+<tr>
+<td>构造函数</td>
+<td><code>T() { shared_from_this(); }</code></td>
+<td>抛 bad_weak_ptr</td>
+<td>注入发生在 new T 返回之后</td>
+<td>工厂函数 + init()/start() 两阶段初始化</td>
+</tr>
+<tr>
+<td>循环引用</td>
+<td>A 持有 shared_ptr&lt;B&gt;，B 持有 shared_ptr&lt;A&gt;</td>
+<td>强计数永不归零，对象泄漏</td>
+<td>强引用成环</td>
+<td>一个方向改 weak_ptr，或显式 reset 打破环</td>
+</tr>
+<tr>
+<td>基类指针</td>
+<td><code>shared_ptr&lt;Base&gt; p(new Derived);</code></td>
+<td>Derived 的 shared_from_this() 可能失败</td>
+<td>检测基于 shared_ptr 的静态元素类型</td>
+<td>先构造 shared_ptr&lt;Derived&gt;，再转换为 shared_ptr&lt;Base&gt;</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：先有 owner，再取凭证；构造未完成，凭证还没写；强引用成环，计数不归零。</p>
+<h2>易错点：先错后对</h2>
+<p>最常见的错误不是语法写错，而是所有权时序没对上。下面四种写法值得逐一排除。</p>
+<ul>
+<li><strong>栈对象调用：</strong><code>Session s(1); s.shared_from_this();</code> 没有任何 shared_ptr 接管，weak_this_ 为空，直接抛 bad_weak_ptr。修法是让对象由 shared_ptr 管理；如果只是观察，改用 weak_from_this() 并检查。不要用 <code>&amp;s</code> 去构造 shared_ptr，否则会出现独立控制块和双重释放风险。</li>
+<li><strong>构造函数调用：</strong>构造函数体执行时注入尚未发生，shared_from_this() 必然失败。修法是工厂函数返回 shared_ptr 后再调用 init()/start()，把需要共享所有权的逻辑延迟到对象完全构造之后。</li>
+<li><strong>循环引用：</strong>shared_from_this 本身不制造环，但它让“把 this 变成 shared_ptr”太顺手。A 的成员 shared_ptr&lt;B&gt; 与 B 的成员 shared_ptr&lt;A&gt; 互相持有，强计数永远至少为 1，析构不会开始。把一个方向改成 weak_ptr，或显式 reset，才能打破环。</li>
+<li><strong>基类指针接管：</strong><code>shared_ptr&lt;Base&gt; p(new Derived);</code> 的检测基于 shared_ptr 的静态元素类型 Base；如果 Derived 只继承 enable_shared_from_this&lt;Derived&gt;，Derived 的 shared_from_this() 可能失败。先构造 shared_ptr&lt;Derived&gt;，再转换为 shared_ptr&lt;Base&gt;，更稳妥。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>错误写法</th>
+<th>直接后果</th>
+<th>根因</th>
+<th>修法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>栈对象</td>
+<td><code>Session s(1); s.shared_from_this();</code></td>
+<td>抛 bad_weak_ptr</td>
+<td>没有 shared_ptr 接管，weak_this_ 为空</td>
+<td>改用 shared_ptr 管理；或只观察时用 weak_from_this()</td>
+</tr>
+<tr>
+<td>构造函数</td>
+<td><code>T() { shared_from_this(); }</code></td>
+<td>抛 bad_weak_ptr</td>
+<td>注入发生在 new T 返回之后</td>
+<td>工厂函数 + init()/start() 两阶段初始化</td>
+</tr>
+<tr>
+<td>循环引用</td>
+<td>A 持有 shared_ptr&lt;B&gt;，B 持有 shared_ptr&lt;A&gt;</td>
+<td>强计数永不归零，对象泄漏</td>
+<td>强引用成环</td>
+<td>一个方向改 weak_ptr，或显式 reset 打破环</td>
+</tr>
+<tr>
+<td>基类指针</td>
+<td><code>shared_ptr&lt;Base&gt; p(new Derived);</code></td>
+<td>Derived 的 shared_from_this() 可能失败</td>
+<td>检测基于 shared_ptr 的静态元素类型</td>
+<td>先构造 shared_ptr&lt;Derived&gt;，再转换为 shared_ptr&lt;Base&gt;</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：先有 owner，再取凭证；构造未完成，凭证还没写；强引用成环，计数不归零。</p>
+<details>
+<summary>先想 10 秒：为什么 weak_from_this() 不会抛 bad_weak_ptr？</summary>
+<p>因为它返回 weak_ptr，不增加强计数，也不需要对象仍然存活；没有 owner 时返回空 weak_ptr，之后 lock() 得到空 shared_ptr。shared_from_this() 则承诺返回一个强引用，做不到就抛异常。</p>
+</details>
+<h2>边界与现代 C++</h2>
+<p>C++17 增加了 weak_from_this()；shared_from_this() 从 C++11 起就有 const 重载，返回 shared_ptr&lt;const T&gt;。weak_from_this() 不抛异常，没有 owner 时返回空 weak_ptr；需要强引用时再 lock()。const 对象可直接调用 const 重载，不需要先取得非 const 视图。本篇的 mini 实现只写了非 const 版本，因此对 const 对象要另加 const 重载，或改用 weak_ptr 方案；真实标准库从 C++11 起就同时提供两个重载。</p>
+<p>make_shared 仍然是推荐做法：一次分配、缓存友好，并且会正常注入 enable_shared_from_this；但它不改变构造时序。多线程下，控制块计数通常是原子的，但对象本身不是线程安全的；若最后一个 owner 正在 reset 并可能销毁对象，并发调用 shared_from_this() 会使用悬空 this，属于数据竞争/未定义行为，不能保证成功或抛 bad_weak_ptr。需要可重试的观察语义时，用 weak_ptr::lock()。</p>
+<p>别名构造 shared_ptr 不新建控制块，也不会重新注入；它只是共享已有控制块并改变 get() 的指针。多继承或虚继承下，enable_shared_from_this 必须是唯一、可访问的基类；有歧义时检测会失败或编译报错，具体表现依赖实现。对象销毁时强计数已经为 0，在析构函数里调用 shared_from_this() 同样会失败，不要试图在析构中复活对象。</p>
+<h2>一句话记住</h2>
+<blockquote>
+<p>enable_shared_from_this 不是让 this 变成 shared_ptr，而是让对象在 shared_ptr 接管时记下控制块；shared_from_this 只是拿这份弱引用去 lock。</p>
+</blockquote>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://stroustrup.com/C++11FAQ.html">Stroustrup C++11 FAQ</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/memory/enable_shared_from_this">cppreference：enable_shared_from_this</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/memory/shared_ptr">cppreference：shared_ptr</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/memory/weak_ptr">cppreference：weak_ptr</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/memory/bad_weak_ptr">cppreference：bad_weak_ptr</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/memory/shared_ptr/make_shared">cppreference：make_shared</a></li>
+</ul>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/shared_from_this/），并保留原文链接。</p>
+</div>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/shared_from_this/" title="shared_from_this" target="_blank" rel="external">https://www.pingquan.vip/shared_from_this/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/5138/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/5138/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48618/" title="C++11 的底层实现：新语法是怎样被“翻译”成旧语法的"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/5136/" title="ref"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>可扩展性与系统体系结构：让程序随核数与内存层级一起变快 | 麒麟科技</title>
+  <meta name="description" content="﻿ 这篇写给会写 C++ 多线程、却还没搞懂「为什么核变多了…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="可扩展性与系统体系结构：让程序随核数与内存层级一起变快">
+  <meta property="og:url" content="https://www.pingquan.vip/cpp-scalability-system-architecture/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="﻿ 这篇写给会写 C++ 多线程、却还没搞懂「为什么核变多了…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/cpp-scalability-system-architecture/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-scalability-system-architecture-diagram.png">
+  <meta property="article:published_time" content="2012-07-23T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T07:09:05">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="Amdahl定律">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="SMP">
+  <meta property="article:tag" content="上下文切换">
+  <meta property="article:tag" content="伪共享">
+  <meta property="article:tag" content="可扩展性">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-scalability-system-architecture-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-49876" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/cpp-scalability-system-architecture/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">可扩展性与系统体系结构：让程序随核数与内存层级一起变快</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/cpp-scalability-system-architecture/" target="_blank">
+            <time datetime="2012-07-23T09:00:00" itemprop="datePublished">2012-07-23</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/amdahl%e5%ae%9a%e5%be%8b/" rel="tag" target="_blank">Amdahl定律</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/smp/" rel="tag" target="_blank">SMP</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e4%b8%8a%e4%b8%8b%e6%96%87%e5%88%87%e6%8d%a2/" rel="tag" target="_blank">上下文切换</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e4%bc%aa%e5%85%b1%e4%ba%ab/" rel="tag" target="_blank">伪共享</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%8f%af%e6%89%a9%e5%b1%95%e6%80%a7/" rel="tag" target="_blank">可扩展性</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/cpp-scalability-system-architecture/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/cpp-scalability-system-architecture/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/cpp-scalability-system-architecture/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p>﻿</p>
+<p><em>这篇写给会写 C++ 多线程、却还没搞懂「为什么核变多了程序反而更慢」的自学者；建议按「直觉 → 小例子 → 原理 → 实战」的顺序读，代码先自己跑一遍再看结论。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>用 Amdahl 定律估算一个程序的加速上限，并说明 8 路 SMP 为什么拿不到 8 倍。</li>
+<li>在一段多线程代码里找出伪共享，用对齐或填充改掉它，并讲清改完为什么有效。</li>
+<li>说出一次上下文切换的三类开销，并给出大致的量级。</li>
+<li>在 I/O 密集的场景里，为「同步多线程」和「单线程异步轮询」给出带理由的取舍。</li>
+</ul>
+</p>
+<h2>先建立直觉：厨房、料理台和一条走廊</h2>
+<p>把处理器想成厨师，主存想成远处的仓库，缓存（处理器和主存之间那块又快又小的内存）想成手边的料理台。厨师九成时间能直接在台面上拿到食材（命中率通常在 90% 上下），只有剩下那一成要跑仓库。SMP（对称多处理器，几个地位相同的处理器共用一份内存）就是好几个厨师合用一条通往仓库的走廊，于是这条走廊最先挤爆。</p>
+<p>共享内存像挂在墙上的配方本，每个厨师都抄了一份放在自己台上。有人改了墙上那份，别人手里的抄本还是旧的，这就是缓存一致性问题。厨师人数、抄本份数、走廊宽度，共同决定了程序到底能快多少。</p>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>先问机器给了多少并发，再让一个线程干活：</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;thread&gt;
+
+int main() {
+    std::cout &lt;&lt; "硬件并发度: " &lt;&lt; std::thread::hardware_concurrency() &lt;&lt; 'n';
+    std::thread t([] { std::cout &lt;&lt; "worker 线程在跑n"; });
+    t.join();
+    std::cout &lt;&lt; "主线程收工n";
+}</code></pre>
+<p>4 核机器上的预期输出（前两行先后顺序可能互换）：</p>
+<pre><code>硬件并发度: 4
+worker 线程在跑
+主线程收工</code></pre>
+<p>多个线程改同一个计数时，要么加锁，要么用原子量（<code>std::atomic</code>，一种不会被读一半写一半的类型）：</p>
+<pre><code class="language-cpp">#include &lt;atomic&gt;
+#include &lt;iostream&gt;
+#include &lt;thread&gt;
+#include &lt;vector&gt;
+
+int main() {
+    std::atomic&lt;long&gt; counter{0};
+    std::vector&lt;std::thread&gt; pool;
+    for (int i = 0; i &lt; 4; ++i)
+        pool.emplace_back([&amp;counter] {
+            for (int k = 0; k &lt; 250000; ++k)
+                counter.fetch_add(1, std::memory_order_relaxed);
+        });
+    for (auto&amp; t : pool) t.join();
+    std::cout &lt;&lt; counter.load() &lt;&lt; 'n';
+}</code></pre>
+<p>预期输出：</p>
+<pre><code>1000000</code></pre>
+<p>四个线程各加 25 万次，结果一次不少。注意：这里能对，靠的是原子操作，不是「碰巧没冲突」。</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-scalability-system-architecture-diagram.png" alt="再往下看：原理，四堵墙（示意图）" width="2000" height="1300" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：再往下看：原理，四堵墙</figcaption></figure>
+</p>
+<h2>再往下看：原理，四堵墙</h2>
+<h3>第一堵墙：总线</h3>
+<p>SMP 里多个线程确实在同时跑，但它们共用一条通向内存的通道。所有处理器都要用这条路取数据，它就成了主要瓶颈——这也是 256 路 SMP 机器罕见的原因。缓解办法是给每个处理器配大缓存，让大多数请求在本地解决，总线上的流量自然就降下来了。</p>
+<h3>第二堵墙：缓存行与伪共享</h3>
+<p>缓存不是按字节搬的，而是按「缓存行」搬的，常见大小 64 字节。一次要读 4 字节的整数，硬件会把包含它的整行一起搬进来；反过来，只要这一行里有一个字节被别的核改了，整行在其他核上都要作废。所以变量的物理布局非常要紧：两个毫不相关的热点变量如果恰好挤在同一行，两个核就会为这一行反复争夺。</p>
+<p>更麻烦的是，失效不是免费的：处理器会空转几十个时钟周期等数据回来，缓存命中率也跟着掉。有些一致性协议以「谁持有这行内存」的所有者身份为依据，读之前还要显式确认，必要时刷新回主存；总线忙着的时候，缓存通讯只能排队等待，这就是缓存抖动。在 16 路 SMP 上，一个进程下次仍落在同一个核的概率只有 1/16，切换十次就低到万亿分之一——想让线程留在同一个核上，得靠处理器亲和性相关的 API。</p>
+<details>
+<summary>先想 10 秒：两个线程改的是两个不同变量，为什么反而更慢？</summary>
+<p>因为它们常住在同一条缓存行里。写 <code>a</code> 会让另一个核上包含 <code>b</code> 的整行失效，对方再写 <code>b</code> 又要抢回这一行，数据在两个核之间来回搬。CPU 其实没有共享数据，硬件却在共享缓存行。</p>
+</details>
+<h3>第三堵墙：Amdahl 定律</h3>
+<p>Amdahl 定律回答的是：并行能带来多少次加速。设串行部分占 α，加速上限就是 1/α，核加得再多也翻不过去。比如服务器只有一个线程接收新连接，收完才交给服务线程处理，那么接收和日志这类必须单线程的部分，会把整机死死卡住——顺序执行才是可扩展性的最大绊脚石。串行比例 40% 时，理论上限就是 2.5 倍，八核也一样。</p>
+<details>
+<summary>先想 10 秒：程序有 40% 的时间只能串行，加核最多能救多少？</summary>
+<p>不能超过 2.5 倍。当核数趋于无穷，加速比收敛到 1/0.4 = 2.5。所以堆硬件的收益，要先看串行段有多长。</p>
+</details>
+<h3>第四堵墙：上下文切换</h3>
+<p>换线程不是免费的。保存一个进程的状态通常要在内存写 20～50 个字，显式开销大约 250～1000 个时钟周期，寄存器多的机器更贵。真正伤人的是另一半：缓存和 TLB（旁路转换缓冲，缓存页表项的结构）一起失效。虚拟索引的缓存每次切换都要刷新或作废，进程的工作集假如有 200 个缓存行，切回来就得重新建一遍。物理索引/物理标记缓存按物理地址索引，不需要用进程号给缓存行打标记，切换时通常无需按进程刷新，因此更受欢迎；L2 越做越大，很大程度就是为了让上下文档次的信息住得下。TLB 失效的代价通常是缓存失效的 2～5 倍。</p>
+<p>I/O 这一侧也有两面：阻塞式（同步）请求会一直等，线程被换出，等操作完成再变回可调度；非阻塞式（异步）则先去干别的。同步单线程一次只能做一件事；而有 10 个线程时，9 个被阻塞也还剩 1 个能跑。但误用线程一样会翻车：切换要上千周期，锁又要频繁进出，真正「同时可运行」的线程往往是少数。所以有些多线程程序的成绩，也就和单线程异步轮询打个平手。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>第一堵墙：总线</th>
+<th>第二堵墙：缓存行与伪共享</th>
+<th>第三堵墙：Amdahl 定律</th>
+<th>第四堵墙：上下文切换</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>瓶颈</td>
+<td>多核共用一条到主存的通道</td>
+<td>无关热点变量挤在同一缓存行</td>
+<td>串行部分 α 决定上限 1/α</td>
+<td>切换的保存开销与缓存/TLB 失效</td>
+</tr>
+<tr>
+<td>关键数据</td>
+<td>256 路 SMP 罕见；总线周期约 4 个时钟</td>
+<td>缓存行常见 64 字节；失效空等几十周期</td>
+<td>串行 40% 时上限 2.5 倍</td>
+<td>显式开销 250～1000 周期；TLB 失效 2～5 倍于缓存</td>
+</tr>
+<tr>
+<td>缓解思路</td>
+<td>加大缓存，让请求本地解决</td>
+<td>alignas(64) 对齐，热点各占一行</td>
+<td>缩短串行段，先量再优化</td>
+<td>减少无效切换，提高核亲和性</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：先量串行段，再看缓存行，最后才谈加核。</p>
+</p>
+<h2>对比</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>同步多线程（一连接一线程）</th>
+<th>单线程异步轮询</th>
+<th>同步单线程</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>并发来源</td>
+<td>内核调度多个线程</td>
+<td>程序内的事件循环</td>
+<td>无</td>
+</tr>
+<tr>
+<td>I/O 阻塞时</td>
+<td>线程被换出，付出切换成本</td>
+<td>不等，直接处理下一个事件</td>
+<td>整个程序停住</td>
+</tr>
+<tr>
+<td>上下文切换</td>
+<td>频繁，单次 250～1000 周期起</td>
+<td>几乎没有线程切换</td>
+<td>无</td>
+</tr>
+<tr>
+<td>共享数据保护</td>
+<td>要加锁，容易引发一致性风暴</td>
+<td>天然串行，多半不用锁</td>
+<td>不用锁</td>
+</tr>
+<tr>
+<td>代码复杂度</td>
+<td>低，写法直观</td>
+<td>高，状态机难维护</td>
+<td>最低</td>
+</tr>
+<tr>
+<td>典型场景</td>
+<td>计算密集、要求最低响应延迟</td>
+<td>海量连接、I/O 密集</td>
+<td>简单批处理</td>
+</tr>
+</tbody>
+</table>
+<p><strong>口诀：等 I/O 就走异步，抢资源就先拆锁，跨核共享先想缓存行。</strong></p>
+</p>
+<h2>实战：把伪共享拆开</h2>
+<pre><code class="language-cpp">#include &lt;cstddef&gt;
+#include &lt;iostream&gt;
+
+struct Bad {                      // 两个热点挤在同一缓存行
+    long a;
+    long b;
+};
+
+struct Good {                     // 各占一行，互不干扰
+    alignas(64) long a;
+    alignas(64) long b;
+};
+
+int main() {
+    std::cout &lt;&lt; sizeof(Bad) &lt;&lt; ' ' &lt;&lt; offsetof(Bad, b) &lt;&lt; 'n';
+    std::cout &lt;&lt; sizeof(Good) &lt;&lt; ' ' &lt;&lt; offsetof(Good, b) &lt;&lt; 'n';
+}</code></pre>
+<p>预期输出：</p>
+<pre><code>16 8
+128 64</code></pre>
+<p><code>Bad</code> 里两个变量只隔 8 字节，一核写 <code>a</code>、另一核写 <code>b</code>，整行反复失效。加 <code>alignas(64)</code> 后 <code>b</code> 被推到 64 字节之外，各自独占一行，两个核就再也不用为一行动手。同理，把 HTTP 锁和 SSL 锁从一把大锁里拆出来是对的，但如果两把锁仍挨在同一行，就等于白拆——拆锁之后必须顺手对齐。</p>
+</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>错：</strong>「锁都拆成两把了，HTTP 和 SSL 就不打架了。」<strong>对：</strong>先看两把锁是否同处一行，再决定要不要填充；冲突可能发生在缓存行上，而不是共享资源上。</li>
+<li><strong>错：</strong>核数翻倍，吞吐就该翻倍。<strong>对：</strong>先量串行比例，40% 的串行段已经把上限锁死在 2.5 倍。</li>
+<li><strong>错：</strong>加锁只付出「排队」的代价。<strong>对：</strong>还要付出缓存行在核间迁移、总线被占满、其他缓存空等的代价。</li>
+<li><strong>错：</strong>为了响应快，给每个连接开线程，开到上千个。<strong>对：</strong>大量线程光调度和切换就吃掉大半 CPU，这类负载更适合异步轮询。</li>
+<li><strong>错：</strong>唤醒共享资源上的所有等待线程。<strong>对：</strong>只唤醒一个通常更好，全员唤醒会把可扩展性拖垮。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>指标</th>
+<th>数值 / 规则</th>
+<th>怎么看</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>上下文切换显式开销</td>
+<td>约 250～1000 个时钟周期</td>
+<td>寄存器越多越贵，换线程并非免费</td>
+</tr>
+<tr>
+<td>TLB 失效代价</td>
+<td>约缓存失效的 2～5 倍</td>
+<td>切换常同时打翻缓存与页表项</td>
+</tr>
+<tr>
+<td>缓存行</td>
+<td>常见 64 字节</td>
+<td>至少搬一行，热点布局要拆开</td>
+</tr>
+<tr>
+<td>伪共享空等</td>
+<td>几十个时钟周期</td>
+<td>命中率下降，总线忙时只能排队</td>
+</tr>
+<tr>
+<td>串行 40% 的加速上限</td>
+<td>1 / 0.4 = 2.5 倍</td>
+<td>Amdahl 定律封顶，堆核无用</td>
+</tr>
+<tr>
+<td>主存带宽</td>
+<td>数十 GB/s 量级，随平台差异很大</td>
+<td>看内存要同时盯带宽与访问时间</td>
+</tr>
+</tbody>
+</table>
+<p>要点：硬件升级常胜过微优化，别为 10% 死磕。</p>
+</p>
+<h2>再深入一点：硬件在变，结论也在变</h2>
+<ul>
+<li>处理器与内存的性能差距长期存在，主存带宽主流已达数十 GB/s 量级，但具体数值随平台差异很大。看内存别只盯访问时间，还要看带宽：主存带宽通常远低于 L1，而寄存器比任何一级缓存都宽。一个总线周期约等于 4 个处理器时钟，这笔账要算进去。</li>
+<li>硬件升级常胜过微优化：从 200 MHz / 32 MB 换到 500 MHz / 256 MB，往往比上百处代码调整更管用。别为 10% 死磕。</li>
+<li>缓存一次预取几行，首次访问某地址会 miss，但后续行已经在路上了；32 KB 的 L2 配 32 字节的行只有 1024 行，而一个进程的工作集可能就要 200 行。</li>
+<li>线程是进程内的执行流，共享同一进程地址空间；Linux 的 task_struct 是任务（进程）描述符，真正被调度的是任务/线程。单线程异步模型能在不支持线程的系统上做出逻辑并发，但「半独立对象」有时是幻觉：字符输入每来一个字符，就要在输入线程和主线程之间切一次。</li>
+<li>没有放之四海的答案：要求最小响应延迟的程序，同步多线程往往更好；轮询要烧 CPU 周期，12 个异步 I/O 的总耗时可以低于一次同步操作。而新架构正把切换成本压向零，长期看异步的单线程优势会减弱，不过短期内仍是主力手段。</li>
+</ul>
+</p>
+<h2>一句话记住</h2>
+<blockquote>
+<p>多核的瓶颈不在核数，而在那条共享的路和那几行共享的缓存：能不同步就不同步，非同步不可就先拆锁、再按缓存行对齐。</p>
+</blockquote>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/thread">cppreference：并发支持库</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/atomic/atomic">cppreference：std::atomic</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/thread/hardware_destructive_interference_size">cppreference：hardware_destructive_interference_size</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：49876），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/cpp-scalability-system-architecture/" title="可扩展性与系统体系结构：让程序随核数与内存层级一起变快" target="_blank" rel="external">https://www.pingquan.vip/cpp-scalability-system-architecture/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49876/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49876/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/210440/" title="锁争用与 futex：从等待测量到临界区拆分"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/43694/" title="并发与锁：从争用测量到锁选型"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

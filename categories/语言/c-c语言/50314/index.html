@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>有序 vector 替代关联容器：用连续内存换查找速度 | 麒麟科技</title>
+  <meta name="description" content="写给「什么都能塞进 map」的同学：这篇用「电话簿 vs 散…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="有序 vector 替代关联容器：用连续内存换查找速度">
+  <meta property="og:url" content="https://www.pingquan.vip/stl-24-sorted-vector/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="写给「什么都能塞进 map」的同学：这篇用「电话簿 vs 散…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/stl-24-sorted-vector/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/stl-24-sorted-vector-diagram.png">
+  <meta property="article:published_time" content="2024-07-26T09:00:00">
+  <meta property="article:modified_time" content="2026-11-15T12:32:51">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="map">
+  <meta property="article:tag" content="二分查找">
+  <meta property="article:tag" content="性能优化">
+  <meta property="article:tag" content="有序vector">
+  <meta property="article:tag" content="缓存局部性">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/stl-24-sorted-vector-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-50314" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/stl-24-sorted-vector/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">有序 vector 替代关联容器：用连续内存换查找速度</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/stl-24-sorted-vector/" target="_blank">
+            <time datetime="2024-07-26T09:00:00" itemprop="datePublished">2024-07-26</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/map/" rel="tag" target="_blank">map</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e4%ba%8c%e5%88%86%e6%9f%a5%e6%89%be/" rel="tag" target="_blank">二分查找</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96/" rel="tag" target="_blank">性能优化</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%9c%89%e5%ba%8fvector/" rel="tag" target="_blank">有序vector</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%93%e5%ad%98%e5%b1%80%e9%83%a8%e6%80%a7/" rel="tag" target="_blank">缓存局部性</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/stl-24-sorted-vector/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/stl-24-sorted-vector/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/stl-24-sorted-vector/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>写给「什么都能塞进 map」的同学：这篇用「电话簿 vs 散页卡片」的类比，讲清排好序的 vector 为什么常比 map/set 快，以及它到底会在哪些地方反过来坑你。建议读法：先看类比建立画面，再敲一遍最小例子，最后读原理与边界。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能用 <code>std::sort</code> 加 <code>std::lower_bound</code> 写出一个「有序 vector 当字典」的小程序，并说清每次查找的复杂度。</li>
+<li>能画出 map/set 与有序 vector 的内存布局差别，并据此解释「同样 O(log n)，常数为什么不同」。</li>
+<li>面对「构建一次、查询很多」和「频繁单点增删」两类需求，能各选一个容器并给出理由。</li>
+<li>能指出「忘排序就二分」「用 find 代替二分」「指望 binary_search 返回位置」这三类错误的真实后果。</li>
+</ul>
+<h2>先建立直觉：电话簿 vs 散页卡片</h2>
+<p>电话簿是按姓氏排好、装订成一册的。查号时你翻到中间，看目标偏大还是偏小，扔掉一半再翻，几次就定位到那一行——这就是「排好序的 vector + 二分查找」。</p>
+<p>散页卡片是另一套：每条记录单独写一张卡片，再用细线把卡片串成一棵平衡树。查号同样是每次砍掉一半，但你每跳一步，都得去抽屉里另抽一张卡片。</p>
+<p>两种检索的步数其实差不多，差别在「手伸多远」：电话簿是一册连着翻，卡片是一次次跨抽屉。计算机里这个「跨抽屉」叫 cache miss（缓存未命中：CPU 需要的数据不在高速缓存中，只能去慢得多的内存里取）。</p>
+<details>
+<summary>先想 10 秒：步数一样，为什么速度能差出好几倍？</summary>
+<p>因为 CPU 读内存不是按字节读，而是按缓存行（常见 64 字节）整块搬进来。顺序存放时，取一个元素顺手把邻居也带进了缓存；地址分散时，一整块缓存行只用上其中一小格，其余白搬。</p>
+</details>
+<h2>从最简单的用法开始</h2>
+</p>
+<p>先把元素堆进 vector，排一次序，之后所有查询都交给二分。核心只有四件事：<code>sort</code>、<code>lower_bound</code>、<code>equal_range</code>、<code>binary_search</code>。</p>
+<pre><code class="language-cpp">#include &lt;algorithm&gt;
+#include &lt;iostream&gt;
+#include &lt;vector&gt;
+
+int main() {
+    std::vector&lt;int&gt; ids = {42, 7, 19, 88, 7, 3};
+    std::sort(ids.begin(), ids.end());
+
+    for (int id : ids) std::cout &lt;&lt; id &lt;&lt; ' ';
+    std::cout &lt;&lt; '\n';
+
+    std::cout &lt;&lt; std::binary_search(ids.begin(), ids.end(), 19) &lt;&lt; '\n';
+
+    auto it = std::lower_bound(ids.begin(), ids.end(), 7);
+    std::cout &lt;&lt; "7 首次出现在下标 " &lt;&lt; (it - ids.begin()) &lt;&lt; '\n';
+}</code></pre>
+<p>预期输出：</p>
+<ul>
+<li><code>3 7 7 19 42 88</code></li>
+<li><code>1</code></li>
+</p>
+<li><code>7 首次出现在下标 1</code></li>
+</ul>
+<p>留意最后两行：<code>binary_search</code> 只回答「在不在」，返回值是 bool，拿不到位置；要位置就用 <code>lower_bound</code>。</p>
+</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/stl-24-sorted-vector-diagram.png" alt="再往下看：连续内存为什么更快（原理）（示意图）" width="2000" height="1200" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：再往下看：连续内存为什么更快（原理）</figcaption></figure>
+<h2>再往下看：连续内存为什么更快（原理）</h2>
+<p>先把复杂度摆平：两者查找都是 O(log n)，比较次数在同一量级。差别不在「比几次」，而在「每次比较花多少钱」。</p>
+<p>vector 的元素是挨着放的。<code>lower_bound</code> 每轮把搜索区间对折，访问地址是跳跃的，顺序预取基本帮不上忙；收益主要来自数据紧凑、一个缓存行能容纳多个元素，以及树节点额外开销更少。map/set 底层是红黑树：每个节点单独在堆上分配，地址互不相邻，从根走到叶的每一步都可能是一次 cache miss，而一次 miss 往往要几十到上百个时钟周期。</p>
+<p>省内存是同一个道理。vector 里每个元素只占元素本身（可能还有一点扩容余量）；树节点还要额外背左右指针、父指针、颜色位，常见是 3 个 word 上下的额外开销。数据量大时，省下的内存本身又让缓存更容易装下。</p>
+<p>代价必须说清：插入/删除要搬移后面的元素，是 O(n)；而且一旦扩容，所有指针、迭代器、引用全部失效。这就是它只在「构建一次、查询很多」时才显得划算的原因。</p>
+<details>
+<summary>先想 10 秒：插入都 O(n) 了，为什么批量导入后还推荐它？</summary>
+<p>因为批量导入只付一次 O(n log n) 的排序成本，之后成千上万次查询都很便宜。用一次排序换掉 n 次插入，前提正是「写完就不再改」。</p>
+<p></details>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>map / set（红黑树）</th>
+<th>排好序的 vector</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>查找复杂度</td>
+<td>O(log n)，每次比较是一次指针跳转</td>
+<td>O(log n)，每次比较落在一段连续内存上</td>
+</tr>
+<tr>
+<td>每次比较的实际成本</td>
+<td>地址分散，常见一次比较带一次缓存未命中</td>
+<td>缓存行复用、预取友好，常数通常更小</td>
+</tr>
+<tr>
+<td>单元素额外内存</td>
+<td>左右指针 + 父指针 + 颜色位，约 3 个 word</td>
+<td>基本只有元素本身，加上扩容余量</td>
+</tr>
+<tr>
+<td>插入 / 删除</td>
+<td>O(log n)，只动局部节点</td>
+<td>O(n)，要搬移后面的元素</td>
+</tr>
+<tr>
+<td>迭代器与引用</td>
+<td>增删后仍然有效，除非被删的那个</td>
+<td>扩容或搬移后全部失效</td>
+</tr>
+<tr>
+<td>遍历效率</td>
+<td>中序遍历要不断跳节点</td>
+<td>顺序遍历就是顺序读内存，最快</td>
+</tr>
+<tr>
+<td>适用规模</td>
+<td>持续增删、规模任意</td>
+<td>几千到几十万条的只读表最划算</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：查得多写得少，排好序的 vector；写得勤要稳引用，还是 map / set。</p>
+<h2>对比：谁更快、谁更省内存</h2>
+<p>结论不是「vector 永远更好」。数据量很小、写操作占大头时，这点常数差异根本看不出来，用 map/set 的可读性和稳定性更值钱。</p>
+</p>
+<p>真正要换掉的场景很具体：一份几百到几十万条、导入后基本只读的表，查询调用远多于修改调用。</p>
+<h2>实战：同一张配置表，两种写法</h2>
+<p>同一份数据，既塞进 <code>std::map</code>，也排成有序 vector，做同样的两次查询。</p>
+<pre><code class="language-cpp">#include &lt;algorithm&gt;
+#include &lt;iostream&gt;
+#include &lt;map&gt;
+#include &lt;string&gt;
+#include &lt;vector&gt;
+
+struct Entry { int port; std::string name; };
+
+int main() {
+    std::vector&lt;std::pair&lt;int, std::string&gt;&gt; raw = {
+        {105, "Router"}, {7, "Switch"}, {42, "Firewall"}, {88, "Proxy"}, {3, "Hub"}};
+
+    std::map&lt;int, std::string&gt; tree(raw.begin(), raw.end());
+
+    std::vector&lt;Entry&gt; flat;
+    for (const auto&amp; kv : raw) flat.push_back({kv.first, kv.second});
+    std::sort(flat.begin(), flat.end(),
+              [](const Entry&amp; a, const Entry&amp; b) { return a.port &lt; b.port; });
+
+    auto findFlat = [&amp;flat](int port) -&gt; const std::string* {
+        auto it = std::lower_bound(flat.begin(), flat.end(), port,
+                                   [](const Entry&amp; e, int p) { return e.port &lt; p; });
+        if (it != flat.end() &amp;&amp; it-&gt;port == port) return &amp;it-&gt;name;
+        return nullptr;
+    };
+
+    for (int port : {42, 99}) {
+        auto it = tree.find(port);
+        std::cout &lt;&lt; port &lt;&lt; " map=" &lt;&lt; (it == tree.end() ? std::string("miss") : it-&gt;second);
+        const std::string* p = findFlat(port);
+        std::cout &lt;&lt; " vector=" &lt;&lt; (p ? *p : "miss") &lt;&lt; '\n';
+    }
+}</code></pre>
+<p>预期输出：</p>
+<ul>
+<li><code>42 map=Firewall vector=Firewall</code></li>
+<li><code>99 map=miss vector=miss</code></li>
+</ul>
+<p>两者语义一致，差别全在实现方式。真实热路径里别直接把 <code>std::string</code> 塞进 vector：把 key 和载荷分开存，或者只存 key 加下标，让一条缓存行装下 8 个 key，比这个演示版还快一截。</p>
+<h2>易错点（先错后对）</h2>
+</p>
+<ul>
+<li><strong>错：</strong>push_back 完直接 <code>lower_bound</code>。<strong>对：</strong>先 sort。无序数据上的二分不会报错，只会静默给你一个无意义的结果。</li>
+<li><strong>错：</strong>在有序 vector 里用 <code>std::find</code> 找。<strong>对：</strong>那是 O(n) 线性扫，白丢了 O(log n)。</li>
+<li><strong>错：</strong>插入新元素后不维护有序。<strong>对：</strong>用 <code>lower_bound</code> 找到位置再 insert（搬移仍是 O(n)），或者攒一批统一 sort。</li>
+<li><strong>错：</strong>排序用一个比较器，查找用另一个。<strong>对：</strong>两边必须同一套比较规则，否则二分的前提就崩了。</li>
+</p>
+<li><strong>错：</strong>指望 <code>binary_search</code> 告诉你位置。<strong>对：</strong>它只给 bool，位置用 <code>lower_bound</code> 再判是否相等。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>首选</th>
+<th>理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>配置表、字典、静态索引</td>
+<td>有序 vector 或 std::flat_map</td>
+<td>构建一次、只读查询，缓存局部性好</td>
+</tr>
+<tr>
+<td>批量导入后长期只读</td>
+<td>批量填充再统一 sort</td>
+<td>一次 O(n log n) 换掉 n 次 O(n) 插入</td>
+</tr>
+<tr>
+<td>边跑边插删、按 key 持续更新</td>
+<td>std::map / std::set</td>
+<td>单点操作 O(log n)，节点不搬移</td>
+</tr>
+<tr>
+<td>要长期持有迭代器或引用</td>
+<td>std::map / std::set</td>
+<td>vector 扩容会让这些句柄全部失效</td>
+</tr>
+<tr>
+<td>存在重复 key 且顺序有意义</td>
+<td>vector + stable_sort + equal_range</td>
+<td>稳定排序保相对次序，equal_range 取整段</td>
+</tr>
+<tr>
+<td>只要「在不在」</td>
+<td>vector + binary_search</td>
+<td>返回 bool，不需要位置时最省事</td>
+</tr>
+</tbody>
+</table>
+<p>选型要点：先问「写完还改不改」，再问「要不要长期持有迭代器」，两个问题就能定下来。</p>
+</p>
+<h2>再深入一点：flat_map、重复键与稳定迭代器</h2>
+<p>C++23 的 <code>std::flat_map</code> 把这套做法封装成了标准容器接口：底层就是有序 vector 加二分，所以它的插入/删除同样是 O(n)，换来的仍是遍历与查找时的局部性。</p>
+<p>有重复 key 时，用 <code>stable_sort</code> 保住同 key 元素的原有相对顺序；取整段重复用 <code>equal_range</code>。反过来，如果你需要长期持有指向元素的迭代器或引用，而且还在增删，那就别选 vector——扩容与搬移会让它们失效，这正是 map/set 的强项。</p>
+<h2>一句话记住</h2>
+<blockquote><p>查得多、写得少，就用排好序的 vector；写得勤、要稳定引用，就用 map/set。二分之前没有排序，等于什么都没做。</p></blockquote>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/algorithm/lower_bound">cppreference：std::lower_bound</a>，以及同一页面里的 <code>upper_bound</code>、<code>equal_range</code>、<code>binary_search</code>。</li>
+<li><a href="https://zh.cppreference.com/w/cpp/algorithm/sort">cppreference：std::sort 与 std::stable_sort</a>。</li>
+<li><a href="https://zh.cppreference.com/w/cpp/container/map">cppreference：std::map</a>，对照其节点式存储与迭代器稳定性。</li>
+</ul>
+<p><br />
+<!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/stl-24-sorted-vector/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/stl-24-sorted-vector/" title="有序 vector 替代关联容器：用连续内存换查找速度" target="_blank" rel="external">https://www.pingquan.vip/stl-24-sorted-vector/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/50314/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/50314/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3632/" title="方法语法"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/50254/" title="容器的线程安全：标准保证与工程做法"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

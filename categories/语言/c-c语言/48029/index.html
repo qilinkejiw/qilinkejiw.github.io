@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>数据传送与类型转换：mov、movzx、movsx、xchg | 麒麟科技</title>
+  <meta name="description" content="数据传送与类型转换：mov、movzx、movsx、xchg…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="数据传送与类型转换：mov、movzx、movsx、xchg">
+  <meta property="og:url" content="https://www.pingquan.vip/data-movement/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="数据传送与类型转换：mov、movzx、movsx、xchg…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/data-movement/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/data-movement-diagram.png">
+  <meta property="article:published_time" content="2012-08-23T09:00:00">
+  <meta property="article:modified_time" content="2026-11-15T12:32:21">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="mov">
+  <meta property="article:tag" content="数据类型">
+  <meta property="article:tag" content="汇编">
+  <meta property="article:tag" content="端序">
+  <meta property="article:tag" content="符号扩展">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/data-movement-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-48029" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/data-movement/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">数据传送与类型转换：mov、movzx、movsx、xchg</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/data-movement/" target="_blank">
+            <time datetime="2012-08-23T09:00:00" itemprop="datePublished">2012-08-23</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/mov/" rel="tag" target="_blank">mov</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%95%b0%e6%8d%ae%e7%b1%bb%e5%9e%8b/" rel="tag" target="_blank">数据类型</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%b1%87%e7%bc%96/" rel="tag" target="_blank">汇编</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%ab%af%e5%ba%8f/" rel="tag" target="_blank">端序</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%ac%a6%e5%8f%b7%e6%89%a9%e5%b1%95/" rel="tag" target="_blank">符号扩展</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/data-movement/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/data-movement/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/data-movement/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      </p>
+<h2 class="tutheader">数据传送与类型转换：mov、movzx、movsx、xchg</h2>
+<p><em>这篇写给已经会一点 C、正在读 x86-64 汇编的读者。建议先抓住“内存只存位，类型只存在于规则里”这条主线，再按“搬位、扩展、传参、实战”的顺序读。</em></p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/data-movement-diagram.png" alt="先建立直觉：一张小纸条，三本规则账（示意图）" width="2000" height="1320" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：一张小纸条，三本规则账</figcaption></figure>
+<table>
+<thead>
+<tr>
+<th>写入目标</th>
+<th>覆盖范围</th>
+<th>其余高位</th>
+<th>示例结果（初始 <code>rax=0x1122334455667788</code>）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>al</code></td>
+<td>最低 8 位</td>
+<td>保持不变</td>
+<td>写 <code>0x00</code> 后为 <code>0x1122334455667700</code></td>
+</tr>
+<tr>
+<td><code>ax</code></td>
+<td>最低 16 位</td>
+<td>保持不变</td>
+<td>写 <code>0x0000</code> 后为 <code>0x1122334455660000</code></td>
+</tr>
+<tr>
+<td><code>eax</code></td>
+<td>最低 32 位</td>
+<td>高 32 位清零</td>
+<td>写 <code>0xFFFFFFFF</code> 后为 <code>0x00000000FFFFFFFF</code></td>
+</tr>
+<tr>
+<td><code>rax</code></td>
+<td>全部 64 位</td>
+<td>全部覆盖</td>
+<td>写 <code>-1</code> 后为 <code>0xFFFFFFFFFFFFFFFF</code></td>
+</tr>
+<tr>
+<td><code>byte [p]</code></td>
+<td><code>p</code> 处 1 字节</td>
+<td>相邻字节不变</td>
+<td>只替换最低地址处的 1 字节</td>
+</tr>
+<tr>
+<td><code>word [p]</code></td>
+<td><code>p</code> 起 2 字节</td>
+<td>相邻字节不变</td>
+<td>按小端序写入低 16 位</td>
+</tr>
+<tr>
+<td><code>dword [p]</code></td>
+<td><code>p</code> 起 4 字节</td>
+<td>相邻字节不变</td>
+<td>按小端序写入低 32 位</td>
+</tr>
+<tr>
+<td><code>qword [p]</code></td>
+<td><code>p</code> 起 8 字节</td>
+<td>相邻字节不变</td>
+<td>按小端序写入全部 64 位</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：只有写 32 位寄存器会顺带清零高 32 位；写 8 位、16 位或内存都只覆盖指定范围。</p>
+<table>
+<thead>
+<tr>
+<th>C 源类型（示例位模式）</th>
+<th>目的宽度</th>
+<th>推荐指令</th>
+<th>扩展结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>uint8_t</code>（<code>0xFE</code>）</td>
+<td>32 位</td>
+<td><code>movzx edx, byte [p]</code></td>
+<td><code>0x000000FE</code>，即 254</td>
+</tr>
+<tr>
+<td><code>int8_t</code>（<code>0xFE</code>）</td>
+<td>32 位</td>
+<td><code>movsx edx, byte [p]</code></td>
+<td><code>0xFFFFFFFE</code>，按有符号读为 -2</td>
+</tr>
+<tr>
+<td><code>uint8_t</code>（<code>0xFE</code>）</td>
+<td>64 位</td>
+<td><code>movzx rax, byte [p]</code></td>
+<td><code>0x00000000000000FE</code></td>
+</tr>
+<tr>
+<td><code>int8_t</code>（<code>0xFE</code>）</td>
+<td>64 位</td>
+<td><code>movsx rax, byte [p]</code></td>
+<td><code>0xFFFFFFFFFFFFFFFE</code></td>
+</tr>
+<tr>
+<td><code>uint16_t</code>（<code>0xFFFE</code>）</td>
+<td>64 位</td>
+<td><code>movzx rax, word [p]</code></td>
+<td><code>0x000000000000FFFE</code>，即 65534</td>
+</tr>
+<tr>
+<td><code>int16_t</code>（<code>0xFFFE</code>）</td>
+<td>64 位</td>
+<td><code>movsx rax, word [p]</code></td>
+<td><code>0xFFFFFFFFFFFFFFFE</code>，即 -2</td>
+</tr>
+<tr>
+<td><code>uint32_t</code>（<code>0xFFFFFFFF</code>）</td>
+<td>64 位</td>
+<td><code>mov eax, dword [p]</code></td>
+<td><code>0x00000000FFFFFFFF</code>，写 32 位即零扩展</td>
+</tr>
+<tr>
+<td><code>int32_t</code>（<code>0xFFFFFFFF</code>）</td>
+<td>64 位</td>
+<td><code>movsxd rax, dword [p]</code></td>
+<td><code>0xFFFFFFFFFFFFFFFF</code>，即 -1</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：无符号用 <code>movzx</code> 补 0，有符号用 <code>movsx</code> 补符号，32 到 64 的有符号转换用 <code>movsxd</code>。</p>
+</p>
+<h2 class="tutheader">学完你能做什么</h2>
+<ul class="list">
+<li>判断一条 <code>mov</code> 的源和目的宽度是否匹配，并解释写内存时为什么常要写 <code>byte</code>、<code>word</code>、<code>dword</code> 或 <code>qword</code>。</li>
+<li>预测写 8 位、16 位、32 位寄存器后，整个 64 位寄存器的值会怎样变化。</li>
+<li>根据 C 类型选择 <code>movzx</code>、<code>movsx</code> 或 <code>movsxd</code>，并说明高位为什么这样补。</li>
+<li>读懂一个标准栈帧，找到第 7 个整型参数，并解释 16 字节对齐的作用。</li>
+<li>独立分析两个 NASM 示例，预测端序、别名、交换和栈传参的输出。</li>
+</ul>
+</p>
+<h2 class="tutheader">先建立直觉：一张小纸条，三本规则账</h2>
+<p>把一个字节想成一张写着 8 个开关的小纸条。纸条本身不知道自己是“254”还是“-2”，它只保存 <code>11111110</code>。按无符号读是 254，按有符号读是 -2；真正决定怎么解释的，是当前使用的指令和类型规则。</p>
+<p>读汇编时最容易把三套规则混在一起：</p>
+<table>
+<thead>
+<tr>
+<th>规则层</th>
+<th>它回答的问题</th>
+<th>本页例子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>C 语言</td>
+<td>一个值换成更宽的类型后，应该得到什么值</td>
+<td><code>int8_t</code> 的 -2 转成 <code>int64_t</code>，仍是 -2</td>
+</tr>
+<tr>
+<td>Intel 指令集</td>
+<td>哪些位搬到哪，空出来的高位补什么</td>
+<td><code>movzx</code> 补 0，<code>movsx</code> 复制符号位</td>
+</tr>
+<tr>
+<td>System V ABI</td>
+<td>参数放寄存器还是栈，栈怎样对齐</td>
+<td>第 7 个整型参数位于 <code>[rbp+16]</code></td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>C 管转换后的值，ISA 管位怎样搬，ABI 管东西放哪里。</strong></p>
+<details>
+<summary>先想 10 秒：为什么同一个 0xFE 既能打印 254，又能打印 -2？</summary>
+<p>因为 <code>0xFE</code> 只是 8 个位。把它当作无符号数，值是 254；当作有符号补码，最高位为 1，值是 -2。内存不负责解释，<code>movzx</code>、<code>movsx</code> 和 <code>printf</code> 的格式符共同决定了这一次按哪种方式看它。</p>
+</details>
+</p>
+<h2 class="tutheader">从最简单的用法开始：mov 只搬位</h2>
+<p>普通 <code>mov</code> 不转换语义，只复制位。源和目的的有效宽度必须相同，所以不能把 64 位寄存器和 32 位寄存器直接配对。内存格子没有类型标签；写内存时，宽度要么由另一侧的寄存器推断，要么用 <code>byte</code>、<code>word</code>、<code>dword</code>、<code>qword</code> 明确告诉汇编器。</p>
+<p>一条指令最多带一个内存操作数，因此 <code>mov [a], [b]</code> 不合法，必须借寄存器中转。还有两个容易忘的边界：<code>mov</code> 和 <code>xchg</code> 都不修改标志位；想按结果跳转，需要另做比较。</p>
+<p>x86-64 还有一条关键规则：写 32 位寄存器会把高 32 位清零；写 8 位或 16 位只覆盖低部，其余位保持原样。</p>
+<pre data-no-enhance="1"><code class="language-asm">mov rax, 0x1122334455667788
+mov eax, 0xFFFFFFFF
+mov al, 0x00</code></pre>
+<p>执行完后，<code>rax</code> 是 <code>0x00000000FFFFFF00</code>。第二条只写 <code>eax</code>，却把高 32 位清成了 0；第三条只改最低字节，保留了其余位。编译器经常利用“32 位写即零扩展”省掉一条 <code>movzx</code>。要得到真正的 64 位全 1，必须写 64 位目的寄存器。</p>
+<details>
+<summary>先想 10 秒：为什么 mov eax, -1 之后 rax 不是 64 位全 1？</summary>
+<p>因为目的写的是 <code>eax</code>，不是 <code>rax</code>。CPU 先把低 32 位写成全 1，再按架构规则把高 32 位清零，于是 <code>rax</code> 变成 <code>0x00000000FFFFFFFF</code>。若想得到 <code>0xFFFFFFFFFFFFFFFF</code>，应写 <code>mov rax, -1</code>。</p>
+</details>
+</p>
+<h2 class="tutheader">再往下看：扩展与 ABI 的底层规则</h2>
+<h3>movzx 与 movsx：高位补 0 还是补符号位</h3>
+<p>把窄值放进宽容器时，问题只有一个：空出来的高位填什么？<code>movzx</code> 用 0 填，<code>movsx</code> 用源操作数的符号位填。目的宽度决定要补多少位：目的为 32 位就补到 32 位，目的为 64 位就补到 64 位。</p>
+<p>C 标准要求：有符号窄整型转成能容纳其全部值的宽整型时，数值保持不变，所以编译器选择符号扩展；无符号窄整型转宽时也保持数值，所以选择零扩展。普通 <code>char</code> 是否有符号由实现决定，Linux x86-64 上通常有符号；想表达明确意图，应使用 <code>int8_t</code>、<code>uint8_t</code>。</p>
+<p>另有一个易混点：32 位到 64 位的符号扩展在 Intel 手册中叫 <code>MOVSXD</code>，NASM 写作 <code>movsxd</code>。而 32 位到 64 位的无符号扩展可以直接写 32 位目的寄存器，利用前面的清零规则完成。</p>
+<h3>第 7 个参数与 16 字节对齐</h3>
+<p>栈向低地址增长。<code>push</code> 先把 <code>rsp</code> 减 8，再写 8 字节；<code>pop</code> 先读，再把 <code>rsp</code> 加 8。System V x86-64 ABI 规定前 6 个整型或指针参数放在 <code>rdi</code>、<code>rsi</code>、<code>rdx</code>、<code>rcx</code>、<code>r8</code>、<code>r9</code>，第 7 个开始放到栈上。</p>
+<p>调用指令执行前，<code>rsp</code> 要 16 字节对齐；<code>call</code> 压入 8 字节返回地址后，被调函数入口的 <code>rsp</code> 就比 16 字节对齐少 8。标准的 <code>push rbp</code> 会重新对齐栈。</p>
+<p>进入被调函数并执行 <code>push rbp</code>、<code>mov rbp, rsp</code> 后，<code>[rbp]</code> 是旧 <code>rbp</code>，<code>[rbp+8]</code> 是返回地址，<code>[rbp+16]</code> 才是第一个栈参数。编译器通常用 <code>sub rsp, 16</code> 预留一个对齐的栈槽，再把第 7 个参数写进 <code>[rsp]</code>，而不是连续 <code>push</code>，目的是维持调用前的 16 字节对齐。</p>
+<p>栈上传的是位模式副本：被调函数修改自己的栈槽，不会改到调用者的原变量。这正是 C 的按值传递。</p>
+</p>
+<h2 class="tutheader">对比：五条指令各管什么</h2>
+<table>
+<thead>
+<tr>
+<th>指令</th>
+<th>一句话作用</th>
+<th>宽度与高位规则</th>
+<th>改标志位</th>
+<th>常见用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mov</code></td>
+<td>原样复制位</td>
+<td>源和目的有效宽度相同；内存操作数要写尺寸或由寄存器推断</td>
+<td>否</td>
+<td>赋值、读写内存、寄存器中转</td>
+</tr>
+<tr>
+<td><code>movzx</code></td>
+<td>零扩展</td>
+<td>把源的无符号值扩到目的宽度，空位补 0</td>
+<td>否</td>
+<td><code>uint8_t</code>、<code>uint16_t</code> 转宽</td>
+</tr>
+<tr>
+<td><code>movsx</code></td>
+<td>符号扩展</td>
+<td>把源的符号位复制到所有空位</td>
+<td>否</td>
+<td><code>int8_t</code>、<code>int16_t</code> 转宽</td>
+</tr>
+<tr>
+<td><code>movsxd</code></td>
+<td>32 位到 64 位符号扩展</td>
+<td>源固定为 32 位，目的为 64 位</td>
+<td>否</td>
+<td><code>int32_t</code> 转 <code>int64_t</code></td>
+</tr>
+<tr>
+<td><code>xchg</code></td>
+<td>交换两个操作数</td>
+<td>两边宽度相同；最多一个内存操作数</td>
+<td>否</td>
+<td>交换寄存器或寄存器与内存</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>mov 原样搬，movzx 补 0，movsx 补符号，movsxd 专门做 32 到 64；xchg 交换，但内存操作数会带锁。</strong></p>
+</p>
+<h2 class="tutheader">实战一：同一字节的两种解释</h2>
+<p>下面是一个完整的 NASM 程序，入口仍是 <code>main</code>。汇编源不经过 C 预处理器，所以没有 <code>#include</code>；<code>printf</code> 用 <code>extern</code> 声明，启动和链接仍由 gcc 提供的 C 运行时完成。保存为 <code>demo1.asm</code>，先用 <code>nasm -f elf64 demo1.asm -o demo1.o</code> 汇编，再用 <code>gcc -no-pie demo1.o -o demo1</code> 链接。</p>
+<pre data-no-enhance="1"><code class="language-asm">default rel
+global main
+extern printf
+
+section .rodata
+fmt: db "u8=%u s8=%d u16=%u s16=%d", 10, 0
+
+section .text
+main:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 16
+
+    mov byte [rbp-8], 0xFE
+    mov word [rbp-16], 0xFFFE
+
+    movzx esi, byte [rbp-8]
+    movsx edx, byte [rbp-8]
+    movzx ecx, word [rbp-16]
+    movsx r8d, word [rbp-16]
+
+    lea rdi, [fmt]
+    xor eax, eax
+    call printf
+
+    xor eax, eax
+    leave
+    ret
+
+section .note.GNU-stack noalloc noexec nowrite progbits</code></pre>
+<p><strong>预期输出：</strong><code>u8=254 s8=-2 u16=65534 s16=-2</code>。</p>
+<ul class="list">
+<li><code>mov byte</code> 和 <code>mov word</code> 明确写出了写入宽度；如果只写地址而不写尺寸，汇编器无法知道要覆盖几个字节。</li>
+<li><code>movzx</code> 把 <code>0xFE</code> 扩成 <code>0x000000FE</code>，按 <code>%u</code> 打印是 254；<code>movsx</code> 得到 <code>edx=0xFFFFFFFE</code>，按 <code>%d</code> 打印是 -2。写 <code>edx</code> 还会把 <code>rdx</code> 高 32 位清零，但 <code>%d</code> 只读低 32 位，所以不影响这次输出。</li>
+<li>第 4 个可变参数使用 <code>r8d</code>；调用 <code>printf</code> 前清 <code>eax</code>，是因为 System V 可变参数 ABI 用 <code>al</code> 表示传入的向量寄存器个数。</li>
+<li><code>leave</code> 等价于恢复 <code>rsp</code>、弹出旧 <code>rbp</code>；最后把 <code>eax</code> 设为 0，作为 <code>main</code> 的返回值。</li>
+</ul>
+</p>
+<h2 class="tutheader">实战二：别名、端序与第 7 个参数</h2>
+<p>第二段程序把四个现象放在一起：小端序、同一块内存的宽度别名、<code>xchg</code> 交换，以及第 7 个栈参数。保存为 <code>demo2.asm</code>，汇编和链接方式与上例相同。</p>
+<pre data-no-enhance="1"><code class="language-asm">default rel
+global main
+extern printf
+
+section .rodata
+fmt_low: db "low=%02X %02X %02X %02X", 10, 0
+fmt_swap: db "q1=%016lX q2=%016lX", 10, 0
+fmt_alias: db "alias=%016lX", 10, 0
+fmt_sum: db "sum=%lu", 10, 0
+
+section .text
+main:
+    push rbp
+    mov rbp, rsp
+    sub rsp, 64
+
+    mov rax, 0x0123456789ABCDEF
+    mov [rbp-8], rax
+
+    lea rdi, [fmt_low]
+    movzx esi, byte [rbp-8]
+    movzx edx, byte [rbp-7]
+    movzx ecx, byte [rbp-6]
+    movzx r8d, byte [rbp-5]
+    xor eax, eax
+    call printf
+
+    mov rax, 0x1111222233334444
+    mov [rbp-8], rax
+    mov rax, 0xAAAABBBBCCCCDDDD
+    mov [rbp-16], rax
+    mov rax, [rbp-8]
+    xchg rax, [rbp-16]
+    mov [rbp-8], rax
+
+    lea rdi, [fmt_swap]
+    mov rsi, [rbp-8]
+    mov rdx, [rbp-16]
+    xor eax, eax
+    call printf
+
+    mov rax, [rbp-8]
+    mov [rbp-24], rax
+
+    mov rax, -1
+    mov [rbp-32], rax
+    mov dword [rbp-32], 0
+
+    lea rdi, [fmt_alias]
+    mov rsi, [rbp-32]
+    xor eax, eax
+    call printf
+
+    sub rsp, 16
+    mov qword [rsp], 7
+    mov rdi, 1
+    mov rsi, 2
+    mov rdx, 3
+    mov rcx, 4
+    mov r8, 5
+    mov r9, 6
+    call sum7
+    add rsp, 16
+
+    lea rdi, [fmt_sum]
+    mov rsi, rax
+    xor eax, eax
+    call printf
+
+    xor eax, eax
+    leave
+    ret
+
+sum7:
+    push rbp
+    mov rbp, rsp
+    mov rax, rdi
+    add rax, rsi
+    add rax, rdx
+    add rax, rcx
+    add rax, r8
+    add rax, r9
+    add rax, [rbp+16]
+    pop rbp
+    ret
+
+section .note.GNU-stack noalloc noexec nowrite progbits</code></pre>
+<p><strong>预期输出：</strong><code>low=EF CD AB 89</code>；<code>q1=AAAABBBBCCCCDDDD q2=1111222233334444</code>；<code>alias=FFFFFFFF00000000</code>；<code>sum=28</code>。</p>
+<ul class="list">
+<li>x86-64 是小端序：最低有效字节放在最低地址。所以 <code>0x0123456789ABCDEF</code> 从 <code>[rbp-8]</code> 开始的四个字节依次是 EF、CD、AB、89。这里的 byte 偏移和 qword 存储区发生了别名，同一块内存被不同宽度访问。</li>
+<li>先把 q1 读进 <code>rax</code>，再执行 <code>xchg rax, [rbp-16]</code>：寄存器拿到旧 q2，q2 槽拿到旧 q1；最后把 <code>rax</code> 写回 q1，完成交换。<code>xchg</code> 带内存操作数时会隐含原子锁；单线程的普通交换用寄存器中转的三条 <code>mov</code> 往往更轻，但不再有原子性。</li>
+<li><code>mov [rbp-24], [rbp-8]</code> 是非法写法，因为普通 <code>mov</code> 不能内存到内存；示例先用 <code>rax</code> 中转。同理，<code>xchg</code> 可以寄存器对内存，但不能内存对内存。</li>
+<li>先用 64 位写把 <code>[rbp-32]</code> 写成全 1，再用 dword 写 0，只清掉低 4 字节，高 4 字节仍是 FF。结果就是 <code>FFFFFFFF00000000</code>，而不是 0。这是按不同宽度覆盖同一地址的典型别名现象。</li>
+<li><code>sum7</code> 的前 6 个参数在寄存器中，第 7 个参数 7 放在栈槽；<code>sub rsp, 16</code> 既提供槽位又保持对齐，<code>[rbp+16]</code> 正好取到它。调用后执行 <code>add rsp, 16</code> 清理栈。</li>
+</ul>
+</p>
+<h2 class="tutheader">易错点：先错后对</h2>
+<ul class="list">
+<li><strong>错：</strong>把 <code>mov al, 0xFF</code> 当成“把 -1 放进 <code>rax</code>”。<strong>对：</strong>它只改最低 8 位，高位保留旧值；需要符号扩展时，用 <code>movsx rax, al</code>，或从内存按 byte 读取后 <code>movsx</code>。</li>
+<li><strong>错：</strong>只扩展到 32 位，却按 64 位使用。<strong>对：</strong><code>movsx eax, byte [addr]</code> 得到 <code>eax=0xFFFFFFFF</code>，但写 <code>eax</code> 会清零 <code>rax</code> 高 32 位，所以 <code>rax</code> 是 <code>0x00000000FFFFFFFF</code>。要得到 64 位 -1，应直接写 <code>movsx rax, byte [addr]</code>。</li>
+<li><strong>错：</strong>写 <code>mov [a], [b]</code>。<strong>对：</strong>一条指令最多一个内存操作数，先用寄存器中转；<code>xchg</code> 也不能内存对内存。</li>
+<li><strong>错：</strong>在 C 里随意把同一块内存强转成不同类型的指针来解引用，指望安全地观察“位模式”。<strong>对：</strong>C 有严格别名规则，可能产生未定义行为。优先使用 <code>memcpy</code> 或 <code>unsigned char</code> 指针观察字节。</li>
+<li><strong>错：</strong>看 GAS 代码时按 Intel 的方向读。<strong>对：</strong>Intel 语法是“目的, 源”，GAS/AT&amp;T 语法方向相反并给助记符加宽度后缀；例如 Intel 的 <code>movzx eax, byte [rbp-1]</code> 对应 GAS 的 <code>movzbl -1(%rbp), %eax</code>。</li>
+</ul>
+</p>
+<h2 class="tutheader">再深入一点：编译器为什么爱写 32 位</h2>
+<p>“写 32 位寄存器会清零高 32 位”不是某个编译器的优化，而是 x86-64 的架构保证。因此把 <code>uint32_t</code> 装进 <code>rax</code> 时，编译器可以直接写 <code>mov eax, [mem]</code>，不必再补一条 <code>movzx</code>。这条规则既缩短指令，也减少了依赖。</p>
+<p>反过来，<code>int32_t</code> 转 <code>int64_t</code> 要保留负号，单写 <code>eax</code> 不够，需要 <code>movsxd rax, dword [mem]</code>。所以“只写 32 位”在不同 C 类型下含义不同：无符号扩展可以免费得到，有符号扩展则要显式选择 <code>movsxd</code>。</p>
+<p>至于 <code>xchg</code>，带内存操作数时 CPU 会保证这次读写在总线上是原子的，代价是锁；只在单线程里交换两个局部变量时，用寄存器中转通常更划算。需要原子性时再用它，不要把它当成免费的普通赋值。</p>
+<h2 class="tutheader">一句话记住</h2>
+<p><code>mov</code> 搬位，<code>movzx</code> 补 0，<code>movsx</code> 补符号，<code>movsxd</code> 做 32 到 64；宽度看目的，参数看 ABI，解释看类型。</p>
+<h2 class="tutheader">延伸阅读</h2>
+<ul class="list">
+<li><a href="https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html">Intel 64 and IA-32 Architectures Software Developer Manuals</a></li>
+<li><a href="https://www.nasm.us/doc/">NASM Manual</a></li>
+<li><a href="https://gitlab.com/x86-psABIs/x86-64-ABI">System V x86-64 ABI</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/data-movement/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/data-movement/" title="数据传送与类型转换：mov、movzx、movsx、xchg" target="_blank" rel="external">https://www.pingquan.vip/data-movement/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48029/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48029/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48031/" title="算术与逻辑指令：add、sub、imul、idiv 与位运算"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/48027/" title="x86-64 寻址方式：操作数从哪里来"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

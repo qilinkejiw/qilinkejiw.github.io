@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>Finagle 介绍 | 麒麟科技</title>
+  <meta name="description" content="这篇写给会一点 Scala、准备用 Finagle 编写网络…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Finagle 介绍">
+  <meta property="og:url" content="https://www.pingquan.vip/pcg11jcb/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇写给会一点 Scala、准备用 Finagle 编写网络…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/pcg11jcb/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/pcg11jcb-diagram.png">
+  <meta property="article:published_time" content="2016-12-14T09:00:00">
+  <meta property="article:modified_time" content="2026-11-15T12:31:10">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="Finagle">
+  <meta property="article:tag" content="RPC">
+  <meta property="article:tag" content="Scala">
+  <meta property="article:tag" content="Twitter">
+  <meta property="article:tag" content="分布式">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/09/pcg11jcb-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-3708" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/pcg11jcb/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">Finagle 介绍</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/pcg11jcb/" target="_blank">
+            <time datetime="2016-12-14T09:00:00" itemprop="datePublished">2016-12-14</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/finagle/" rel="tag" target="_blank">Finagle</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/rpc/" rel="tag" target="_blank">RPC</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/scala/" rel="tag" target="_blank">Scala</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/twitter/" rel="tag" target="_blank">Twitter</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%88%86%e5%b8%83%e5%bc%8f/" rel="tag" target="_blank">分布式</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/pcg11jcb/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/pcg11jcb/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/pcg11jcb/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>这篇写给会一点 Scala、准备用 Finagle 编写网络服务的读者：先建立“Future 是取餐小票”的直觉，再逐步掌握 map、flatMap、for 与并发组合。Scala 片段是静态示例，请在本机 sbt 控制台里试验。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能解释同步 API 与异步 API 的区别，并说明 Future 为什么只是“值的句柄”。</li>
+<li>能用 Promise 在 REPL 里造出未完成的 Future，并说清 get 为什么会阻塞。</li>
+<li>能根据“函数是否返回 Future”正确选择 map 或 flatMap，并用 for 表达式串起两次异步调用。</li>
+<li>能说清 collect、join、select 的完成条件，并为一段并发请求选出合适的组合子。</li>
+<li>能把嵌套回调改写成 flatMap 链，并解释错误如何自动传播。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/pcg11jcb-diagram.png" alt="先建立直觉：Future 是取餐小票（示意图）" width="2000" height="1360" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：Future 是取餐小票</figcaption></figure>
+</p>
+<h2>先建立直觉：Future 是取餐小票</h2>
+<p>同步调用像站在取餐窗口死等：饭没好，你哪儿也去不了。异步调用像先下单拿一张小票：小票本身不是饭，但它代表“饭稍后会好”。这张小票就是 <code>Future</code>——一个尚未生成的值（也可能是一个尚未产生的异常）的句柄。</p>
+<p>Finagle 的异步 API 都返回 <code>com.twitter.util.Future</code>。慢操作（比如一次可能半秒才返回的 HTTP 请求）可以立刻把小票递给你，然后继续处理别的事；等结果就绪，再把小票“填充”成具体的值。后厨那一侧负责“填值”的角色是 <code>Promise</code>，它是 <code>Future</code> 的具体子类，可以创建一张还没有值的小票，并在稍后调用 <code>setValue</code> 或 <code>setException</code>。</p>
+<details>
+<summary>先想 10 秒：为什么在 REPL 里对一个未完成的 Future 调用 <code>get()</code> 会卡住？</summary>
+<p>因为 <code>get()</code> 的语义就是“等到有值再返回”。值还没被 Promise 填进去，当前线程就只能停在那里。REPL 看起来像死机，其实是它在守着一张空小票。</p>
+</details>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>同步调用</th>
+<th>Future</th>
+<th>Promise</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>你拿到的是什么</td>
+<td>结果本身</td>
+<td>未来值的只读句柄</td>
+<td>可写的 Future 实现</td>
+</tr>
+<tr>
+<td>调用后是否阻塞</td>
+<td>是，直到方法返回</td>
+<td>否，立刻返回小票</td>
+<td>否，只负责稍后填值</td>
+</tr>
+<tr>
+<td>值何时可用</td>
+<td>返回时已有</td>
+<td>生产者完成时</td>
+<td>调用 setValue / setException 时</td>
+</tr>
+<tr>
+<td>谁负责产生值</td>
+<td>当前调用栈</td>
+<td>背后的异步服务或 Promise</td>
+<td>持有 Promise 的代码</td>
+</tr>
+<tr>
+<td>典型用途</td>
+<td>快、本地、无等待的计算</td>
+<td>对外暴露异步 API</td>
+<td>适配回调、测试、桥接旧 API</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：同步拿结果，Future 拿小票，Promise 负责后厨填票。</p>
+</p>
+<h2>从最简单的用法开始：REPL、Promise 与回调</h2>
+<p>这里讨论的不是标准 Scala 库里的 Future。想要一个带 Finagle 依赖的 REPL，可以先取得 Finagle 源码（<a href="https://github.com/twitter/finagle/" target="_blank" rel="nofollow">GitHub 仓库</a>），在源码目录执行：</p>
+<pre data-no-enhance="1"><code>$ cd finagle
+$ ./sbt "project finagle-http" console
+ ...build output...
+scala&gt;</code></pre>
+<p>进入 <code>scala&gt;</code> 后，可以直接玩 <code>Future</code> 和 <code>Promise</code>：</p>
+<pre data-no-enhance="1"><code>scala&gt; import com.twitter.util.{Future, Promise}
+scala&gt; val f6 = Future.value(6)
+scala&gt; f6.get()
+res0: Int = 6
+scala&gt; val bad = Future.exception(new Exception("boom"))
+scala&gt; bad.get()
+java.lang.Exception: boom
+scala&gt; val p = new Promise[Int]
+scala&gt; p.get()
+  ...REPL 卡住，等待 Promise 被填值...
+Ctrl-C
+scala&gt; p.setValue(7)
+scala&gt; p.get()
+res1: Int = 7</code></pre>
+<p>REPL 适合做实验，但不是学习生产用法的最好方式。实际代码里不要用 <code>get()</code> 等结果，否则你又回到了“站窗口死等”。Future 提供了注册回调的方法：值可用时回调被调用，代码可以写在调用点附近。</p>
+<pre data-no-enhance="1"><code class="language-scala">val future = dispatch(req)   // 立刻返回，future 暂时是“空”的
+future.onSuccess { reply =&gt; // 值被填充后执行
+  println(reply)
+}</code></pre>
+<p>这利用了 Scala 的“函数是一等公民”：处理函数可以就地定义、就地传入，不必像老式回调 API 那样把它藏到很远的地方。下面的慢服务例子说明关键区别：<code>MySlowService(request)</code> 立刻返回小票，只有 <code>get()</code> 才会阻塞。</p>
+<pre data-no-enhance="1"><code class="language-scala">val myFuture = MySlowService(request) // 立刻返回
+// ...先做别的事...
+val result = myFuture.get()           // 阻塞，直到服务把值填进来</code></pre>
+</p>
+<h2>再往下看：map、flatMap 与 for 的原理</h2>
+<p>Future 的组合子和集合的组合子很像。集合里可以说“我有一个 <code>List[Int]</code> 和一个 <code>square</code> 函数，map 之后得到平方列表”；Future 里则可以说“我有一个期望 <code>Int</code> 的 Future 和一个 <code>square</code> 函数，map 之后得到一个期望平方值的 Future”。组合子把“函数”和“容器”拼在一起，帮你用小的异步 API 搭出新的异步 API：传入请求，返回包装在 Future 中的响应。</p>
+<p>最重要的组合子是 <code>flatMap</code>：</p>
+<pre data-no-enhance="1"><code class="language-scala">def flatMap[B](f: A =&gt; Future[B]): Future[B]</code></pre>
+<p>它做的是“顺序拼接”：先等前一个 Future 成功，把成功的值交给函数 <code>f</code>；<code>f</code> 返回下一个 Future；只有两个 Future 都成功，最终 Future 才成功。任何一个失败，最终 Future 就失败——错误会沿着链条自动传播，不需要每一层都写 try/catch。<code>flatMap</code> 这个名字就是“把嵌套的 Future 压平”的意思，也是这类语义组合子的标准名字。</p>
+<p>如果函数返回的是普通值而不是 Future，就用 <code>map</code>。例如已经有一个 <code>Future[User]</code>，而 <code>isBanned</code> 本身返回 <code>Future[Boolean]</code>，应该用 <code>flatMap</code>；反过来，<code>normalize</code> 只是同步地把 <code>RawCredentials</code> 转成 <code>Credentials</code>，就用 <code>map</code>：</p>
+<pre data-no-enhance="1"><code class="language-scala">val banned: Future[Boolean] = userFuture.flatMap(isBanned)
+val cred: Future[Credentials] = rawFuture.map(normalize)</code></pre>
+<p>Scala 的 <code>for</code> 表达式是 <code>flatMap</code>/<code>map</code> 的语法糖。先异步认证，再用认证得到的用户去异步查询是否被封禁，可以写成一条顺序链：</p>
+<pre data-no-enhance="1"><code class="language-scala">val f = for {
+  u &lt;- authenticate(request) // 示例省略密码校验
+  b &lt;- isBanned(u)
+} yield (u, b)
+// f: Future[(User, Boolean)]</code></pre>
+<p>这里 <code>isBanned</code> 的输入来自 <code>authenticate</code> 的输出，所以两次调用是先后关系，而不是并发关系。<code>for</code> 只是写法更顺，底层仍然是 <code>flatMap</code> 和 <code>map</code>。</p>
+</p>
+<h2>再往下看：并发组合 collect、join、select</h2>
+<p>顺序组合是“一个接一个”，并发组合则是“同时发出去，再统一收口”。它们大致都是把一组 Future 收成一个 Future，只是收口方式不同：</p>
+<pre data-no-enhance="1"><code class="language-scala">def collect[A](fs: Seq[Future[A]]): Future[Seq[A]]
+def join(fs: Seq[Future[_]]): Future[Unit]
+def select[A](fs: Seq[Future[A]]): Future[(Try[A], Seq[Future[A]])]</code></pre>
+<p><code>collect</code> 接收一组同类型的 Future，返回“值的序列”。所有 Future 都成功时它才成功；任何一个失败，它就失败。结果序列的顺序和输入顺序一致，不会按完成先后打乱。</p>
+<p><code>join</code> 更关心“都完成了吗”，而不是收集返回值。序列版的 <code>Future.join(Seq(...))</code> 得到 <code>Future[Unit]</code>；两个 Future 还可以用 <code>a join b</code> 得到 <code>Future[(A, B)]</code>。前者适合“等一组任务结束”，后者适合“等两个不同类型的结果”。</p>
+<p><code>select</code> 在输入序列中第一个 Future 完成时就返回。它把完成者放进 <code>Try[A]</code>（成功值或异常的包装），其余未完成的 Future 作为“掉队者”序列一起交给你。<strong>它不会取消</strong>这些掉队者：你可以继续等，也可以直接忽略。</p>
+<pre data-no-enhance="1"><code class="language-scala">val sum = Future.collect(Seq(Future.value(2), Future.value(3))).map(_.sum)
+// sum.get() == 5
+
+val ready = Future.join(Seq(f2, f3))
+// ready.get() 只表示都结束了，不返回值
+
+val sel = Future.select(Seq(Future.value(2), p))
+// 2 先完成：complete = Return(2)，stragglers = Seq(p)</code></pre>
+<details>
+<summary>先想 10 秒：<code>select</code> 返回后，剩下的 Future 会自动停止吗？</summary>
+<p>不会。它只是把“第一个完成者”和“还没完成的那些”分开交给你，并没有取消操作。想等后续结果就继续用返回的序列，不想等就让它自然结束或被上层丢弃。</p>
+</details>
+</p>
+<h2>对比</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th><code>map</code></th>
+<th><code>flatMap</code></th>
+<th><code>for</code> 表达式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>传入函数返回什么</td>
+<td>普通值 <code>B</code></td>
+<td>另一个 Future</td>
+<td>由其中的 <code>&lt;-</code> 决定</td>
+</tr>
+<tr>
+<td>结果类型</td>
+<td><code>Future[B]</code></td>
+<td><code>Future[B]</code></td>
+<td>由 <code>yield</code> 决定</td>
+</tr>
+<tr>
+<td>适合做什么</td>
+<td>转换已成功的值</td>
+<td>串起两个异步步骤</td>
+<td>串起多步、保持可读</td>
+</tr>
+<tr>
+<td>常见错误</td>
+<td>函数返回 Future 却用 map，得到 <code>Future[Future[B]]</code></td>
+<td>把同步函数也包成 Future</td>
+<td>忘记最后写 <code>yield</code></td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>同步转换用 map，异步接下一单用 flatMap，多步顺序用 for。</strong></p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th><code>collect</code></th>
+<th><code>join</code></th>
+<th><code>select</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>输入</td>
+<td><code>Seq[Future[A]]</code></td>
+<td><code>Seq[Future[_]]</code></td>
+<td><code>Seq[Future[A]]</code></td>
+</tr>
+<tr>
+<td>输出</td>
+<td><code>Future[Seq[A]]</code></td>
+<td><code>Future[Unit]</code></td>
+<td><code>Future[(Try[A], Seq[Future[A]])]</code></td>
+</tr>
+<tr>
+<td>完成条件</td>
+<td>全部成功；任一失败即失败</td>
+<td>全部完成</td>
+<td>第一个完成</td>
+</tr>
+<tr>
+<td>是否取消其余</td>
+<td>不涉及</td>
+<td>不涉及</td>
+<td>不取消</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>collect 收结果，join 等齐活，select 抢第一。</strong></p>
+</p>
+<h2>实战：缓存速率限制与网络爬虫</h2>
+<h3>缓存速率限制</h3>
+<p>下面这段假设代码在检查限流缓存的同时，把请求调度到后台服务。它把顺序组合和并发组合放在了一起（示例假设 <code>limitCache</code>、<code>auth</code>、<code>Timeline</code> 已存在）：</p>
+<pre data-no-enhance="1"><code class="language-scala">def isRateLimited(u: User): Future[Boolean] = {
+  // 可能要问远程服务，所以是慢的、异步的
+  ???
+}
+
+def isLimitedByCache(u: User): Future[Boolean] =
+  Future.value(limitCache(u)) // 现在查 Map，但保留 Future 形状，方便以后换慢实现
+
+def setIsLimitedInCache(user: User, v: Boolean): Unit =
+  limitCache(user) = v
+
+def getTimeline(cred: Credentials): Future[Timeline] =
+  isLimitedByCache(cred.user).flatMap {
+    case true =&gt;
+      Future.exception(new Exception("rate limited"))
+    case false =&gt;
+      val timeline = auth(cred).flatMap(getTimeline) // 先认证，再取时间线
+      val limited = isRateLimited(cred.user).onSuccess { v =&gt;
+        setIsLimitedInCache(cred.user, v)            // 顺手更新缓存
+      }
+      // timeline 与 limited 并发执行，等两边都有结果后再判断
+      (timeline join limited).flatMap {
+        case (_, true) =&gt; Future.exception(new Exception("rate limited"))
+        case (t, _)    =&gt; Future.value(t)
+      }
+  }</code></pre>
+<p>这里没有到处写错误处理：限流命中时显式抛出异常，其他任何一步失败都会自动传播到返回的 <code>Future</code>。缓存实现也可以随时替换成更慢、更严格的策略，因为调用方只依赖 <code>Future[Boolean]</code> 这个形状。</p>
+<h3>网络爬虫：把回调金字塔压平</h3>
+<p>假设互联网里只有 HTML 页面和图片，页面能链接图片和其它页面，抓取 API 是异步的。你想做一个链接分享站，在每条链接旁显示第一张图的缩略图。先用一个 <code>Resource</code> 抽象“可抓取的东西”：</p>
+<pre data-no-enhance="1"><code class="language-scala">trait Resource {
+  def imageLinks(): Seq[String]
+  def links(): Seq[String]
+}
+
+class HTMLPage(val images: Seq[String], val pages: Seq[String]) extends Resource {
+  def imageLinks() = images
+  def links() = pages
+}
+
+class Img extends Resource {
+  def imageLinks() = Seq.empty[String]
+  def links() = Seq.empty[String]
+}
+
+def fetch(url: String): Future[Resource] =
+  new Promise(Try(internet(url))) // internet 是假装成互联网的 Map</code></pre>
+<p>例如 <code>profile.html</code> 链接到 <code>gallery.html</code> 和 <code>portrait.jpg</code>，<code>gallery.html</code> 又链回 <code>profile.html</code> 与两张图片；<code>internet</code> 只是把这些资源放进一个 Map。</p>
+<p>用嵌套回调也能工作：外层抓页面，成功后在回调里抓图片，失败就把异常塞回 Promise。但大部分代码都在手工拆 Future、再把值传给下一个 Future，读起来像一座回调金字塔。</p>
+<pre data-no-enhance="1"><code class="language-scala">def getThumbnail(url: String): Future[Resource] = {
+  val result = new Promise[Resource]
+  fetch(url).onSuccess { page =&gt;
+    page.imageLinks().headOption match {
+      case Some(imgUrl) =&gt;
+        fetch(imgUrl).onSuccess { img =&gt;
+          result.setValue(img)
+        }.onFailure { e =&gt;
+          result.setException(e)
+        }
+      case None =&gt;
+        result.setException(new Exception("no image"))
+    }
+  }.onFailure { e =&gt;
+    result.setException(e)
+  }
+  result
+}</code></pre>
+<p>用组合子可以把“抓页面 → 抓第一张图”直接写成一条链，错误依旧自动向下传：</p>
+<pre data-no-enhance="1"><code class="language-scala">def getThumbnail(url: String): Future[Resource] =
+  fetch(url).flatMap { page =&gt;
+    page.imageLinks().headOption match {
+      case Some(imgUrl) =&gt; fetch(imgUrl)
+      case None         =&gt; Future.exception(new Exception("no image"))
+    }
+  }</code></pre>
+<table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>想做的事</th>
+<th>推荐写法</th>
+<th>关键点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>创建（已完成）</td>
+<td>已有值或已知异常</td>
+<td><code>Future.value(v)</code> / <code>Future.exception(e)</code></td>
+<td>立即完成，便于测试和组合</td>
+</tr>
+<tr>
+<td>创建（未完成）</td>
+<td>结果还没产生</td>
+<td><code>new Promise[A]</code>，稍后 <code>setValue</code> / <code>setException</code></td>
+<td>Promise 只填一次；对外通常只返回 Future</td>
+</tr>
+<tr>
+<td>转换</td>
+<td>把成功值变成另一个普通值</td>
+<td><code>map</code></td>
+<td>函数返回 B，不是 Future[B]</td>
+</tr>
+<tr>
+<td>接续</td>
+<td>用上一步结果发起下一步异步调用</td>
+<td><code>flatMap</code></td>
+<td>函数必须返回 Future[B]，否则会嵌套</td>
+</tr>
+<tr>
+<td>并发</td>
+<td>收一组结果、等全部结束或抢第一个</td>
+<td><code>collect</code> / <code>join</code> / <code>select</code></td>
+<td>select 不取消掉队者</td>
+</tr>
+<tr>
+<td>读取</td>
+<td>在生产代码里挂后续逻辑</td>
+<td><code>onSuccess</code>、<code>map</code>、<code>flatMap</code></td>
+<td>不要用 <code>get()</code> 站着等</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：创建看值是否已就绪，转换看函数返回什么，并发看你要“全收、等齐还是抢第一”。</p>
+</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>错：</strong>在生产代码里调用 <code>f.get()</code> 等结果。<strong>对：</strong>用 <code>onSuccess</code>、<code>map</code>、<code>flatMap</code> 把后续逻辑挂上去；<code>get()</code> 只适合 REPL 里做实验。</li>
+<li><strong>错：</strong>函数返回 <code>Future[B]</code>，却用 <code>map</code> 组合，得到 <code>Future[Future[B]]</code>。<strong>对：</strong>用 <code>flatMap</code> 把两层压成一层。</li>
+<li><strong>错：</strong>以为 <code>select</code> 会帮你取消没完成的 Future。<strong>对：</strong>它只返回第一个完成者和掉队者，不负责取消。</li>
+<li><strong>错：</strong>以为 <code>collect</code> 会等所有 Future 都结束再统一报错。<strong>对：</strong>任一 Future 失败，<code>collect</code> 的结果就失败。</li>
+<li><strong>错：</strong>把 <code>Promise</code> 当成给业务代码返回的“可写 Future”。<strong>对：</strong><code>Promise</code> 是实现回调适配、测试或桥接旧 API 的工具；对外 API 通常只返回 <code>Future</code>。</li>
+</ul>
+</p>
+<h2>再深入一点：为什么组合子能取代回调金字塔</h2>
+<p>回调把“下一步做什么”写进了参数里，嵌套一深，控制流就散开了；组合子把“下一步”变成了可组合的值：<code>flatMap</code> 负责顺序，<code>map</code> 负责转换，<code>collect</code>/<code>join</code> 负责并发收口，<code>select</code> 负责“先到先得”。因为 Future 会自己传递失败，你只在真正需要处理错误的地方写一次处理逻辑，而不是每层回调都写一遍。</p>
+<p>还要分清两件事：<code>for</code> 是 Scala 语言的语法糖，<code>flatMap</code> 是 Future 提供的语义；<code>com.twitter.util.Future</code> 也不是 <code>scala.concurrent.Future</code>，两者不能混用。Finagle 的 <code>Future</code> 是异步 API 的返回形状，<code>Promise</code> 是填充它的具体工具，<code>get()</code> 只是 REPL 的便捷方法。</p>
+</p>
+<h2>一句话记住</h2>
+<p><strong>Future 是取餐小票：map 改结果，flatMap 接下一单，collect/join 等齐，select 取先到；生产代码用回调，不要站着 get。</strong></p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://github.com/twitter/finagle/" target="_blank" rel="nofollow">Finagle 源码与文档入口（GitHub）</a></li>
+<li><a href="https://docs.scala-lang.org/tour/for-comprehensions.html" target="_blank" rel="nofollow">Scala 官方文档：for 表达式</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/pcg11jcb/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/pcg11jcb/" title="Finagle 介绍" target="_blank" rel="external">https://www.pingquan.vip/pcg11jcb/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3708/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3708/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3710/" title="集合"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/3706/" title="基础知识（续）"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>core dump 与事后调试 | 麒麟科技</title>
+  <meta name="description" content="core dump 与事后调试 在 gdb 里 run、程序…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="core dump 与事后调试">
+  <meta property="og:url" content="https://www.pingquan.vip/core-dump/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="core dump 与事后调试 在 gdb 里 run、程序…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/core-dump/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="">
+  <meta property="article:published_time" content="2012-03-15T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T05:06:40">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="入门">
+  <meta property="article:tag" content="调试">
+  <meta name="twitter:image" content="">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-4712" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/core-dump/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">core dump 与事后调试</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/core-dump/" target="_blank">
+            <time datetime="2012-03-15T09:00:00" itemprop="datePublished">2012-03-15</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%85%a5%e9%97%a8/" rel="tag" target="_blank">入门</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e8%b0%83%e8%af%95/" rel="tag" target="_blank">调试</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/core-dump/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/core-dump/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/core-dump/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <h2>core dump 与事后调试</h2>
+</p>
+<p>在 gdb 里 <em>run</em>、程序一崩就地看现场，只在开发机上可行。真正棘手的是：线上服务凌晨三点崩了，进程已经没了，你既不能&#8221;重放&#8221;，也没法把调试器接上去。此时唯一能救你的，是进程在死之前自己拍下的那张&#8221;遗照&#8221;——core dump。</p>
+<p>打个比方，core 就是进程的黑匣子。飞机（进程）坠毁（收到致命信号）的一瞬间，黑匣子（内核）把驾驶舱仪表（CPU 寄存器）和当时的整体状态（内存映像）全部录下来。事故现场已经消失了，但你还能事后反复回放、逐帧倒查。</p>
+<h2 class="tutheader">一、core 文件到底是什么</h2>
+<p>当进程收到那些&#8221;默认动作是终止并产生 core&#8221;的信号时——最典型的是 SIGSEGV（非法内存访问）、SIGABRT（abort、未捕获异常、assert 失败）、SIGFPE（除零）、SIGBUS、SIGILL——内核不会只是把进程简单杀掉。它会走一条特殊路径：把进程当前的 <strong>内存映像</strong>（各可读写段的实际字节）、<strong>CPU 寄存器</strong>（含指令指针和栈指针）、<strong>信号信息</strong>（哪个信号、谁发的、出错地址 si_addr）以及线程列表，按 ELF 格式写成一个文件。这个文件就是 core。</p>
+</p>
+<p>关键点在于：core 是&#8221;内存快照&#8221;，不是&#8221;程序状态摘要&#8221;。它装的就是那几片虚拟内存的真实字节。所以它既能让你还原调用栈，也可能<em>顺手把内存里的密码、密钥、用户数据一起写进磁盘</em>——这决定了它在生产环境必须有明确的管理策略。</p>
+<p>先验证一下它的身份：</p>
+<pre lang="shell"><code class="shell">file core
+readelf -h core | head -n 8</code></pre>
+<p>期望看到 <em>ELF 64-bit LSB core file</em>，Type 为 <em>CORE</em>。如果 file 报的是 data，多半已被 core_pattern 的管道程序压缩过（systemd 默认用 zstd），需要先用 coredumpctl 或 zstd 解出来。</p>
+<h2 class="tutheader">二、让内核愿意写 core：ulimit 与 core_pattern</h2>
+<p>很多发行版默认<strong>不生成 core</strong>。原因有两层，必须同时打开。</p>
+</p>
+<ul class="list">
+<li><strong>进程的资源上限 RLIMIT_CORE</strong>：它决定&#8221;最多允许写多少字节的 core&#8221;，为 0 就等于禁止。用 shell 内建命令查看和设置：
+<pre lang="shell"><code class="shell">ulimit -c            # 0 表示禁止，unlimited 表示不限
+ulimit -c unlimited  # 只对当前 shell 及其子进程生效</code></pre>
+<p>期望输出第一行是 0 或 unlimited。注意它<strong>只影响当前 shell 派生的进程</strong>；对 systemd 服务，要在 unit 里写 LimitCORE=infinity，或在 /etc/systemd/system.conf 里设 DefaultLimitCORE=infinity。</li>
+<li><strong>/proc/sys/kernel/core_pattern</strong>：决定内核把 core 写到哪、叫什么名字，可以理解成一个&#8221;格式化字符串&#8221;：
+<pre lang="shell"><code class="shell">cat /proc/sys/kernel/core_pattern
+# 例如：core.%e.%p.%t   —— %e 程序名，%p PID，%t 时间戳
+sysctl -w kernel.core_pattern='core.%e.%p'</code></pre>
+<p>期望输出是当前模式。若它以 <strong>|</strong> 开头，例如 <em>|/usr/lib/systemd/systemd-coredump %P %u %g %s %t %h %e</em>，说明内核不再自己落盘，而是把 core 通过管道交给这个程序处理。</li>
+</ul>
+<p>systemd 就是这么接管的，配套命令是 coredumpctl，非常值得记住：</p>
+<ul class="list">
+<li><strong>coredumpctl list</strong>：列出已捕获的 core（时间、PID、信号、可执行文件）。</li>
+</p>
+<li><strong>coredumpctl info &lt;PID&gt;</strong>：查看某次崩溃的元信息。</li>
+<li><strong>coredumpctl gdb &lt;PID&gt;</strong>：直接把这份 core 喂给 gdb，省去自己找文件。</li>
+<li><strong>coredumpctl dump &lt;PID&gt; -o core.bin</strong>：导出成普通文件，自己慢慢分析。</li>
+</ul>
+<p>另外两个隐藏开关值得知道：/proc/self/coredump_filter 用位掩码决定<em>哪些内存段被写进 core</em>（匿名私有、文件映射、ELF 头、大页等），调小它能明显瘦身；而 /proc/sys/fs/suid_dumpable 默认为 0，意味着 setuid 程序崩溃时<strong>不会</strong>产生 core——这是安全设计，别当成 bug 去追。</p>
+<h2 class="tutheader">三、用 gdb 分析 core</h2>
+<p>加载方式的关键顺序是：先把可执行文件告诉 gdb，再喂 core。</p>
+</p>
+<pre lang="shell"><code class="shell">gdb ./prog core            # 推荐写法
+gdb -c core ./prog         # 等价写法
+gdb ./prog -p 1234         # 对比：attach 到还活着但卡住的进程</code></pre>
+<p>期望进入 gdb 交互界面并打印读取到的 core 与符号信息。进去以后，最常用的&#8221;破案四板斧&#8221;是：</p>
+<ul class="list">
+<li><strong>bt</strong>（backtrace）：打印崩溃时的调用栈；<strong>bt full</strong> 连局部变量一起打，<strong>bt -10</strong> 只看最内层 10 帧。</li>
+<li><strong>frame N</strong>：切到第 N 帧，再看那个函数的局部变量与参数。栈是内层编号小，0 就是崩的那一层。</li>
+<li><strong>info registers</strong>：看寄存器。x86-64 上 $pc 是出错指令地址，$rsp 是栈顶；配合 <strong>x/i $pc</strong> 看指令，<strong>x/s $rdi</strong> 往往能看清&#8221;那个非法指针到底指向哪&#8221;。</li>
+<li><strong>info locals / info args / p 变量</strong>：看具体值。多线程时用 <strong>info threads</strong> 加 <strong>thread apply all bt</strong>，一次看清所有线程。</li>
+</ul>
+<p>上代码。第一个例子故意用最&#8221;古典&#8221;的空指针，方便观察寄存器：</p>
+<pre lang="cpp"><code class="cpp">#include &lt;cstdio&gt;
+
+struct Session {
+    int id;
+    const char* user;
+};
+
+static int dump_user(const Session* s) {
+    return printf("user=%sn", s-&gt;user);   // 若 s 为 nullptr，这里就是崩溃点
+}
+
+int main() {
+    Session* s = nullptr;
+    dump_user(s);
+    return 0;
+}</code></pre>
+<p>逐段解释：Session 是个普通 POD，无任何构造逻辑；dump_user 只收指针、不在入口处解引用，所以接口签名完全看不出它对非空的要求，这是很常见的坑。真正致命的是 s-&gt;user 这一步——它要读 s 偏移 8 处的 8 字节，而 s 是 0，于是访问地址 0x8，MMU 判定非法，内核投递 SIGSEGV。main 里 s 保持 null，一调用就炸。编译并复现：</p>
+<pre lang="shell" data-no-enhance="1"><code class="shell">g++ -std=c++17 -g -O0 -o prog1 prog1.cpp
+ulimit -c unlimited
+./prog1</code></pre>
+<p>期望看到 <em>Segmentation fault (core dumped)</em>。若少了 &#8220;core dumped&#8221; 三个字，说明 ulimit 或 core_pattern 没配好，先回到第二节。随后：</p>
+<pre lang="shell"><code class="shell">gdb ./prog1 core
+(gdb) bt
+#0  dump_user (s=0x0) at prog1.cpp:9
+#1  0x0000000000401179 in main () at prog1.cpp:14
+(gdb) info registers rip
+rip            0x401146   0x401146 &lt;dump_user(Session const*)&gt;
+(gdb) x/i $pc
+=&gt; 0x401146 &lt;dump_user(Session const*)+11&gt;:  mov 0x8(%rax),%rax</code></pre>
+<p>解读：<strong>#0</strong> 是崩溃帧，gdb 直接告诉你 s=0x0——空指针一目了然；<strong>#1</strong> 是调用者，说明&#8221;是谁把它传成了空&#8221;。这条链就是 core 分析的全部意义：不只告诉你&#8221;哪里死的&#8221;，还告诉你&#8221;怎么走到这里的&#8221;。再看反汇编，mov 0x8(%rax),%rax 正是在解引用 rax+8，而 rax 就是那个 0，与源码 s-&gt;user 精确对应。</p>
+</p>
+<p>第二个例子更贴近实战：C++11 之前用 std::auto_ptr 或手写 delete 极易造出悬垂指针，这里用等价的手写场景演示 use-after-free：</p>
+</p>
+<pre lang="cpp"><code class="cpp">#include &lt;cstdio&gt;
+#include &lt;cstddef&gt;
+#include &lt;cstring&gt;
+#include &lt;memory&gt;
+
+struct Buffer {
+    char* data;
+    explicit Buffer(std::size_t n) : data(new char[n]) {}
+    ~Buffer() { delete[] data; }
+};
+
+int main() {
+    Buffer b(16);
+    std::strcpy(b.data, "hello");
+
+    std::unique_ptr&lt;Buffer&gt; owner(new Buffer(8));
+    Buffer* raw = owner.get();
+    owner.reset();                        // 释放对象，raw 立刻变成悬垂指针
+
+    // C++11 之前的常见写法：delete raw; 之后再访问，同样是未定义行为
+    std::printf("%cn", raw-&gt;data[0]);    // 读已释放内存
+    return 0;
+}</code></pre>
+<p>解释关键行：owner.reset() 会调用 Buffer 的析构函数，执行 delete[] data；而 raw 仍然保存着那块堆内存的地址，只是所有权已经消失。最后一行读 raw-&gt;data[0]，读的是<strong>已经归还给堆管理器的内存</strong>。它有时&#8221;看起来很正常&#8221;（内存尚未被别人复用），有时返回垃圾值，有时直接 SIGSEGV——这正是 UAF 最难查的地方：崩溃点离错误点很远。这里用 unique_ptr 而不用 auto_ptr，是因为 C++11 之前 auto_ptr 的&#8221;拷贝即转移所有权&#8221;会在容器里制造更多悬垂，它自 C++11 起被弃用、C++17 移除。分析过程：</p>
+<pre lang="shell" data-no-enhance="1"><code class="shell">g++ -std=c++17 -g -O0 -o prog2 prog2.cpp
+./prog2                 # 可能崩溃，也可能安静地打印乱码
+gdb ./prog2 core
+(gdb) bt
+#0  main () at prog2.cpp:21
+(gdb) frame 0
+(gdb) p raw
+$1 = (Buffer *) 0x602000000010
+(gdb) p *raw
+$2 = {data = 0x0}       # 内存被释放后常见的样子
+(gdb) info registers</code></pre>
+<p>期望输出：崩溃帧落在 main，raw 的地址看上去仍然&#8221;合法&#8221;，但指向的内容已经变形。注意 <strong>bt 往往只有一帧</strong>，这是 UAF 的典型特征——错误发生在更早的 reset()，崩溃却发生在后面，栈上留不下有效线索。遇到这种情况，应在开发阶段用 ASan（-fsanitize=address）主动抓，或用 MALLOC_CHECK_、valgrind 复核。</p>
+<h2 class="tutheader">四、没有源码、没有 core 怎么办</h2>
+<p>现实里最缺的往往不是技术，而是&#8221;文件不齐&#8221;。分三种情况处理：</p>
+<ul class="list">
+<li><strong>有 core 没源码</strong>：照样能 bt。函数名和地址来自可执行文件的符号表，与源码无关，只是没有行号、看不到局部变量名。可用 disassemble 看汇编、x/i $pc 定位当前指令，再用 addr2line -e ./prog -f -C 0x地址 反查文件名与行号。</li>
+<li><strong>只有二进制没有调试信息</strong>：先取 build-id（file ./prog 或 readelf -n 都能看到），再到 /usr/lib/debug/.build-id/ 下或通过 debuginfod（设好 DEBUGINFOD_URLS，gdb 会自动下载）找对应 debug 包。生产上的正确姿势是：发布时保留未 strip 的二进制，或把 -g 信息单独 strip 成 .debug 文件归档，绝不要只留一个 strip 过的可执行文件。</li>
+<li><strong>根本没生成 core</strong>：依次检查 ulimit -c、core_pattern、suid_dumpable，以及是否跑在容器里——容器内看到的 core_pattern 属于宿主机，宿主机没配好就永远不会有 core。兜底方案是在程序里捕获 SIGSEGV 等信号，用 backtrace()/backtrace_symbols_fd() 打印栈，或用 coredumpctl 确认是不是被 systemd 接管到了别处。</li>
+</ul>
+<h2 class="tutheader">五、控制 core 的大小</h2>
+<p>core 大小取决于可 dump 的虚拟内存段，可能远大于进程的常驻内存，一个几十 GB 的进程能瞬间打满磁盘。手段从粗到细：</p>
+<ol class="list">
+<li>ulimit -c 500000：以 1024 字节为单位设上限，超出的部分会被截断（截断的 core 仍可分析，但高地址区域缺失）；直接 ulimit -c 0 就是关闭。</li>
+<li>把 core_pattern 写成管道交给 systemd-coredump，再用 /etc/systemd/coredump.conf 里的 ProcessSizeMax、MaxUse 控制单份上限与总量，ExternalSizeMax 控制压缩后大小。注意<em>走管道时内核不再用 RLIMIT_CORE 截断</em>，限流改由该程序负责。</li>
+</p>
+<li>调 /proc/self/coredump_filter，只保留匿名私有段等真正需要的部分，可砍掉大量文件映射。</li>
+<li>定期执行 coredumpctl vacuum &#8211;keep-free=1G 清理旧 core。</li>
+</ol>
+<p><strong>最后提醒几个高频误区</strong>：一是拿 -O2 编译的二进制配 core 调试，变量常显示 optimized out、行号还可能跳到别的语句，调试应用 -g -O0，生产要留符号可考虑 -g1 或单独符号文件；二是 core 里可能含敏感数据，别随手丢在 /tmp 或提交进仓库；三是别把&#8221;没崩溃&#8221;当成&#8221;没问题&#8221;，UAF 和越界常常安静地跑通，必须靠 ASan 这类工具主动体检。</p>
+</p>
+<p>🧭 <a href="https://www.pingquan.vip/%e8%b0%83%e8%af%95-%e6%80%bb%e8%a7%88/" target="_blank" rel="noopener">返回调试地图</a>：按症状查工具、按阶段选文章。</p>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">版权声明</div>
+<p>本文为本站原创整理，欢迎分享（请注明出处）。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/core-dump/" title="core dump 与事后调试" target="_blank" rel="external">https://www.pingquan.vip/core-dump/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4712/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4712/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4504/" title="Debug 与 Release 两套构建：-g、-O 的取舍"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/4710/" title="断点原理与类型"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

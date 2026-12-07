@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>装载与运行：ld.so、GOT/PLT 与延迟绑定 | 麒麟科技</title>
+  <meta name="description" content="写给已经能用 g++ 编译、却说不清“程序从敲下回车到 ma…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="装载与运行：ld.so、GOT/PLT 与延迟绑定">
+  <meta property="og:url" content="https://www.pingquan.vip/loading-ld-so/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="写给已经能用 g++ 编译、却说不清“程序从敲下回车到 ma…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/loading-ld-so/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-four-stage.png">
+  <meta property="article:published_time" content="2017-08-02T09:00:00">
+  <meta property="article:modified_time" content="2026-11-20T10:51:23">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="ELF">
+  <meta property="article:tag" content="动态库">
+  <meta property="article:tag" content="编译">
+  <meta property="article:tag" content="链接">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-four-stage.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-49687" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/loading-ld-so/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">装载与运行：ld.so、GOT/PLT 与延迟绑定</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/loading-ld-so/" target="_blank">
+            <time datetime="2017-08-02T09:00:00" itemprop="datePublished">2017-08-02</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/" target="_blank">编程</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/" target="_blank">编程语言</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/elf/" rel="tag" target="_blank">ELF</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%8a%a8%e6%80%81%e5%ba%93/" rel="tag" target="_blank">动态库</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%96%e8%af%91/" rel="tag" target="_blank">编译</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e9%93%be%e6%8e%a5/" rel="tag" target="_blank">链接</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/loading-ld-so/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/loading-ld-so/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/loading-ld-so/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>写给已经能用 g++ 编译、却说不清“程序从敲下回车到 <code>main</code> 之间发生了什么”的自学者；建议开着终端，边读边敲文中的命令。</em></p>
+<figure><img decoding="async" src="https://www.pingquan.vip/wp-content/uploads/2026/10/cpp-four-stage.png" alt="编译四个阶段" style="max-width:100%;height:auto"><figcaption>编译四阶段：预处理、编译、汇编、链接，以及最终装载运行</figcaption></figure>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>画出 <code>execve</code> → <code>ld.so</code> → <code>main</code> 的交接顺序，并指出每一步由谁执行。</li>
+<li>用 <code>readelf -l</code> 找到解释器与可装载段，用 <code>readelf -d</code> 列出依赖库。</li>
+<li>在 <code>objdump -d</code> 的输出里认出一次 <code>puts@plt</code> 调用。</li>
+<li>用 <code>LD_DEBUG</code> 亲眼看到“库何时加载、符号何时绑定”。</li>
+<li>解释延迟绑定为什么能加快启动，又为什么有人选择关掉它。</li>
+</ul>
+</p>
+<h2>先建立直觉：一场分工明确的搬家</h2>
+<p>把一个动态链接的程序想成一套要入住的房子。<code>execve</code> 是物业：开门、把家具（代码和数据）按房间摆好，然后把钥匙交给装修队。装修队就是动态链接器 <code>ld.so</code>：它按清单把邻居（共享库）请进来，把各家家具的接口对接好。真正开始生活（执行 <code>main</code>）之前，这些事已经做完了。</p>
+<p>两个名词先说清：<strong>ELF</strong> 是 Linux 上可执行文件和共享库共用的文件格式；<strong>段（segment）</strong> 是装载器按“读/写/执行”权限一次性映射进内存的一块区域，比如代码段只读可执行，数据段可读写。</p>
+<h2>从最简单的用法开始</h2>
+<p>先写一个只调用标准库的最小程序。它自己没写任何链接代码，却必须用到 libc 里的 <code>puts</code>，正好用来观察外部符号。</p>
+<pre><code class="language-cpp">#include &lt;cstdio&gt;
+
+int main() {
+    std::puts("hello, elf");
+    std::puts("second call");
+    return 0;
+}</code></pre>
+<p>编译并运行：</p>
+<pre><code class="language-bash">g++ -O0 -Wall -o hello hello.cpp
+./hello</code></pre>
+<p>预期输出两行：</p>
+<pre><code class="language-text">hello, elf
+second call</code></pre>
+<p>注意：默认的 <code>g++</code> 做的是动态链接，所以这个 <code>hello</code> 并不是“自给自足”的，它把 <code>puts</code> 留到运行时再解决。</p>
+<details>
+<summary>先想 10 秒：如果程序不自己加载 libc，那是谁把它拉进来的？</summary>
+<p>是内核先按可执行文件里的“解释器”字段找到 <code>ld-linux-x86-64.so.2</code>（即 <code>ld.so</code>），再把控制权交给它；<code>ld.so</code> 才去加载 libc 等共享库。</p>
+</details>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>execve（内核）</th>
+<th>ld.so（用户态）</th>
+<th>main（程序代码）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>何时接手</td>
+<td>进程调用 execve 装载 ELF 时</td>
+<td>内核依据 PT_INTERP 找到解释器后</td>
+<td>ld.so 完成依赖加载与重定位后</td>
+</tr>
+<tr>
+<td>读取的关键结构</td>
+<td>ELF 头、程序头表；PT_LOAD、PT_INTERP</td>
+<td>动态段；DT_NEEDED、重定位表</td>
+<td>直接使用已建立好的 GOT/PLT</td>
+</tr>
+<tr>
+<td>主要动作</td>
+<td>映射 PT_LOAD、设置段权限、准备栈与辅助向量</td>
+<td>递归加载共享库、解析符号、执行重定位</td>
+<td>执行用户代码；首次外部调用触发延迟绑定（也可能早于 main）</td>
+</tr>
+<tr>
+<td>交棒对象</td>
+<td>解释器 ld.so 的入口</td>
+<td>可执行文件入口，通常是 _start，再由启动代码转入 main</td>
+<td>返回后由 libc 启动代码收尾并退出进程</td>
+</tr>
+<tr>
+<td>观察命令</td>
+<td>readelf -l hello | grep -E &#8216;INTERP|LOAD&#8217;</td>
+<td>LD_DEBUG=libs ./hello；LD_DEBUG=bindings ./hello</td>
+<td>objdump -d hello；./hello</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：内核摆段，ld.so 接线，启动代码再喊 main。</p>
+<h2>再往下看：装载、解析、跳转三件事</h2>
+<h3>第一步：execve 只做“映射 + 交钥匙”</h3>
+<p>内核读 ELF 头，再读<strong>程序头表</strong>。对每个 <code>PT_LOAD</code> 段，它建立虚拟内存映射（本质是 <code>mmap</code>），并设置好权限。看到 <code>PT_INTERP</code> 段时，内核知道这不是静态程序，于是把 <code>PT_INTERP</code> 里写的路径也映射进来，最后把入口地址交给 <code>ld.so</code>，而不是直接交给 <code>main</code>。</p>
+<h3>第二步：ld.so 递归把依赖拉进来</h3>
+<p><code>ld.so</code> 读<strong>动态段</strong>里的 <code>DT_NEEDED</code> 条目，逐个加载依赖库；每个库又有自己的 <code>DT_NEEDED</code>，于是形成一棵依赖树，加载是递归进行的。</p>
+<p>符号重名时按<strong>全局作用域顺序</strong>取第一个命中的：主程序自身优先，然后是 <code>LD_PRELOAD</code> 指定的库，再按依赖顺序展开的共享库（通常表现为广度优先）。这就是“同名函数被覆盖”的根源。</p>
+<h3>第三步：PLT 问路，GOT 记路</h3>
+<p><strong>GOT</strong>（全局偏移表）是数据段里的一张地址表，每个外部符号占一格；<strong>PLT</strong>（过程链接表）是代码段里的一小段跳板代码。调用 <code>puts</code> 时，编译器生成的是 <code>call puts@plt</code>：先跳到 PLT，PLT 再 <code>jmp *GOT[n]</code> 间接跳到真实地址。</p>
+<p>延迟绑定（lazy binding）是默认策略：第一次调用前，<code>GOT[n]</code> 并不指向 libc，而是指回 PLT 里紧跟其后的解析桩。解析桩把符号序号压栈、调用 <code>ld.so</code> 的解析器；解析器查到真实地址后<strong>写回 GOT</strong>，再跳过去。第二次调用就只剩一次间接跳转，不再问路。</p>
+<h2>对比：三种“把地址定下来”的方式</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>静态链接 <code>-static</code></th>
+<th>立即绑定 <code>-z now</code></th>
+<th>延迟绑定（默认）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>外部符号地址何时确定</td>
+<td>链接时全部写死</td>
+<td>程序启动时一次解析完</td>
+<td>第一次调用时解析</td>
+</tr>
+<tr>
+<td>启动开销</td>
+<td>最大，库代码全进可执行文件</td>
+<td>中等，启动时集中解析</td>
+<td>最小</td>
+</tr>
+<tr>
+<td>首次调用开销</td>
+<td>无额外开销</td>
+<td>无额外开销</td>
+<td>多一次解析</td>
+</tr>
+<tr>
+<td>GOT 是否可写</td>
+<td>不需要 GOT</td>
+<td>配 full RELRO 后可设为只读</td>
+<td>保持可写，才能回填</td>
+</tr>
+<tr>
+<td>典型场景</td>
+<td>单文件部署、容器基础镜像</td>
+<td>服务端、安全或延迟敏感</td>
+<td>普通桌面与命令行程序</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>启动省时间，首次付利息；要只读就 now。</strong></p>
+<h2>实战：三条命令看穿一次调用</h2>
+<ol>
+<li>看解释器与段：<code>readelf -l hello | grep -E 'INTERP|LOAD'</code>，应出现 <code>[Requesting program interpreter: /lib64/ld-linux-x86-64.so.2]</code> 和若干 <code>LOAD</code> 行。</li>
+<li>看依赖：<code>readelf -d hello | grep NEEDED</code>，会列出 <code>libstdc++.so.6</code>、<code>libc.so.6</code> 等，具体版本随系统而变。</li>
+<li>看跳板：<code>objdump -d hello | grep -A2 'puts@plt'</code>，能看到 PLT 里的 <code>jmp</code> 指令；<code>main</code> 的反汇编里则是对应的 <code>call &lt;puts@plt&gt;</code>。</li>
+<li>看绑定时机：<code>LD_DEBUG=bindings ./hello 2&gt;&amp;1 | grep puts</code>。两次调用通常只打印一行绑定记录，正好印证“只有第一次问路”。<code>LD_DEBUG</code> 的输出走标准错误，所以必须重定向；换成 <code>LD_DEBUG=libs</code> 还能看到库的加载顺序。</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>GOT（全局偏移表）</th>
+<th>PLT（过程链接表）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>所在区域</td>
+<td>数据段，通常位于 .got 与 .got.plt</td>
+<td>代码段，通常位于 .plt</td>
+</tr>
+<tr>
+<td>核心角色</td>
+<td>保存外部符号最终地址的地址表</td>
+<td>调用外部符号时经过的固定跳板</td>
+</tr>
+<tr>
+<td>一次调用中的路径</td>
+<td>被 PLT 用 jmp 间接读取地址</td>
+<td>call puts@plt 后执行 jmp *GOT[n]，再进入 puts</td>
+</tr>
+<tr>
+<td>延迟绑定初态</td>
+<td>对应项先指向 PLT 中的解析桩，尚未保存 libc 地址</td>
+<td>跳入 GOT 后转去解析桩，压入符号序号并调用 ld.so</td>
+</tr>
+<tr>
+<td>绑定完成后</td>
+<td>写入真实地址，后续调用直接命中</td>
+<td>指令保持不变，仍负责那次间接跳转</td>
+</tr>
+<tr>
+<td>写保护</td>
+<td>延迟绑定要求它可写；full RELRO 配合 -z now 后可在启动时设为只读</td>
+<td>只读可执行，符号绑定过程不改写它</td>
+</tr>
+<tr>
+<td>常用观察命令</td>
+<td>readelf -r hello | grep puts；objdump -R hello | grep puts</td>
+<td>objdump -d hello | grep -A2 &#8216;puts@plt&#8217;</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：PLT 负责跳，GOT 负责记；首次问路写 GOT，之后直跳不再问。</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>错：</strong>GOT 一开始就存着 <code>puts</code> 的真实地址。<strong>对：</strong>延迟绑定下它先指向 PLT 解析桩，首次调用后才被回填。</li>
+<li><strong>错：</strong><code>ld.so</code> 是内核模块。<strong>对：</strong>它是普通用户态程序，由内核按 <code>PT_INTERP</code> 装载，出错信息也来自它。</li>
+<li><strong>错：</strong>符号谁先定义谁赢，顺序无所谓。<strong>对：</strong>顺序有明确规则：主程序 → <code>LD_PRELOAD</code> → 依赖广度优先；错序会“调错函数”。</li>
+<li><strong>错：</strong><code>-static</code> 只是“把库打大一点”。<strong>对：</strong>静态程序没有 <code>PT_INTERP</code>，运行时根本不需要 <code>ld.so</code>，也就没有 GOT/PLT 这套外部跳转。</li>
+</ul>
+<h2>再深入一点：什么时候不该延迟绑定</h2>
+<p>延迟绑定用“首次调用的卡顿”换“启动更快”。但首次调用若落在业务路径上，那一瞬的解析会带来抖动；同时 GOT 必须可写，给了攻击者改写函数指针的机会。服务端常用 <code>-Wl,-z,relro,-z,now</code>：启动时解析全部符号，配合 full RELRO 把 GOT 设为只读。代价是启动变慢，换来确定性与更小的攻击面。</p>
+<p>还有两个观察点：<code>-fno-plt</code> 让调用方直接经 GOT 间接调用，省掉 PLT 一跳；<code>LD_BIND_NOW=1</code> 可在不重新编译的情况下临时关闭延迟绑定，便于对比。</p>
+<details>
+<summary>先想 10 秒：两次调用 <code>puts</code>，GOT 被写了几次？</summary>
+<p>延迟绑定下通常只写一次——第一次解析后地址就固定了，第二次直接间接跳转。</p>
+</details>
+<h2>一句话记住</h2>
+<blockquote>
+<p>execve 开门、ld.so 装修，PLT 是前台、GOT 是留言板：第一次问路写进板子，之后照着走。</p>
+</blockquote>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/">cppreference 中文：C++ 语言参考</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/language/basic_concepts">cppreference 中文：基础概念（翻译阶段与程序启动）</a></li>
+</ul>
+<p><!--wap-related--></p>
+<h2>站内相关阅读</h2>
+<ul>
+<li>上一篇：<a href="https://www.pingquan.vip/linking-symbols-relocation/" target="_blank" rel="noopener">链接：符号解析、重定位、段合并与弱符号</a></li>
+<li>下一篇：<a href="https://www.pingquan.vip/static-library/" target="_blank" rel="noopener">静态库 .a 与静态链接：构建期就把代码定死</a></li>
+</ul>
+<p><!--/wap-related--><br />
+<!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/loading-ld-so/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/loading-ld-so/" title="装载与运行：ld.so、GOT/PLT 与延迟绑定" target="_blank" rel="external">https://www.pingquan.vip/loading-ld-so/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49687/">/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/49687/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/41158/" title="右值与右值引用"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/2336/" title="C++ 重载运算符和重载函数"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>
