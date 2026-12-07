@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>Kingso 插件与扩展：DocumentRewrite、Worker 与自定义处理 | 麒麟科技</title>
+  <meta name="description" content="Kingso 里的「插件 / plugin / worker / rewrite」其实是三件不同的东西：Merger 里用动态库加载的文档改写器、更新链路里按角色创建的 Worker、以及服务框架里承载单次请求的 Worker；只有先分清它们在哪个进程、由谁创建、失败影响多大，才谈得上选型和排障。 学完你能做什么 能…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Kingso 插件与扩展：DocumentRewrite、Worker 与自定义处理">
+  <meta property="og:url" content="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/kingso/67140/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="Kingso 里的「插件 / plugin / worker / rewrite」其实是三件不同的东西：Merger 里用动态库加载的文档改写器、更新链路里按角色创建的 Worker、以及服务框架里承载单次请求的 Worker；只有先分清它们在哪个进程、由谁创建、失败影响多大，才谈得上选型和排障。 学完你能做什么 能…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/kingso/67140/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="article:published_time" content="2019-03-27T09:00:00">
+  <meta property="article:modified_time" content="2026-11-23T14:52:13">
+  <meta property="article:author" content="一木科技">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-67140" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/kingso-plugin/" target="_blank" rel="noopener" title="源站原文">Kingso 插件与扩展：DocumentRewrite、Worker 与自定义处理</a></h1>
+      <div class="article-meta">
+        <span class="article-date"><i class="icon icon-calendar-check"></i><time datetime="2019-03-27T09:00:00" itemprop="datePublished">2019-03-27</time></span>
+        <span class="article-category"><i class="icon icon-folder"></i><a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/kingso/">kingso</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><span class="article-tag-link-link">C++</span> <span class="article-tag-link-link">DocumentRewrite</span> <span class="article-tag-link-link">Kingso</span> <span class="article-tag-link-link">Worker</span> <span class="article-tag-link-link">垂直搜索</span> <span class="article-tag-link-link">扩展</span> <span class="article-tag-link-link">插件</span> <span class="article-tag-link-link">搜索引擎</span></span>
+        <span class="post-comment"><i class="icon icon-link"></i><a class="article-comment-link" href="https://www.pingquan.vip/kingso-plugin/" target="_blank" rel="noopener">源站原文</a></span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody"><p><em>Kingso 里的「插件 / plugin / worker / rewrite」其实是三件不同的东西：Merger 里用动态库加载的文档改写器、更新链路里按角色创建的 Worker、以及服务框架里承载单次请求的 Worker；只有先分清它们在哪个进程、由谁创建、失败影响多大，才谈得上选型和排障。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能指出三个同名概念（框架 Worker、更新 Worker、DocumentRewrite 插件）分别在哪一层、由谁创建、失败时影响范围多大。</li>
+<li>能照着 <code>documentrewrite</code> / <code>drwitem</code> 的 XML 结构，判断一条插件配置为什么没生效。</li>
+<li>能把一条查询 URL 拆成检索、过滤、排序、统计四类条件，并指出改写应该落在 Merger、Searcher 还是 Detail。</li>
+<li>能解释 <code>DetailWorker</code> 中缓存取值的三种返回分支，说明「更新成功但搜不到」和「同一文档重复推送」各自的原因。</li>
+<li>能给文档改写器列出失败注入检查清单，避免一次插件报错把整个 Merger 的查询链路拖住。</li>
+</ul>
+<h2>先建立直觉</h2>
+</p>
+<p>把 Kingso 想成一个大型分拣中心。</p>
+</p>
+<ul>
+<li>前端递进来一张运单，就是那条查询 URL，上面写着「检索什么、过滤什么、怎么排序、要什么统计」四类条件。</li>
+<li>总台（Merger）先把单子翻译成各仓库看得懂的话（分词、改写），再分发给一排仓库（Searcher）。仓库用倒排索引找出「哪些文档命中」，用正排索引取出「这些文档的字段值」。</li>
+<li>各仓库把结果交回总台，总台做归并排序，然后拿着最终名单去打包台（Detail）要展示字段和高亮片段。</li>
+<li>总台门口还站着一个复核岗：DocumentRewrite。它在归并之后、要打包之前，拿到整批文档，可以改，也可以删。</li>
+<li>「Worker」在这套系统里是「工位」的意思：拿到一件活（一条更新消息，或一次查询请求）就干完再接下一条。同一个词在更新链路和服务框架里各有一套，长得像，职责完全不同。</li>
+</ul>
+<p>这个类比最要紧的推论是：<strong>站的位置决定能改什么</strong>。复核岗只能看到总台归并后的那批文档，看不到某个仓库内部的全部候选，所以它做不了「召回阶段的裁剪」。</p>
+<h2>从最小实验开始</h2>
+<h3>实验一：只改配置，先确认插件到底装上了没有</h3>
+<p>DocumentRewrite 的配置是一个 XML。根元素 <code>documentrewrite</code> 下可以列多个 <code>drwitem</code>，每项两个属性：<code>name</code> 是模块名（实现里当作动态库路径使用），<code>conf</code> 是它自己的配置文件路径。</p>
+<pre><code class="language-xml">&lt;documentrewrite&gt;
+  &lt;drwitem name="/whereami/libdrw_pricedrop.so" conf="/whereami/conf/pricedrop_a.xml"/&gt;
+  &lt;drwitem name="/whereami/libdrw_pricedrop.so" conf="/whereami/conf/pricedrop_b.xml"/&gt;
+  &lt;drwitem name="/whereami/libdrw_typo.so"      conf="/whereami/conf/typo.xml"/&gt;
+&lt;/documentrewrite&gt;</code></pre>
+<p><code>/whereami</code> 只是占位路径，换成你自己部署里的真实目录。这段配置有三个可观察点：</p>
+</p>
+<ol>
+<li>第二项的 <code>name</code> 和第一项相同。装载逻辑用一个名字集合去重，重复的名字<strong>连 <code>init</code> 都不会调用</strong>，所以 <code>pricedrop_b.xml</code> 永远不生效，也不会有任何报错。</li>
+<li>成功项会留下 <code>init Module[...] by ... success</code>，失败项留下 <code>... error</code>；动态库装载不起来则打印 <code>so load failed</code>。看日志比猜配置快得多。</li>
+<li>某一项 init 失败<strong>不会让进程起不来</strong>，只是这一项被跳过。所以「进程活着、查询正常」不等于「插件生效了」。</li>
+</ol>
+<h3>实验二：把一条查询 URL 拆成四类条件</h3>
+<pre><code class="language-text">http://&lt;merger&gt;:&lt;port&gt;/search?q=手机 保护壳&amp;filter=price:[1000,2000]&amp;sort=price_asc&amp;stat=cat_id&amp;fmt=xml</code></pre>
+<p>这是讲解用的示意结构，参数名与格式以你部署里的 QueryParser 配置为准，不要当成通用约定。它对应四件事：<code>q</code> 是<strong>检索条件</strong>（走倒排决定召回），<code>filter</code> 是<strong>过滤条件</strong>（在召回集合上按属性筛），<code>sort</code> 是<strong>排序条件</strong>（交给 Sort 算分），<code>stat</code> 是<strong>统计条件</strong>（交给 Statistic 做分组计数）。输出格式支持 xml、protobuf、v3，<code>fmt</code> 也只是示意。</p>
+<p>四类条件各归各的模块，这直接解释了为什么「按价格排序」不该写成改写插件：Sort 已经做过一遍，你在改写里再排一次，既白费又被后续逻辑覆盖。</p>
+<h3>实验三：看清改写插件到底拿到什么</h3>
+<pre><code class="language-cpp">int32_t DocumentRewrite::rewrite(Document **&amp;docs, uint32_t &amp;size, const DRWParam &amp;param)
+{
+    RD_LOCK(m_lock);
+    if (m_qf.size() &lt;= 0) {
+        return KS_SUCCESS;
+    }
+    for (int i = 0; i &lt; m_qf.size(); i++) {
+        if ((*m_qf[i])-&gt;rewrite(docs, size, param) &lt; 0) {
+            return KS_EFAILED;
+        }
+    }
+    RD_UNLOCK(m_lock);
+    return KS_SUCCESS;
+}</code></pre>
+<p>三个信息点：文档集合以<strong>指针数组的引用加数量变量的引用</strong>传入，所以插件原则上可以增删文档，而不只是改字段；插件<strong>按配置顺序串行执行</strong>，后一个能看到前一个的结果；<strong>任何一个返回负值，整批改写即判定失败</strong>，没有「部分成功」这种中间态。</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/11/kingso-plugin-diagram.png" alt="原理：为什么会这样（示意图）" width="2000" height="1200" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：原理：为什么会这样</figcaption></figure>
+<h2>原理：为什么会这样</h2>
+<h3>为什么改写挂在 Merger，而不是 Searcher</h3>
+<p>因为只有 Merger 见过<strong>全局</strong>结果。假设索引分成多列、每个 Searcher 只持有一列的数据，一次查询每列各召回一批，Merger 归并后只保留最终的那一页。如果把改写放在 Searcher，会有三个麻烦：同一套规则要在每列各跑一遍，计算量按列数放大；单个 Searcher 只看到自己那批候选，没法判断「我删掉的这条是否别处还有、删了的名额该给谁」；不同 Searcher 的改写结果不一致后，Merger 归并出的顺序就变得无法解释。放到 Merger，规则只跑一次，且所见即所得。</p>
+<details>
+<summary>先想 10 秒：如果把改写挪到 Detail 会怎样？</summary>
+<p>Detail 的职责是「按文档标识取展示字段 + 高亮」，它是被 Merger 拿着最终名单去请求的。等 Detail 才决定删文档，Merger 早就排完序、占满名额了，删掉的空位没人补；而且 Detail 是横向扩展的一批进程，规则要在每个 Detail 各跑一遍，结果还可能不一致。所以展示层只补字段，不做集合决策。</p>
+</details>
+<h3>为什么是动态库，而不是一段纯配置</h3>
+<p>纯配置能表达「怎么算」，表达不了「怎么改集合」。去重合并、补位、按业务条件裁剪，都需要遍历和分支判断，只能写代码。用动态库的好处是加一条新规则不必重编 Merger；代价是任意代码都在 Merger 进程内执行——插件崩溃就是进程崩溃，插件死循环就是查询线程被占住。这是一次明确的取舍：<strong>灵活性换隔离性</strong>。也正因为如此，这段装载代码里看到的是「一次性 parse」，没有重载循环；改配置后通常要重启进程才生效。</p>
+<h3>更新链路里的 Worker 是另一回事</h3>
+<p>更新侧的文件叫 <code>WorkerFactory</code>，但它创建的是编译期就确定的几种单元：<code>EnterWorker</code>（入口收消息）、<code>DetailWorker</code>（准备展示字段的变更）、<code>SearcherWorker</code>（准备倒排的变更），配合角色表 <code>detail</code> / <code>searcher</code> / <code>updater</code> 与动作表 <code>none</code> / <code>add</code> / <code>del</code> / <code>modify</code> / <code>undel</code>。所以这里的 Worker 是<strong>按「角色 + 动作」选出来的处理单元</strong>，不是外挂的动态库。</p>
+<p>它们共用的骨架是：从队列按「列号 + 序号」取一条消息（<code>_que.pop(_msg, _select)</code>），若消息带压缩标记（<code>cmpr</code> 为 <code>Z</code> 或 <code>z</code>）先解压，再交给子类。子类做三件事：解析字段、归一化编码分词、产出给下游的变更消息。</p>
+<pre><code class="language-cpp">// DetailWorker::process 的关键分支（节选示意）
+int ret = _cache.get(_msg.seq, this, message);
+if (ret &gt; 0) {          // 命中：别的线程已经算过同一条
+    *head = *(net_head_t*)message;
+    return RET_SUCCESS;
+} else if (ret == 0) {  // 正在算：不要重复算，也不能当成功
+    return RET_DOING;
+}
+// 其余情况：由本线程真正处理
+_message.set_nid(_docMessage.nid());
+_message.set_action(_msg.action);
+_message.set_seq(_msg.seq);</code></pre>
+<p>三种返回值的含义值得单独记住：命中就复用结果，正在算就回「稍后再看」，其余才真正开工。这是拿序号做去重的典型写法，在多线程加重试的场景下必须有它，否则同一条 add 消息被两个线程各跑一遍，索引里就会出现两条一样的记录。</p>
+<p>真正的字段处理走的是 <code>ksb_parse(auction, conf, result, KSB_FLAG_INPUT_UTF8)</code>：先把消息字段塞进 auction（输入袋），由配置决定每个字段怎么归一化、编码、切词，结果写进 result，再按 <code>detail_count</code> 逐个取 <code>detail[i].name</code> 对应的值。auction 与 result 都是复用的，每条消息后 reset——这是高吞吐下的常规做法，也意味着<strong>自定义处理里不要长期持有 result 内部的字符指针</strong>。删除类动作走另一条短路：直接序列化一个不带负载的应答，不进入解析流程。</p>
+<h3>框架里的 Worker 是第三种含义</h3>
+<p>Merger、Searcher、Detail 三个进程用的是同一套服务框架：anet 回调把网络请求变成 session 丢进 taskQueue，Dispatcher 取出 session 造一个 Worker，交给线程池执行，Worker 跑完回写应答。这里的 Worker 是<strong>一次请求一个</strong>的任务对象，生命周期就是这次请求。它和更新链路的 Worker 只是重名。</p>
+<p>三种边界的划分因此很清楚：框架 Worker 管「一次请求」，更新 Worker 管「一条增量消息」，DocumentRewrite 管「一批已归并的文档」。搞混这三者，排错会往完全错误的方向走。</p>
+<h3>那索引层和管控层呢</h3>
+<p>全量建库是离线的：读 XML 原始数据，按配置逐字段生成倒排、正排、信息文件的中间结果，再合成最终索引，这一步由 IndexBuilder 完成，与插件无关。增量更新是线上的：消息按文档唯一标识（NID）的哈希落到某一个 builder，保证同一条文档的多次变更串行处理，再由发送线程按列分别推给各 Detail 和各 Searcher。ClusterMap 负责注册、心跳、订阅、通知四种报文，掌握 Merger / Searcher / Detail 的上下线与负载；上游节点订阅下游状态，变更时收到通知。这三层里，插件真正能插进去的只有查询链路上的 Merger 和更新链路上的 Worker 工厂；索引文件格式和路由策略不是插件该碰的。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>框架 Worker</th>
+<th>更新 Worker</th>
+<th>DocumentRewrite 插件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>所在进程</td>
+<td>Merger / Searcher / Detail 共用框架</td>
+<td>更新侧 builder / updater</td>
+<td>Merger</td>
+</tr>
+<tr>
+<td>创建方式</td>
+<td>Dispatcher 按 session 造对象</td>
+<td>WorkerFactory 按角色+动作创建</td>
+<td>启动时按 XML 装载动态库</td>
+</tr>
+<tr>
+<td>生命周期</td>
+<td>一次查询请求</td>
+<td>一条增量消息</td>
+<td>进程存活期间常驻</td>
+</tr>
+<tr>
+<td>输入</td>
+<td>session / taskQueue</td>
+<td>队列消息（含列号与序号）</td>
+<td>Document 指针数组 + size + DRWParam</td>
+</tr>
+<tr>
+<td>失败影响</td>
+<td>本次请求失败</td>
+<td>该条更新延迟或丢失</td>
+<td>整批改写失败，且可能留下未释放的读锁</td>
+</tr>
+<tr>
+<td>改动代价</td>
+<td>改代码重新编译发布</td>
+<td>改代码重新编译发布</td>
+<td>换 .so 与 XML，通常需重启</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：一次请求一个 Worker，一条消息一个 Worker，一批文档一个插件——名字相同，位置不同，失败半径也不同。</p>
+<h2>对比与选型</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>查询层（Merger / Searcher / Detail）</th>
+<th>索引层（IndexBuilder / Updater）</th>
+<th>管控层（ClusterMap / 配置 / 日志）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>处理对象</td>
+<td>一次查询请求、一批归并后的文档</td>
+<td>全量原始 XML、一条增量消息</td>
+<td>节点状态、配置项、运行日志</td>
+</tr>
+<tr>
+<td>触发时机</td>
+<td>每次查询，在线高频</td>
+<td>离线建库或在线增量，批次相对稀疏</td>
+<td>常驻，秒级心跳</td>
+</tr>
+<tr>
+<td>失败表现</td>
+<td>某次查询结果异常，或整个改写环节卡住</td>
+<td>某条文档查不到、更新延迟、索引与源数据不一致</td>
+<td>节点被判下线、流量打到旧节点、请求超时</td>
+</tr>
+<tr>
+<td>该由谁改</td>
+<td>DocumentRewrite 插件、Sort / Statistic 配置</td>
+<td>建库配置、更新 Worker 逻辑</td>
+<td>ClusterMap 配置、启动参数、监控告警</td>
+</tr>
+<tr>
+<td>不适合放这里的事</td>
+<td>跨文档事务、全量重建索引</td>
+<td>面向单次查询的排序与裁剪</td>
+<td>业务字段改写</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>集合的决策放 Merger，单条消息的处理放 Worker，字段的取用放 Detail；越往下游，越只能改细节，改不了全局。</strong></p>
+<ul>
+<li>该用 DocumentRewrite：需要在最终名单上去重、补位、按业务规则裁剪，且规则对所有列一致。</li>
+<li>不该用：排序算分交给 Sort，召回裁剪交给 Searcher 的检索/过滤，单条文档补展示字段交给 Detail。</li>
+<li>不该动更新 Worker 的场景：全量重建走 IndexBuilder；需要跨文档一致性的事务它也做不到，因为它是一条消息一条消息地流。</li>
+<li>单机模式的注意点：按原文的单机模式流程，一个 Searcher 就完成 QueryParser、检索过滤、统计、排序、取详情、格式化全流程，链路里没有 Merger。这意味着挂在 Merger 上的改写不会参与——同一套业务在单机与集群下行为可能不同，切换前要专门验一遍。</li>
+</ul>
+<h2>实战排错</h2>
+<ol>
+<li><strong>配了插件但不生效。</strong>先看日志里有没有 <code>init Module[...] success</code>；没有就查三项：名字是否与前面重复被去重、动态库路径是否可读、<code>conf</code> 指向的文件是否被 init 接受。init 失败只跳过，不阻断启动，所以「没报错」不代表「没问题」。</li>
+<li><strong>一次插件报错之后，整个改写环节都卡住。</strong>上面那段 <code>rewrite</code> 的失败分支是直接 <code>return</code>，没有走到 <code>RD_UNLOCK</code>；而同一文件里其实已经引了 <code>util/ScopedLock.h</code>，只是这里仍用宏加锁。现象是第一条错误日志之后请求持续堆积。定位方式是抓线程栈，看是否卡在读写锁上；修法是改用 RAII 作用域锁，让异常与提前返回都自动解锁。</li>
+<li><strong>返回条数或顺序对不上。</strong>改写拿到的是引用，可以改 <code>size</code>；而排序在它之前已经完成，插件改完不会再排一遍。所以别在改写里做排序，也别在改写里假设「拿到的顺序就是最终展示顺序」。</li>
+<li><strong>更新成功了但搜不到。</strong>检查 <code>ksb_parse</code> 是否成功：字段名不在建库配置里、编码不是预期格式，都会让这条消息被标记为失败，上游看起来「发出去且返回了」，索引却没动。对照 <code>_build_conf</code> 里声明的字段名逐项核。</li>
+</p>
+<li><strong>同一条文档重复推送后结果不确定。</strong>先确认入口是否对同一 NID 并发投递了不同动作；再确认下游遇到 <code>_cache.get</code> 返回「正在算」时，调用方有没有在稍后重试。如果不重试，就等于把这条更新静默丢了。</li>
+<li><strong>集群切单机后结果变了。</strong>回头核对这条业务规则到底依赖 Merger 的全局视角还是 Searcher 的局部视角；依赖全局的就搬不走。</li>
+</ol>
+<h2>易错点</h2>
+</p>
+<ul>
+<li>把「插件目录」里的所有东西都当动态库。更新侧的 <code>WorkerFactory</code> 也在 plugin 目录下，但它是工厂加类层次，不是运行时装载。</li>
+<li>以为改写能改变召回。它只能改已经召回并归并好的那批文档；想少召回，要去检索或过滤条件里想办法。</li>
+<li>以为插件数量越多越好。每加一个插件，就多一次全量遍历和一个潜在崩溃点，顺序也变成了隐式契约。</li>
+<li>用单一返回值判断插件状态。装载阶段返回 true/false，运行阶段返回 <code>KS_SUCCESS</code> / <code>KS_EFAILED</code>，两者语义不统一，别混着判断。</li>
+<li>把示例路径和示例参数值当成通用默认值。它们只是占位，一切以当前部署的配置为准。</li>
+</ul>
+<details>
+<summary>先想 10 秒：为什么改写的失败要「一票否决」，而不是跳过失败插件继续？</summary>
+<p>因为改写是串行的，后一个插件的输入依赖前一个的输出。如果中间一个失败了却继续往下走，后续插件就会在一个未知状态的集合上工作，产出的名单既不是旧规则的结果也不是新规则的结果，比直接失败更难排查。一票否决至少能让问题暴露在入口，代价是可用性下降——这正说明插件必须做失败注入测试，而不是靠「应该不会挂」。</p>
+<p></details>
+<h2>再深入一点</h2>
+</p>
+<ul>
+<li>QueryParser 输出的四类条件决定了后面调哪个模块；改写的入参 <code>DRWParam</code> 大致就是把这些上下文一并带进来，因此插件能区分「这是排序请求还是统计请求」。具体字段随版本变化，写插件前先读当前版本的声明。</li>
+<li>Sort 与 Statistic 都是独立模块，单机模式下由 Worker 依次调用：解析 → 检索过滤 → 统计 → 算分排序 → 取详情 → 格式化。理解这个顺序，就知道为什么统计结果通常不含改写后新增的文档。</li>
+<li>Kingso 不含网页抓取，它只吃已经准备好的原始数据文件或增量消息；上游的抓取与清洗属于别的系统，排障时不要往这里找。</li>
+<li>插件设计的一条实用原则：让它只依赖 <code>docs</code>、<code>size</code> 和 <code>param</code>，不依赖任何全局状态。这样它才能在单机与集群、不同列数下表现一致，也才方便做单测。</li>
+</ul>
+<h2>一句话记住</h2>
+<blockquote>
+<p>Kingso 的三个「插件」是三种角色：Merger 里的改写器改的是<strong>集合</strong>，更新链路的 Worker 处理的是<strong>一条消息</strong>，框架 Worker 承载的是<strong>一次请求</strong>——位置定了，能改什么就定了。</p>
+</blockquote>
+</p>
+<h2>延伸阅读</h2>
+<p>站内 Kingso 资料汇总见 <a href="https://www.pingquan.vip/category/%e6%90%9c%e7%b4%a2%e5%bc%95%e6%93%8e/se-materials/se-fulltext/se-kingso/" target="_blank" rel="noopener">Kingso 分类目录</a>。源码层面建议直接从 <code>src/merger/src/plugin/DocumentRewrite.cpp</code> 与 <code>src/update/src/plugin/</code> 两个目录读起；信息检索原理可对照 Lucene 的倒排结构与增量索引章节，理解「为什么变更要按文档标识分派」。</p>
+<p><br />
+<!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/kingso-config/" target="_blank" rel="noopener">Kingso 配置与部署：cfg/xml、编译与启动</a></li>
+<li><a href="https://www.pingquan.vip/kingso-performance/" target="_blank" rel="noopener">Kingso 性能与容量：索引估算、内存池与高频词截断</a></li>
+<li><a href="https://www.pingquan.vip/kingso-detail/" target="_blank" rel="noopener">Kingso 文档与结果：Detail、Protobuf 与 XML/v3 输出</a></li>
+</ul>
+</div>
+    <div class="article-footer"><blockquote class="mt-2x"><ul class="post-copyright list-unstyled">
+      <li class="post-copyright-link hidden-xs"><strong>本文链接：</strong><a href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/kingso/67140/" title="Kingso 插件与扩展：DocumentRewrite、Worker 与自定义处理">https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/kingso/67140/</a></li>
+      <li class="post-copyright-license"><strong>内容来源：</strong><a href="https://www.pingquan.vip/kingso-plugin/" target="_blank" rel="external">源站原文</a></li>
+      <li class="post-copyright-license"><strong>版权声明：</strong>本文内容整理自一木科技，版权归原作者所有。</li>
+    </ul></blockquote></div>
+  </article>
+  <nav class="bar bar-footer clearfix" data-stick-bottom><div class="bar-inner"><ul class="pager pull-left"><li class="prev"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/kingso/203958/" title="Kingso 资料索引：架构与原理"><i class="icon icon-angle-left"></i><span>&nbsp;&nbsp;上一篇</span></a></li><li class="next"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/kingso/67139/" title="Kingso 运维与排障：日志、超时、错误与编译问题"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right"></i></a></li></ul><div class="bar-right"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/kingso/">返回分类列表</a></div></div></nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

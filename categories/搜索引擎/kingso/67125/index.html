@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>Kingso 学习地图：垂直搜索、查询、建库与更新 | 麒麟科技</title>
+  <meta name="description" content="Kingso 是淘宝/阿里体系里的垂直搜索引擎：它把别人已经整理好的数据编成可检索的索引，再把一次查询变成一份排好序的结果，但它本身不抓网页。读懂它，关键是把「查询、建库、更新」三条线分开看。 学完你能做什么 能口述一次查询从 URL 到结果的完整链路，并说清 Merger、Searcher、Detail 各自不负责…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Kingso 学习地图：垂直搜索、查询、建库与更新">
+  <meta property="og:url" content="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/kingso/67125/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="Kingso 是淘宝/阿里体系里的垂直搜索引擎：它把别人已经整理好的数据编成可检索的索引，再把一次查询变成一份排好序的结果，但它本身不抓网页。读懂它，关键是把「查询、建库、更新」三条线分开看。 学完你能做什么 能口述一次查询从 URL 到结果的完整链路，并说清 Merger、Searcher、Detail 各自不负责…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/kingso/67125/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="article:published_time" content="2019-03-27T09:00:00">
+  <meta property="article:modified_time" content="2026-11-23T14:52:15">
+  <meta property="article:author" content="一木科技">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-67125" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/kingso-overview/" target="_blank" rel="noopener" title="源站原文">Kingso 学习地图：垂直搜索、查询、建库与更新</a></h1>
+      <div class="article-meta">
+        <span class="article-date"><i class="icon icon-calendar-check"></i><time datetime="2019-03-27T09:00:00" itemprop="datePublished">2019-03-27</time></span>
+        <span class="article-category"><i class="icon icon-folder"></i><a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/kingso/">kingso</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><span class="article-tag-link-link">C++</span> <span class="article-tag-link-link">IndexBuilder</span> <span class="article-tag-link-link">Kingso</span> <span class="article-tag-link-link">全量建库</span> <span class="article-tag-link-link">垂直搜索</span> <span class="article-tag-link-link">学习路线</span> <span class="article-tag-link-link">搜索引擎</span> <span class="article-tag-link-link">知识体系</span></span>
+        <span class="post-comment"><i class="icon icon-link"></i><a class="article-comment-link" href="https://www.pingquan.vip/kingso-overview/" target="_blank" rel="noopener">源站原文</a></span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody"><p><em>Kingso 是淘宝/阿里体系里的垂直搜索引擎：它把别人已经整理好的数据编成可检索的索引，再把一次查询变成一份排好序的结果，但它本身不抓网页。读懂它，关键是把「查询、建库、更新」三条线分开看。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能口述一次查询从 URL 到结果的完整链路，并说清 Merger、Searcher、Detail 各自不负责什么。</li>
+<li>能把一条查询 URL 拆成检索、过滤、排序、统计四类条件，并指出每类条件落在倒排、正排还是展示信息上。</li>
+<li>能对比全量建库与增量更新的代价，判断一次字段变更该走哪条路。</li>
+</p>
+<li>能按「查询层 / 索引层 / 管控层」三层定位一个线上现象，而不是一上来就怀疑分词。</li>
+<li>能判断一个数据量小、压力低的场景该不该退化成单机模式，并给出理由。</li>
+</ul>
+<h2>先建立直觉</h2>
+<p>把 Kingso 想成一座已经编好目的小型图书馆。书是文档，管理员不负责去外面借书——数据是别人整理成 XML 送进来的。</p>
+<p>编目要造两套东西：一套是「词 → 哪些书出现过这个词」的卡片，也就是倒排索引（inverted index），用来按词找书；另一套是「书 → 属性」的档案卡，也就是正排索引（forward index），上面记着这本书的价格、城市、类目。展示区再单独放一份「封面与简介」，留到最后取用。</p>
+<p>这样四类查询条件各有落点：检索是拿词翻倒排卡片；过滤是拿档案卡上的数值和枚举做筛选；统计是数一数筛出来的那批书在某个属性上怎么分布；排序是给这批书按某个属性排队。后两者都在档案卡上做，因此与分词无关。</p>
+<p>建议的阅读顺序是：先跑通最小实验，再看原理，然后用排错清单反推每层的边界，最后回源码印证。前置知识只需三样：倒排与正排的概念、HTTP 与 URL 参数怎么读、C++ 代码能看懂结构体与函数调用。</p>
+<details>
+<summary>先想 10 秒：为什么「按价格排序」不需要分词？</summary>
+<p>因为价格是文档的属性值，不是正文里的词。分词解决「这段话怎么切成可检索单元」，排序解决「用哪个属性值排队」。两者作用在不同索引上，走的不是同一条路。</p>
+</details>
+<h2>从最小实验开始</h2>
+<p>先看一条查询 URL 怎么被拆开。下面这组参数名是自拟示意，真实参数名取决于当版 QueryParser 的解析表，不要照抄当规范。</p>
+<pre><code class="language-text">http://merger-host:8000/search?query=word:手机&amp;filter=city:11&amp;sort=price:asc&amp;stat=cat_id&amp;size=10&amp;start=0&amp;format=xml</code></pre>
+<p>把它读成四句话：用「手机」召回；只看城市编码为 11 的文档；按价格升序；统计命中结果里类目的分布；最后按 xml 输出。</p>
+</p>
+<p>再看单机模式。数据量小、压力低时，一个 searcher 就能跑完整条链路，联调最省事。</p>
+<pre><code class="language-bash"># 示意：单机启动一个 searcher（二进制名与参数以当版 install_config.sh 为准）
+KS_HOME=/opt/kingso
+$KS_HOME/bin/searcher -f $KS_HOME/etc/searcher.cfg -l $KS_HOME/logs
+# 观察点：日志里应先后出现「索引加载完成」与「开始监听」
+# 只有后一行、没有前一行，先查索引目录，而不是查分词器</code></pre>
+<p>配置决定字段能不能被查。建库配置通常分三段：倒排段决定哪些字段能按词召回，正排段决定哪些字段能过滤、排序、统计，详情段决定哪些字段能出现在结果里。</p>
+<pre><code class="language-xml">&lt;?xml version="1.0" ?&gt;
+&lt;ks&gt;
+  &lt;index&gt;
+    &lt;field name="title" index_type="str" /&gt;
+    &lt;field name="nid" index_type="str" /&gt;
+  &lt;/index&gt;
+  &lt;profile sub_dir="profile"&gt;
+    &lt;field name="price" index_type="str" value_type="AT_FLOAT" multi_num="1" load_type="AT_PRELOAD" /&gt;
+    &lt;field name="city" index_type="str" value_type="AT_INT32" multi_num="0" load_type="AT_PRELOAD" /&gt;
+  &lt;/profile&gt;
+&lt;/ks&gt;</code></pre>
+<p>观察点：字段名和类型都是自拟示例，真正要确认的只有一件事——我要过滤的那个字段，有没有出现在正排段。没出现，改查询也是白改。</p>
+</p>
+<p>查询层的代码形状也值得看一眼。QueryParser 输出的不是一句字符串，而是四类结构化条件，这正是后面各模块能各司其职的前提。</p>
+<pre><code class="language-cpp">// 示意：一条 URL 被拆成四类条件（结构名自拟，只为说明分层）
+struct ParsedQuery {
+  std::vector&lt;Term&gt;     terms;    // 检索：参与倒排召回的词
+  std::vector&lt;Filter&gt;   filters;  // 过滤：在正排上做的条件判断
+  SortSpec              sort;     // 排序：按哪个正排字段、什么方向
+  std::vector&lt;StatSpec&gt; stats;    // 统计：对命中集合做分组计数
+};</code></pre>
+<p>观察点：四类条件分属不同结构，也就解释了为什么「加了过滤反而变慢」通常要去看正排字段的加载方式和取值分布，而不是去调分词。</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/11/kingso-overview-diagram.png" alt="原理：为什么会这样（示意图）" width="2000" height="1160" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：原理：为什么会这样</figcaption></figure>
+<h2>原理：为什么会这样</h2>
+<p>Kingso 的组件按职责能分成三层。分层不是为了好看，而是因为三层的故障表现完全不同：症状长什么样，就该先看哪一层。</p>
+<h3>查询层：Merger、Searcher、Detail</h3>
+<p>前端把 URL 交给 Merger。Merger 做必要的改写（例如分词），再把请求发给多个 Searcher。Searcher 在自己的分片上完成检索、过滤、统计、排序，把结果交回。Merger 汇总后归并排序，生成取展示信息的请求发给 Detail 集群；Detail 取字段并做高亮，返回给 Merger；Merger 合并成最终结果返回前端。</p>
+<p>单机模式下这条链路由一个进程走完：Worker 依次调用 QueryParser 解析、Search/Filter 检索过滤、Statistic 统计、Sort 算分排序、detail 取字段，再按 xml、protobuf 或 v3 这几种输出格式之一返回。</p>
+</p>
+<p>为什么必须有 Merger 这一跳？因为每个分片只持有部分文档，单个 Searcher 只知道自己的局部顺序；只有把各分片的候选放在一起比较，才能得到全局 Top-N。这也是分片数增加后「返回条数不变、可网络与合并开销在涨」的原因。</p>
+<h3>索引层：IndexBuilder、IndexLib、Updater</h3>
+<p>全量建库是离线动作：解析原始 XML，按配置把不同字段分别处理，产出倒排、正排、信息三类中间文件，再落成最终索引。代码里能看到 IndexBuilder 与 BuildHFIndex 这类构建入口，前者组织流程，后者承担具体索引文件的落地；哪类字段走哪条构建路径，取决于当时的 build_conf.xml，不是一句固定结论。IndexLib 则是在线侧读取这些索引文件的公共库。</p>
+<p>增量更新是在线动作：消息经网络到 dispatcher，dispatcher 按 NID（文档唯一标识）的哈希决定交给哪个 builder；builder 主线程解析、归一化、编码、分词，写入文件队列；发送线程从队列出发，分别推送给一列内的所有 detail 进程和所有 searcher 进程，一个线程对应一个进程。按 NID 哈希，是为了让同一篇文档的多次更新固定落到同一个 builder。</p>
+<h3>管控层：ClusterMap、配置、日志</h3>
+<p>ClusterMap 管理 merger、searcher、detail 三类集群的上下线和负载情况。它和这些服务之间用四类报文交互：注册（我上线了）、心跳（我还活着）、订阅（上游要下游的状态）、通知（ClusterMap 告诉订阅者谁变了）。配置走 .cfg 与 .xml，日志则是排障时唯一可靠的时间线。</p>
+<details>
+<summary>先想 10 秒：为什么增量消息要按 NID 哈希分给 builder？</summary>
+<p>同一篇文档的两次更新如果落在两个 builder 上并行处理，就可能互相覆盖、顺序颠倒。按 NID 哈希把同一文档固定到同一 builder，相当于给这份文档加了一条天然的串行通道。</p>
+</details>
+<h2>对比与选型</h2>
+<p>部署形态上，Kingso 有集群与单机两种走法：前者把职责拆开、可横向扩容，后者把解析、检索过滤、统计、排序、取字段和格式化全收进一个进程。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>单机模式（一个 searcher）</th>
+<th>集群模式（Merger + Searcher + Detail）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>适用规模</td>
+<td>索引小、QPS 低</td>
+<td>索引大或压力高，需要分片与扩容</td>
+</tr>
+<tr>
+<td>可用性</td>
+<td>进程挂即全挂</td>
+<td>单节点故障可由 ClusterMap 摘除</td>
+</tr>
+<tr>
+<td>扩容方式</td>
+<td>只能换更强的机器</td>
+<td>加 Searcher 分片或加副本</td>
+</tr>
+<tr>
+<td>展示字段</td>
+<td>本地直接取</td>
+<td>走 Detail 集群，取字段与高亮独立演进</td>
+</tr>
+<tr>
+<td>排错入口</td>
+<td>一个日志目录</td>
+<td>按层看：Merger 超时、分片异常、Detail 取字段</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：小数据先单机，大数据再分片；查询慢看分片，字段缺看 Detail。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>查询层（Merger / Searcher / Detail）</th>
+<th>索引层（IndexBuilder / IndexLib / Updater）</th>
+<th>管控层（ClusterMap / 配置 / 日志）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>典型症状</td>
+<td>条数对但字段缺、尾延迟高、某分片结果异常</td>
+<td>某字段查不到或值不对、新文档不入索引</td>
+<td>整列流量异常、节点掉线后仍被访问</td>
+</tr>
+<tr>
+<td>首个检查点</td>
+<td>Merger 日志的分段耗时与 Detail 返回情况</td>
+<td>build_conf.xml 里该字段是否在对应的倒排段或正排段</td>
+<td>ClusterMap 的注册表与各节点心跳时间</td>
+</tr>
+<tr>
+<td>常见根因</td>
+<td>分片超时、Detail 取字段失败、归并阶段积压</td>
+<td>字段未进正排、加载方式不当、写入与查询的编码口径不一致</td>
+<td>心跳丢失、通知未送达、下线节点仍在订阅列表里</td>
+</tr>
+<tr>
+<td>不该先做什么</td>
+<td>先调分词器</td>
+<td>先改查询改写规则</td>
+<td>先重启全部服务</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：配置看段位，链路看分段，集群看注册表。</p>
+</p>
+<h2>实战排错</h2>
+<p>排错的第一步永远是确定问题在哪一层，而不是先怀疑分词。下面按现象给入口。</p>
+</p>
+<ul>
+<li><strong>条数正常但部分文档缺字段</strong>：多半在 Detail 段。看 Merger 日志里对 Detail 的请求是否超时或部分失败，再看详情配置里该字段是否被配进来。</li>
+<li><strong>某个过滤条件不生效</strong>：回到建库配置，确认该字段在正排段且已按预期加载；再确认写入时的编码与查询里传的取值是否同一套口径。</li>
+<li><strong>新文档只有部分查询能看到</strong>：查增量链路。dispatcher 是否正常分发、builder 是否把更新推到了这一列里的每一个 searcher 和 detail 进程、漏掉的那个节点是否仍在 ClusterMap 的注册表里。</li>
+<li><strong>整体变慢但不是某条查询慢</strong>：看 ClusterMap 通知后的下游列表是否还包含已下线节点，流量是否被打到异常分片。</li>
+</ul>
+<pre><code class="language-bash"># 示意：先从 Merger 日志确认耗时落在哪一段
+grep -E "searcher_timeout|detail_timeout|merge_cost" $KS_HOME/logs/merger.log | tail -n 20
+# 观察点：searcher_timeout 多 → 分片侧；detail_timeout 多 → 展示侧
+# 两者都干净但总耗时高 → 归并阶段或上游网络</code></pre>
+<p>统计口径也常被误判。下面用 JSON 示意语义（Kingso 实际按 xml、protobuf 或 v3 输出），只看一件事：各桶的 count 之和是否等于命中总数。</p>
+<pre><code class="language-json">{"stat": "cat_id", "buckets": [{"key": "1001", "count": 42}, {"key": "1002", "count": 17}]}</code></pre>
+<p>观察点：如果总和不等于命中总数，说明统计作用在过滤前后的不同集合上，或者多值字段被重复计数。这是口径问题，不是算错。</p>
+<h2>易错点</h2>
+<ul>
+<li><strong>把示例当默认值</strong>：/whereami 这类路径、field_1 这类字段名都只是占位。任何版本的默认值都要以当版配置与实际部署为准。</li>
+<li><strong>以为 Kingso 会抓网页</strong>：它不含抓取，输入是别人准备好的 XML。数据没进来，问题在数据源，不在检索。</li>
+</p>
+<li><strong>用查询改写解决建库问题</strong>：字段没进正排，过滤和排序永远不生效。</li>
+</p>
+<li><strong>以为增量等于小规模重建</strong>：增量只改受影响文档，但要推给一列内所有进程；漏推的表现是「部分可见」，很容易被误判成分片不一致。</li>
+<li><strong>把统计当成最终结果集的镜像</strong>：统计作用在哪个集合，必须在配置和调用处确认清楚。</li>
+</ul>
+<h2>再深入一点</h2>
+<p>Detail 与 Searcher 分离，本质上是在隔离两种访问模式：检索要低延迟、只读少量索引；展示字段体积大、更新更频繁。放进一个进程，更新抖动会直接打到查询延迟上；单机模式正是牺牲这层隔离，换取部署简单。</p>
+<p>分片数量也不是越多越好。分片多了单机数据少、并行度高，但每多一个分片，Merger 就多一路请求与归并，尾延迟和网络开销一起涨。深翻页同理，越往后越贵。</p>
+<p>什么时候不该用 Kingso：需要自己抓取互联网内容、需要强事务一致的写后读、只需要简单结构化查询且数据量很小（数据库足够）、或者指望开箱即用的拼写纠错与语义召回——这些都要额外开发，不属于它的默认能力。</p>
+<h2>一句话记住</h2>
+<blockquote><p>检索翻倒排，过滤排序看正排，展示另找 Detail；建库离线造文件，更新在线按 NID 推全列，调度交给 ClusterMap。</p></blockquote>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://www.pingquan.vip/category/%e6%90%9c%e7%b4%a2%e5%bc%95%e6%93%8e/se-materials/se-fulltext/se-kingso/" target="_blank" rel="noopener">Kingso 分类页</a>：本站 Kingso 相关文章的入口，可对照源码与配置继续读。</li>
+<li>Kingso 源码（C++ / autotools）：重点看 QueryParser 的条件解析、IndexBuilder 的建库流程、Updater 的推送循环，比读介绍更能建立结构感。</li>
+<li>信息检索教材中关于倒排索引、布尔检索、Top-N 归并与分片聚合的章节，用来理解这些设计背后的通用权衡。</li>
+</ul>
+<p><!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/kingso-plugin/" target="_blank" rel="noopener">Kingso 插件与扩展：DocumentRewrite、Worker 与自定义处理</a></li>
+<li><a href="https://www.pingquan.vip/kingso-config/" target="_blank" rel="noopener">Kingso 配置与部署：cfg/xml、编译与启动</a></li>
+<li><a href="https://www.pingquan.vip/kingso-performance/" target="_blank" rel="noopener">Kingso 性能与容量：索引估算、内存池与高频词截断</a></li>
+</ul>
+</div>
+    <div class="article-footer"><blockquote class="mt-2x"><ul class="post-copyright list-unstyled">
+      <li class="post-copyright-link hidden-xs"><strong>本文链接：</strong><a href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/kingso/67125/" title="Kingso 学习地图：垂直搜索、查询、建库与更新">https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/kingso/67125/</a></li>
+      <li class="post-copyright-license"><strong>内容来源：</strong><a href="https://www.pingquan.vip/kingso-overview/" target="_blank" rel="external">源站原文</a></li>
+      <li class="post-copyright-license"><strong>版权声明：</strong>本文内容整理自一木科技，版权归原作者所有。</li>
+    </ul></blockquote></div>
+  </article>
+  <nav class="bar bar-footer clearfix" data-stick-bottom><div class="bar-inner"><ul class="pager pull-left"><li class="prev"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/kingso/67126/" title="Kingso 架构与核心进程：Merger、Searcher、Detail、Updater"><i class="icon icon-angle-left"></i><span>&nbsp;&nbsp;上一篇</span></a></li></ul><div class="bar-right"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/kingso/">返回分类列表</a></div></div></nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

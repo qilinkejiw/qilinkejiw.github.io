@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>检索流程：从 Query 到 TopDocs | 麒麟科技</title>
+  <meta name="description" content="这篇把 Lucene 8.5.1 的一次搜索拆成 Query、Weight、Scorer、DocIdSetIterator 和 Collector 五段，解决“查询为什么会这样打分、TopDocs 又是怎么来的”这个问题；适合会写 Java、用过基础 API 但没读源码的工程师。 学完你能做什么 说清 TermQue…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="检索流程：从 Query 到 TopDocs">
+  <meta property="og:url" content="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/lucene/62765/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇把 Lucene 8.5.1 的一次搜索拆成 Query、Weight、Scorer、DocIdSetIterator 和 Collector 五段，解决“查询为什么会这样打分、TopDocs 又是怎么来的”这个问题；适合会写 Java、用过基础 API 但没读源码的工程师。 学完你能做什么 说清 TermQue…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/lucene/62765/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="article:published_time" content="2024-12-18T09:00:00">
+  <meta property="article:modified_time" content="2026-11-23T14:52:36">
+  <meta property="article:author" content="一木科技">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-62765" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/lucene-search-pipeline/" target="_blank" rel="noopener" title="源站原文">检索流程：从 Query 到 TopDocs</a></h1>
+      <div class="article-meta">
+        <span class="article-date"><i class="icon icon-calendar-check"></i><time datetime="2024-12-18T09:00:00" itemprop="datePublished">2024-12-18</time></span>
+        <span class="article-category"><i class="icon icon-folder"></i><a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/lucene/">lucene</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><span class="article-tag-link-link">BM25</span> <span class="article-tag-link-link">Collector</span> <span class="article-tag-link-link">IndexSearcher</span> <span class="article-tag-link-link">Lucene</span> <span class="article-tag-link-link">搜索过程</span></span>
+        <span class="post-comment"><i class="icon icon-link"></i><a class="article-comment-link" href="https://www.pingquan.vip/lucene-search-pipeline/" target="_blank" rel="noopener">源站原文</a></span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody"><p><em>这篇把 Lucene 8.5.1 的一次搜索拆成 Query、Weight、Scorer、DocIdSetIterator 和 Collector 五段，解决“查询为什么会这样打分、TopDocs 又是怎么来的”这个问题；适合会写 Java、用过基础 API 但没读源码的工程师。</em></p>
+<p><strong>学完你能做什么</strong></p>
+<ul>
+<li>说清 TermQuery 从 rewrite 到 TopDocs 的完整调用链，并能指出每一层负责什么。</li>
+<li>解释 df、docCount、sumTotalTermFreq 如何进入 BM25 的 idf 与长度归一化。</li>
+<li>读懂一次 explain 输出，知道它为什么不能替代 score()。</li>
+<li>针对不同需求选择 TopScoreDocCollector、TotalHitCountCollector 或 CollectorManager。</li>
+<li>避开 Searcher 快照、线程安全、searchAfter 深分页的常见坑。</li>
+</ul>
+</p>
+<figure class="wp-block-image" style="margin:1.8rem 0;text-align:center"><img src="https://www.pingquan.vip/wp-content/uploads/2026/11/02-search.png" alt="检索流程：从 Query 到 TopDocs 示意图" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：Query 如何变成 Weight、Scorer、DISI，最后被 Collector 收成 TopDocs。</figcaption></figure>
+<h2>检索流程：从 Query 到 TopDocs</h2>
+<p>先给结论：搜索不是让 Query 自己去找文档，而是把 Query 编译成带统计信息的 Weight，再按段生成 Scorer，由 Collector 把命中的文档收成 TopDocs。</p>
+<h3>直觉：逻辑查询、执行计划、游标、收集器</h3>
+<p>可以把 Query 想成 SQL 的逻辑计划：它只描述“查什么”。Weight 是绑定索引统计和相似度后的执行计划；Scorer 是某个段上的执行器，DocIdSetIterator 是只向前的文档号游标；Collector 则决定留下多少条、怎么排序。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>Query</th>
+<th>Weight</th>
+<th>Scorer / DISI</th>
+<th>Collector</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>生命周期</td>
+<td>可跨查询、跨 searcher 复用</td>
+<td>一次搜索内有效，绑定统计</td>
+<td>每个 leaf 一份</td>
+<td>每次搜索一份，可在分片间拆</td>
+</tr>
+<tr>
+<td>是否读索引</td>
+<td>不读，只描述条件</td>
+<td>读统计信息，不逐篇扫描</td>
+<td>逐篇推进并打分</td>
+<td>接收命中并维护结果</td>
+</tr>
+<tr>
+<td>核心职责</td>
+<td>提供语义与 rewrite</td>
+<td>把 Query 变成可执行打分器</td>
+<td>定位文档、计算分数</td>
+<td>收成 TopDocs 或计数</td>
+</tr>
+<tr>
+<td>并发边界</td>
+<td>无状态，通常可共享</td>
+<td>不要跨 searcher 混用</td>
+<td>段内私有</td>
+<td>不能跨线程共享一个实例</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：Query 说查什么，Weight 算怎么算，Scorer 逐段走，Collector 收结果。</p>
+<details>
+<summary>先想 10 秒：为什么不让 Query 直接返回 TopDocs？</summary>
+<p>因为 Query 不知道索引统计，也不该持有读者。拆开后，Query 可以缓存和复用；Weight 绑定统计；Scorer 只处理一个段；Collector 决定取多少、怎么合并。每一层都只做一件事。</p>
+</details>
+</p>
+<h2>职责链：谁在读索引，谁在打分</h2>
+<h3>Query：只描述条件</h3>
+<p>TermQuery 表示“某字段必须包含某个词”，BooleanQuery 表示子查询的组合，PrefixQuery 表示“以某前缀开头的词项”。它们本身不持有 IndexReader，因此同一个 Query 对象可以交给不同的 IndexSearcher。</p>
+<h3>rewrite：先把多词查询变成可执行查询</h3>
+<p>PrefixQuery、WildcardQuery、FuzzyQuery、RegexpQuery 等都属于 MultiTermQuery。它们需要先查词典、枚举匹配的词项，才能继续执行。rewrite 的职责就是把这些“依赖词典才能确定”的查询展开成底层查询，通常是一组 TermQuery 或常量分数包装。下面强制使用布尔重写，方便观察展开结果：</p>
+<pre><code class="language-java">import org.apache.lucene.analysis.standard.StandardAnalyzer;
+import org.apache.lucene.document.*;
+import org.apache.lucene.index.*;
+import org.apache.lucene.search.*;
+import org.apache.lucene.store.ByteBuffersDirectory;
+import org.apache.lucene.store.Directory;
+import java.io.IOException;
+
+public class RewriteDemo {
+  private static Document doc(String title) {
+    Document d = new Document();
+    d.add(new TextField("title", title, Field.Store.NO));
+    return d;
+  }
+
+  public static void main(String[] args) throws IOException {
+    Directory dir = new ByteBuffersDirectory();
+    try (IndexWriter writer = new IndexWriter(
+        dir, new IndexWriterConfig(new StandardAnalyzer()))) {
+      writer.addDocument(doc("lucene"));
+      writer.addDocument(doc("lunar"));
+    }
+
+    try (DirectoryReader reader = DirectoryReader.open(dir)) {
+      PrefixQuery query = new PrefixQuery(new Term("title", "lu"));
+      // 强制布尔重写，便于观察展开后的子句
+      query.setRewriteMethod(MultiTermQuery.SCORING_BOOLEAN_REWRITE);
+      Query rewritten = query.rewrite(reader);
+
+      BooleanQuery booleanQuery = (BooleanQuery) rewritten;
+      System.out.println(rewritten.getClass().getSimpleName());
+      System.out.println("clauses=" + booleanQuery.clauses().size());
+    }
+  }
+}</code></pre>
+<pre><code class="language-java">BooleanQuery
+clauses=2</code></pre>
+<p>两个以 lu 开头的词项被枚举出来，变成 BooleanQuery 的两个子句；后续 createWeight 面对的是底层 TermQuery，而不是 PrefixQuery。默认重写策略可能使用常量分数包装，避免把大量词项铺成巨大的 BooleanQuery，但职责相同：先展开，再执行。</p>
+<h3>createWeight：读统计，算 idf</h3>
+<p>IndexSearcher 调用 query.createWeight(searcher, scoreMode, boost)。TermQuery 在这里构建 TermStates，取得 df（包含该词的文档数）与 totalTermFreq，再向 searcher 要 CollectionStatistics，取得 docCount（含该字段的文档数）和 sumTotalTermFreq（字段内词项出现总次数）。BM25 用这些值计算：</p>
+<p><code>idf = log(1 + (docCount - df + 0.5) / (df + 0.5))</code>；<code>avgdl = sumTotalTermFreq / docCount</code>。</p>
+<p>注意两个容易混淆的点：docCount 不是索引总文档数，字段缺失的文档不计入；sumTotalTermFreq 不是不同词项个数，而是所有词项出现次数之和。这些统计在构建 Weight 时读取一次，Scorer 复用它们，所以同一个 Weight 可以服务多个段，每个段只贡献自己的 freq 和 norm。</p>
+<h3>Scorer 与 DISI：按段推进</h3>
+<p>对每个 LeafReaderContext，Weight.scorer(ctx) 返回一个 Scorer；Scorer.iterator() 给出 DocIdSetIterator。它的 docID 单调递增，advance(target) 可以跳过不相关文档。若查询需要位置或跨度验证，Scorer.twoPhaseIterator() 不为空：approximation() 先给候选文档，matches() 再确认。这里的“两阶段”是匹配机制，不是后面的 score/explain。</p>
+<h2>打分与解释：热路径与诊断路径</h2>
+<p>搜索热路径只调用 score()，最终落到 Similarity 的 SimScorer.score(freq, norm)。explain() 是诊断路径：IndexSearcher.explain 重新建 Weight，调用 Weight.explain，重新读取 postings 的 freq 与 norm，生成 Explanation 树。它不参与每次 search 的收集。</p>
+<details>
+<summary>先想 10 秒：explain 的值和 score 一样，能不能直接用 explain 排序？</summary>
+<p>通常能对上，但 explain 为了可读性构造整棵树、重复读取 postings，开销远大于 score。线上排序应使用 score 或 TopDocs；explain 只用于排查“为什么这条排在这里”。</p>
+</details>
+<p>下面用 TermQuery 走一遍端到端流程，并读取同一文档的解释：</p>
+<pre><code class="language-java">import org.apache.lucene.analysis.standard.StandardAnalyzer;
+import org.apache.lucene.document.*;
+import org.apache.lucene.index.*;
+import org.apache.lucene.search.*;
+import org.apache.lucene.store.ByteBuffersDirectory;
+import org.apache.lucene.store.Directory;
+import java.io.IOException;
+
+public class TermQueryWalkthrough {
+  public static void main(String[] args) throws IOException {
+    Directory dir = new ByteBuffersDirectory();
+    // 建一个只有一篇文档的内存索引
+    try (IndexWriter writer = new IndexWriter(
+        dir, new IndexWriterConfig(new StandardAnalyzer()))) {
+      Document doc = new Document();
+      doc.add(new StringField("id", "1", Field.Store.YES));
+      doc.add(new TextField("title", "lucene", Field.Store.YES));
+      writer.addDocument(doc);
+    }
+
+    try (DirectoryReader reader = DirectoryReader.open(dir)) {
+      IndexSearcher searcher = new IndexSearcher(reader);
+      Query query = new TermQuery(new Term("title", "lucene"));
+      TopDocs topDocs = searcher.search(query, 10);
+
+      System.out.println("totalHits=" + topDocs.totalHits.value
+          + ", relation=" + topDocs.totalHits.relation);
+
+      ScoreDoc hit = topDocs.scoreDocs[0];
+      System.out.println("doc=" + hit.doc + ", score=" + hit.score);
+
+      // explain 会重新计算这条文档的分数并展开解释树
+      Explanation explanation = searcher.explain(query, hit.doc);
+      System.out.println(explanation.getValue());
+      System.out.println(explanation);
+    }
+  }
+}</code></pre>
+<pre><code class="language-java">totalHits=1, relation=EQUAL_TO
+doc=0, score=0.13076457
+0.13076457
+0.13076457 = weight(title:lucene in 0) [BM25Similarity], result of:
+  0.13076457 = score(freq=1.0), computed as boost * idf * tf from:
+    0.2876821 = idf, computed as log(1 + (N - n + 0.5) / (n + 0.5)) from:
+      1 = n, number of documents containing [lucene]
+      1 = N, total number of documents with field [title]
+    0.45454544 = tf, computed as freq / (freq + k1 * (1 - b + b * dl / avgdl)) from:
+      1.0 = freq, occurrences of [lucene] within the document
+      1.2 = k1, term saturation parameter
+      0.75 = b, length normalization parameter
+      1.0 = dl, length of field
+      1.0 = avgdl, average length of field</code></pre>
+<p>最外层是总分：boost 为 1，所以它等于 idf 乘 tf。n 等于 1，表示只有一篇文档包含 lucene；N 等于 1，表示 title 字段只有一篇文档，因此 idf 为 0.2877。tf 里的 dl 和 avgdl 都是 1，长度归一化没有额外惩罚，tf 为 1 除以 2.2，约 0.4545，最终得分约 0.1308。</p>
+<p>avgdl 来自 sumTotalTermFreq 除以 docCount；本例两个值都是 1。换成长文档或更罕见的词，idf 与 tf 会变化，但解释树的结构不变：先看 idf 的 N、n，再看 tf 的 freq、k1、b、dl、avgdl。</p>
+<h2>Collector：命中如何变成 TopDocs</h2>
+<h3>TopScoreDocCollector：只留前 N 名</h3>
+<p>IndexSearcher.search(query, n) 按相关性取前 n 条时使用 TopScoreDocCollector。它维护一个大小为 n 的最小堆：堆顶是当前最差的一条，新命中更优才替换。内存只与 n 有关，时间与候选命中数有关。totalHits 不一定是精确值；收集器达到 totalHitsThreshold 后可能提前结束，TotalHits.relation 会告诉你它是 EQUAL_TO 还是 GREATER_THAN_OR_EQUAL_TO。需要精确总数时用 IndexSearcher.count(query)，或显式提高阈值。</p>
+<h3>TotalHitCountCollector：只要数量</h3>
+<p>它不计算相关性，ScoreMode 使用 COMPLETE_NO_SCORES，因此不需要构建 SimScorer，只推进文档号并计数。IndexSearcher.count(query) 内部就走这条路径，适合“有多少条命中”的统计场景。</p>
+<h3>CollectorManager：每个分片一个 Collector</h3>
+<p>CollectorManager 把一个查询拆到多个 leaf slice：每个 slice 调用 newCollector() 得到独立的 Collector，收集完再用 reduce 合并。TopScoreDocCollector 的合并要按分数归并，计数器的合并就是相加。共享 IndexSearcher 时，每个查询仍有自己的 Collector，线程安全靠这个边界保证。</p>
+<h3>一次搜索的完整时序</h3>
+<ol>
+<li>调用 IndexSearcher.search(query, n)，创建 TopScoreDocCollector。</li>
+<li>对查询反复 rewrite，得到稳定的可执行 Query。</li>
+<li>调用 createWeight(query, ScoreMode.COMPLETE, 1.0f)，读取 df、docCount 等统计。</li>
+<li>遍历每个 LeafReaderContext，调用 weight.scorer(ctx)。</li>
+<li>取得 DocIdSetIterator 或 TwoPhaseIterator，按 docID 推进候选文档。</li>
+<li>需要分数时调用 scorer.score()，Collector.collect() 接收命中。</li>
+<li>若有 CollectorManager，各分片 reduce 成一份结果。</li>
+<li>返回 TopDocs，读取 scoreDocs 与 totalHits。</li>
+</ol>
+<h2>易错点</h2>
+<ul>
+<li><strong>错误：</strong>把 TermQuery 当成会走分析器的查询，写 <code>new Term("title", "Lucene")</code>。<strong>纠正：</strong>TermQuery 不分析输入；StandardAnalyzer 建索引时已转小写，查询词也要小写，或改用 QueryParser。</li>
+<li><strong>错误：</strong>把 <code>TopDocs.totalHits.value</code> 当成永远精确。<strong>纠正：</strong>先看 <code>TopDocs.totalHits.relation</code>；达到阈值时它可能是下界，精确计数用 count。</li>
+<li><strong>错误：</strong>认为 IndexSearcher 不能多线程共享。<strong>纠正：</strong>IndexSearcher 本身可共享；只要 IndexReader 在查询期间不关闭，并让每次查询使用自己的 Collector。配置应在共享前固定。</li>
+<li><strong>错误：</strong>认为已有 Searcher 会自动看到新写入的文档。<strong>纠正：</strong>Searcher 看到的是 IndexReader 的快照；要看到新内容，用 DirectoryReader.openIfChanged 打开新 reader，再建新 searcher。</li>
+<li><strong>错误：</strong>把 searchAfter 当成分页 offset。<strong>纠正：</strong>它是基于上一页末尾 ScoreDoc 的游标；每页仍执行查询，排序要有唯一 tie-breaker，且应固定 reader 快照。</li>
+<li><strong>错误：</strong>用 explain 给线上结果打分。<strong>纠正：</strong>explain 会重建 Weight、重读 postings 并构造解释树，只用于诊断；热路径用 score()。</li>
+</ul>
+<h2>一句话记住</h2>
+<p>Query 是可重写的逻辑，Weight 是带统计的执行计划，Scorer 和 DISI 在段内逐篇前进，Collector 把命中收成 TopDocs。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><code>https://lucene.apache.org/core/8_5_1/core/org/apache/lucene/search/package-summary.html</code></li>
+<li><code>https://lucene.apache.org/core/8_5_1/core/org/apache/lucene/search/IndexSearcher.html</code></li>
+<li><code>lucene/core/src/java/org/apache/lucene/search/IndexSearcher.java</code></li>
+<li><code>lucene/core/src/java/org/apache/lucene/search/Weight.java</code></li>
+<li><code>lucene/core/src/java/org/apache/lucene/search/TermQuery.java</code></li>
+<li><code>lucene/core/src/java/org/apache/lucene/search/TopScoreDocCollector.java</code></li>
+</ul>
+<p><!--lucene-series--></p>
+<h2>本系列</h2>
+<ul>
+<li>当前模块：<strong>02 索引与检索流程</strong></li>
+<li>上一篇：<a href="https://www.pingquan.vip/lucene-indexing-pipeline/" target="_blank" rel="noopener">写入流程：从 addDocument 到段文件落盘</a></li>
+<li>下一篇：<a href="https://www.pingquan.vip/lucene-core-data-structures/" target="_blank" rel="noopener">核心数据结构：BlockTree、Postings 与 DocValues</a></li>
+<li>资料归档：<a href="https://www.pingquan.vip/2026/11/03/lucene-archive-guide/" target="_blank" rel="noopener">原始资料归档怎么用</a></li>
+</ul>
+</div>
+    <div class="article-footer"><blockquote class="mt-2x"><ul class="post-copyright list-unstyled">
+      <li class="post-copyright-link hidden-xs"><strong>本文链接：</strong><a href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/lucene/62765/" title="检索流程：从 Query 到 TopDocs">https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/lucene/62765/</a></li>
+      <li class="post-copyright-license"><strong>内容来源：</strong><a href="https://www.pingquan.vip/lucene-search-pipeline/" target="_blank" rel="external">源站原文</a></li>
+      <li class="post-copyright-license"><strong>版权声明：</strong>本文内容整理自一木科技，版权归原作者所有。</li>
+    </ul></blockquote></div>
+  </article>
+  <nav class="bar bar-footer clearfix" data-stick-bottom><div class="bar-inner"><ul class="pager pull-left"><li class="prev"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/lucene/204028/" title="Lucene 资料索引：原始资料归档"><i class="icon icon-angle-left"></i><span>&nbsp;&nbsp;上一篇</span></a></li><li class="next"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/lucene/204883/" title="Lucene 旧版资料提炼：索引文件、查询重写与合并策略"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right"></i></a></li></ul><div class="bar-right"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/lucene/">返回分类列表</a></div></div></nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

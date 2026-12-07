@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>1.4 压缩算法：前缀压缩、VInt、zlib 与 norms | 麒麟科技</title>
+  <meta name="description" content="这篇面向会用 CLucene 2.3.3.4 建索引、想把“空间省在哪”弄清的读者；按直觉、小例子、原理、实战的顺序读。 学完你能做什么 看到 term、posting、norms、字段原文和删除记录，能判断各自属于哪一层。 能解释排序、差值、VInt 为什么常一起出现。 能说出前缀压缩和 norms 量化的代价，而…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="1.4 压缩算法：前缀压缩、VInt、zlib 与 norms">
+  <meta property="og:url" content="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/62199/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇面向会用 CLucene 2.3.3.4 建索引、想把“空间省在哪”弄清的读者；按直觉、小例子、原理、实战的顺序读。 学完你能做什么 看到 term、posting、norms、字段原文和删除记录，能判断各自属于哪一层。 能解释排序、差值、VInt 为什么常一起出现。 能说出前缀压缩和 norms 量化的代价，而…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/62199/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="article:published_time" content="2025-03-08T09:00:00">
+  <meta property="article:modified_time" content="2026-11-23T14:52:42">
+  <meta property="article:author" content="一木科技">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-62199" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/clucene-compression/" target="_blank" rel="noopener" title="源站原文">1.4 压缩算法：前缀压缩、VInt、zlib 与 norms</a></h1>
+      <div class="article-meta">
+        <span class="article-date"><i class="icon icon-calendar-check"></i><time datetime="2025-03-08T09:00:00" itemprop="datePublished">2025-03-08</time></span>
+        <span class="article-category"><i class="icon icon-folder"></i><a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/">clucene</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><span class="article-tag-link-link">CLucene</span> <span class="article-tag-link-link">norms</span> <span class="article-tag-link-link">VInt</span> <span class="article-tag-link-link">zlib</span> <span class="article-tag-link-link">前缀压缩</span> <span class="article-tag-link-link">压缩算法</span></span>
+        <span class="post-comment"><i class="icon icon-link"></i><a class="article-comment-link" href="https://www.pingquan.vip/clucene-compression/" target="_blank" rel="noopener">源站原文</a></span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody"><p><em>这篇面向会用 CLucene 2.3.3.4 建索引、想把“空间省在哪”弄清的读者；按直觉、小例子、原理、实战的顺序读。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>看到 term、posting、norms、字段原文和删除记录，能判断各自属于哪一层。</li>
+<li>能解释排序、差值、VInt 为什么常一起出现。</li>
+<li>能说出前缀压缩和 norms 量化的代价，而不只记“省空间”。</li>
+<li>能把一次写入与一次查询拆成编码、解码和跳块步骤。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/11/62199-opt.webp" alt="先建立直觉：索引为什么要压缩（示意图）" width="1400" height="952" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：索引为什么要压缩</figcaption></figure>
+</p>
+<h2>先建立直觉：索引为什么要压缩</h2>
+<p>索引要装词、文档号、位置和原文，量一大，磁盘和缓存都吃紧。把 term（词项）想成按字母排的卡片：相邻卡片常共享开头；把升序 docID 想成连续快递单号：记间隔更短；把存储字段想成重复措辞的合同：可整体压缩；把删除状态想成座位表：一个空/占标记即可。posting（某词的文档与位置清单）则同时吃“顺序”和“小整数”两种红利。</p>
+<details>
+<summary>先想 10 秒：为什么“差值”通常比原数小？</summary>
+<p>升序 docID 的间隔常远小于原值；VInt 的字节数随数值大小增长，所以差值更容易只占一个 7 位组。极稀疏时间隔仍可能大，但“先变小、再变字节”的思路不变。</p>
+</details>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>下面这段完整 C++ 程序同时演示 VInt（可变字节整数）、公共前缀和差值。</p>
+<pre><code class="language-cpp">#include &lt;cstddef&gt;
+#include &lt;cstdint&gt;
+#include &lt;cstdio&gt;
+#include &lt;iostream&gt;
+#include &lt;string&gt;
+#include &lt;vector&gt;
+
+void writeVInt(std::vector&lt;unsigned char&gt;&amp; out, std::uint32_t value) {
+    while (value &gt;= 0x80u) {
+        out.push_back(static_cast&lt;unsigned char&gt;((value &amp; 0x7fu) | 0x80u));
+        value &gt;&gt;= 7;
+    }
+    out.push_back(static_cast&lt;unsigned char&gt;(value));
+}
+
+std::uint32_t readVInt(const std::vector&lt;unsigned char&gt;&amp; in,
+                       std::size_t&amp; pos) {
+    std::uint32_t value = 0;
+    int shift = 0;
+    while (pos &lt; in.size()) {
+        unsigned char b = in[pos++];
+        value |= static_cast&lt;std::uint32_t&gt;(b &amp; 0x7fu) &lt;&lt; shift;
+        if ((b &amp; 0x80u) == 0) return value;
+        shift += 7;
+    }
+    return value;
+}
+
+std::string commonPrefix(const std::string&amp; a, const std::string&amp; b) {
+    std::size_t n = 0;
+    while (n &lt; a.size() &amp;&amp; n &lt; b.size() &amp;&amp; a[n] == b[n]) ++n;
+    return a.substr(0, n);
+}
+
+int main() {
+    std::vector&lt;unsigned char&gt; bytes;
+    writeVInt(bytes, 300);
+    std::cout &lt;&lt; "300 -&gt;";
+    for (unsigned char b : bytes) {
+        std::printf(" %02x", static_cast&lt;unsigned&gt;(b));
+    }
+    std::cout &lt;&lt; '\n';
+
+    std::size_t pos = 0;
+    std::cout &lt;&lt; "decode=" &lt;&lt; readVInt(bytes, pos) &lt;&lt; '\n';
+
+    std::string prev = "apply", cur = "application";
+    std::string p = commonPrefix(prev, cur);
+    std::cout &lt;&lt; "prefix=\"" &lt;&lt; p &lt;&lt; "\" suffix=\""
+              &lt;&lt; cur.substr(p.size()) &lt;&lt; "\"\n";
+
+    std::vector&lt;std::uint32_t&gt; docs{3, 7, 12, 20};
+    std::uint32_t last = 0;
+    std::cout &lt;&lt; "doc deltas:";
+    for (std::uint32_t d : docs) {
+        std::cout &lt;&lt; ' ' &lt;&lt; (d - last);
+        last = d;
+    }
+    std::cout &lt;&lt; '\n';
+
+    std::vector&lt;std::uint32_t&gt; positions{2, 7, 9};
+    last = 0;
+    std::cout &lt;&lt; "position deltas:";
+    for (std::uint32_t position : positions) {
+        std::cout &lt;&lt; ' ' &lt;&lt; (position - last);
+        last = position;
+    }
+    std::cout &lt;&lt; '\n';
+}</code></pre>
+<p>预期输出：</p>
+<pre><code class="language-cpp">300 -&gt; ac 02
+decode=300
+prefix="appl" suffix="ication"
+doc deltas: 3 4 5 8
+position deltas: 2 5 2</code></pre>
+<p><code>ac 02</code> 说明 300 被拆成两个 7 位组，低组先出；<code>appl</code> 是相邻词的公共开头；<code>3、4、5、8</code> 与 <code>2、5、2</code> 则是把绝对值改记间隔。换成 CLucene 的流程，词典由 <code>TermInfosWriter</code> 存前缀，posting 由 <code>IndexOutput::writeVInt</code> 写小整数，需要保存原文的字段用 <code>Field::STORE_COMPRESS</code>。</p>
+</p>
+<h2>再往下看：五处省空间机制怎么工作</h2>
+<h3>词典：只追加“新尾巴”</h3>
+<p><code>TermInfosWriter</code> 写新 term 时，先求与上一个 term 的公共前缀，再写前缀长度、后缀长度、后缀字符和 fieldNumber（字段编号）。<code>apply</code> 后写 <code>application</code>，只记 <code>appl</code> 与 <code>ication</code>。前提是词典按 term 文本排序，否则相邻词不共享开头。代价是后词依赖前词，词典通常只能顺序解码。</p>
+<h3>posting：差值负责变小，VInt 负责少占字节</h3>
+<p>posting 里，docID 存当前值减上一个值，位置存同一文档内相邻位置的差。单调序列因此变成小整数；词频也走 VInt。VInt 每 7 位一组，低 7 位先写，最高位为 1 表示后面还有字节。skip list（跳块目录）也存差值，并记 docFreq 与 skipOffset；查询可先按 offset 跳过整块 posting。</p>
+<h3>norms：把长度因子压成一个字节</h3>
+<p>每个文档的每个字段只留 1 字节 norms（长度归一化数据）。<code>Similarity::encodeNorm</code> 把长度因子量化成字节，读时近似还原，损失少量精度但省空间。<code>INDEX_NONORMS</code> 可完全关闭它。</p>
+<details>
+<summary>先想 10 秒：norms 为什么不保存完整浮点因子？</summary>
+<p>长度因子主要影响评分的细微排序，少量量化误差通常可接受；每文档每字段固定 1 字节，比存更宽的数值省。无需长度参与评分时可直接关闭。</p>
+</details>
+<h3>字段值：zlib 只负责保存的原文</h3>
+<p>字段被设为 <code>Field::STORE_COMPRESS</code> 时，<code>FieldsWriter::compress</code> 用 zlib 的 deflate 无损压缩存储值；<code>FieldsReader</code> 负责解压。它不改词典，也不改 posting。</p>
+<h3>复合文件与删除位图：打包和状态表</h3>
+<p>复合文件 <code>.cfs</code> 把多个段文件打包，<code>.cfx</code> 存包内偏移，减少文件句柄和目录项，不是内容再压一遍。删除位图 <code>.del</code> 每文档 1 bit，比删除列表省空间，也便于按文档号随机判断。</p>
+</p>
+<h2>对比：谁在压缩，谁在打包</h2>
+<p>最需要分清的是：词典、posting、字段原文是三件不同的事；删除位图和复合文件又各自独立。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>词典前缀</th>
+<th>posting</th>
+<th>norms</th>
+<th>字段值</th>
+<th>删除位图</th>
+<th>复合文件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>作用对象</td>
+<td>term 字符串</td>
+<td>docID、freq、位置</td>
+<td>长度归一化因子</td>
+<td>存储字段原文</td>
+<td>删除状态</td>
+<td>多个段文件</td>
+</tr>
+<tr>
+<td>写入动作</td>
+<td>TermInfosWriter 记公共前缀、后缀、fieldNumber</td>
+<td>writeVInt 写差值或小整数；skip list 记 docFreq、skipOffset</td>
+<td>encodeNorm 量化成 1 字节</td>
+<td>FieldsWriter::compress 调 zlib deflate</td>
+<td>.del 每文档写 1 bit</td>
+<td>.cfs 打包，.cfx 记偏移</td>
+</tr>
+<tr>
+<td>读取动作</td>
+<td>顺序依赖前一词拼回</td>
+<td>readVInt 后累加差值；可按 skipOffset 跳块</td>
+<td>近似还原长度因子</td>
+<td>FieldsReader 解压</td>
+<td>按文档号查 bit</td>
+<td>按偏移定位包内文件</td>
+</tr>
+<tr>
+<td>主要收益</td>
+<td>相邻词不重存开头</td>
+<td>小整数少占字节</td>
+<td>每文档每字段固定 1 字节</td>
+<td>原文体积变小</td>
+<td>每文档 1 bit，随机判断</td>
+<td>少文件句柄和目录项</td>
+</tr>
+<tr>
+<td>代价或边界</td>
+<td>词典不能随机跳词</td>
+<td>解码有 CPU 开销</td>
+<td>有精度损失</td>
+<td>压缩/解压有开销</td>
+<td>需维护位图</td>
+<td>不是内容压缩</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：词典省前缀，posting 省差值，原文用 deflate，删除用位图。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>写入侧</th>
+<th>查询侧</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>词典</td>
+<td>TermInfosWriter 写公共前缀、后缀与 fieldNumber</td>
+<td>沿词典顺序解码，依赖前一个 term 拼回文本</td>
+</tr>
+<tr>
+<td>posting</td>
+<td>writeVInt 写 docID 差值、freq、位置差值；skip list 记 docFreq 与 skipOffset</td>
+<td>readVInt 解码后累加差值；用 skipOffset 跳过整块</td>
+</tr>
+<tr>
+<td>norms</td>
+<td>Similarity::encodeNorm 量化成 1 字节</td>
+<td>近似还原长度归一化因子</td>
+</tr>
+<tr>
+<td>字段值</td>
+<td>Field::STORE_COMPRESS 交给 FieldsWriter::compress 做 zlib deflate</td>
+<td>FieldsReader 解压后返回原文</td>
+</tr>
+<tr>
+<td>删除与打包</td>
+<td>.del 每文档写 1 bit；.cfs 打包段文件，.cfx 记偏移</td>
+<td>按文档号查删除 bit；按偏移定位包内文件</td>
+</tr>
+</tbody>
+</table>
+<p>写入端编码与量化，查询端解码与累加。</p>
+</p>
+<h2>实战：写入与查询走一遍</h2>
+<p>写入时，term 排序后由 <code>TermInfosWriter</code> 写前缀链；posting 把 docID 差、freq、位置差交给 VInt，并生成 skip list；norms 量化，<code>STORE_COMPRESS</code> 字段交 zlib，删除只翻 <code>.del</code> 的 bit，段文件可装进 <code>.cfs</code>。查询时，词典顺序还原 term，按 posting 偏移进入，借 skip list 跳块，用 <code>readVInt</code> 解差值并累加 docID/位置；评分读 norms，取原文由 <code>FieldsReader</code> 解压，最后用删除 bit 过滤。</p>
+</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>错：</strong>前缀压缩也压 posting。<strong>对：</strong>它只作用于按文本排序的词典；posting 靠 VInt 与差值。</li>
+<li><strong>错：</strong><code>.cfs</code> 是一种更强的 zlib。<strong>对：</strong><code>.cfs</code> 只是打包段文件，<code>.cfx</code> 记偏移；字段值压缩才由 zlib 负责。</li>
+<li><strong>错：</strong>norms 还原值和原始长度完全一样。<strong>对：</strong>它被量化成 1 字节，是有损近似。</li>
+<li><strong>错：</strong>前缀压缩的词典能像数组一样随机跳到某个 term。<strong>对：</strong>后词依赖前词，通常必须顺序解码。</li>
+</ul>
+</p>
+<h2>再深入一点：空间、CPU 与精度的取舍</h2>
+<p>空间并非白赚：词典前缀压缩破坏随机跳词，VInt 增加逐字节判断与累加的 CPU 开销，norms 量化牺牲少量精度；zlib 对短字段未必划算。排序仍是前缀压缩的前提，skip list 只能帮助跳过 posting 块，不能省略词典的顺序解码。</p>
+</p>
+<h2>一句话记住</h2>
+<blockquote><p>词典省前缀，posting 省差值，原文用 deflate，删除用位图。</p></blockquote>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/language/operator_arithmetic" rel="noopener nofollow" target="_blank">cppreference 中文：算术运算符（含位运算）</a>，理解 VInt 中的掩码与移位。</li>
+<li><a href="https://zh.cppreference.com/w/cpp/io/basic_streambuf" rel="noopener nofollow" target="_blank">cppreference 中文：basic_streambuf</a>，理解底层读写与偏移定位。</li>
+</ul>
+<p><!--wap-refs--></p>
+<h2>参考资料</h2>
+<ul class="ref-list">
+<li><a href="https://zh.cppreference.com/w/cpp/language/operator_arithmetic" target="_blank" rel="noopener nofollow">在 cppreference 查看</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/io/basic_streambuf" target="_blank" rel="noopener nofollow">在 cppreference 查看</a></li>
+</ul>
+<p><!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/clucene-sorting/" target="_blank" rel="noopener">1.5 排序：相关度、字段排序与 Top-N</a></li>
+<li><a href="https://www.pingquan.vip/clucene-data-structures/" target="_blank" rel="noopener">1.3 数据结构：词典、posting、跳表与堆</a></li>
+<li><a href="https://www.pingquan.vip/clucene-index-search-flow/" target="_blank" rel="noopener">1.2 索引与检索流程：从 Document 到 posting</a></li>
+</ul>
+</div>
+    <div class="article-footer"><blockquote class="mt-2x"><ul class="post-copyright list-unstyled">
+      <li class="post-copyright-link hidden-xs"><strong>本文链接：</strong><a href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/62199/" title="1.4 压缩算法：前缀压缩、VInt、zlib 与 norms">https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/62199/</a></li>
+      <li class="post-copyright-license"><strong>内容来源：</strong><a href="https://www.pingquan.vip/clucene-compression/" target="_blank" rel="external">源站原文</a></li>
+      <li class="post-copyright-license"><strong>版权声明：</strong>本文内容整理自一木科技，版权归原作者所有。</li>
+    </ul></blockquote></div>
+  </article>
+  <nav class="bar bar-footer clearfix" data-stick-bottom><div class="bar-inner"><ul class="pager pull-left"><li class="prev"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/62201/" title="1.5 排序：相关度、字段排序与 Top-N"><i class="icon icon-angle-left"></i><span>&nbsp;&nbsp;上一篇</span></a></li><li class="next"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/62197/" title="1.3 数据结构：词典、posting、跳表与堆"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right"></i></a></li></ul><div class="bar-right"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/">返回分类列表</a></div></div></nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>1.14 运维与调优：内存、合并、锁与备份 | 麒麟科技</title>
+  <meta name="description" content="写给正在维护 CLucene 2.3.3.4 索引的 C++ 开发者：按“先看懂、再调参、最后做运维”的顺序读，先保稳定，再提吞吐。 学完你能做什么 说清 RAM buffer、maxBufferedDocs、mergeFactor、maxFieldLength 和复合文件各自改变什么。 给批量导入写出一组可解释的参…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="1.14 运维与调优：内存、合并、锁与备份">
+  <meta property="og:url" content="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/62219/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="写给正在维护 CLucene 2.3.3.4 索引的 C++ 开发者：按“先看懂、再调参、最后做运维”的顺序读，先保稳定，再提吞吐。 学完你能做什么 说清 RAM buffer、maxBufferedDocs、mergeFactor、maxFieldLength 和复合文件各自改变什么。 给批量导入写出一组可解释的参…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/62219/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="article:published_time" content="2025-05-17T09:00:00">
+  <meta property="article:modified_time" content="2026-11-23T14:52:40">
+  <meta property="article:author" content="一木科技">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-62219" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/clucene-ops/" target="_blank" rel="noopener" title="源站原文">1.14 运维与调优：内存、合并、锁与备份</a></h1>
+      <div class="article-meta">
+        <span class="article-date"><i class="icon icon-calendar-check"></i><time datetime="2025-05-17T09:00:00" itemprop="datePublished">2025-05-17</time></span>
+        <span class="article-category"><i class="icon icon-folder"></i><a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/">clucene</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><span class="article-tag-link-link">CLucene</span> <span class="article-tag-link-link">备份</span> <span class="article-tag-link-link">性能调优</span> <span class="article-tag-link-link">段合并</span> <span class="article-tag-link-link">运维</span></span>
+        <span class="post-comment"><i class="icon icon-link"></i><a class="article-comment-link" href="https://www.pingquan.vip/clucene-ops/" target="_blank" rel="noopener">源站原文</a></span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody"><p><em>写给正在维护 CLucene 2.3.3.4 索引的 C++ 开发者：按“先看懂、再调参、最后做运维”的顺序读，先保稳定，再提吞吐。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>说清 RAM buffer、maxBufferedDocs、mergeFactor、maxFieldLength 和复合文件各自改变什么。</li>
+<li>给批量导入写出一组可解释的参数，并指出内存、句柄和磁盘代价。</li>
+<li>用段数、flush 次数、merge 耗时、P99（99% 请求的延迟）与文件句柄数定位瓶颈。</li>
+<li>安全处理残留锁、不一致备份和索引损坏，给出恢复清单。</li>
+</ul>
+</p>
+<h2>先建立直觉：索引像不断装订的草稿本</h2>
+<p>把 <code>IndexWriter</code> 想成编辑：新文档先放进草稿筐，也就是 <strong>RAM buffer</strong>；草稿攒够或内存触线，就装订成一本只读小册子，也就是 <strong>segment</strong>。查询要逐本翻，册子越多越慢；<strong>merge</strong> 把几本合成一本，<code>mergeFactor</code> 决定每次拿几本。目录里的 <code>segments</code> 像总目录，<code>write.lock</code> 像唯一的登记窗口。</p>
+<details>
+<summary>先想 10 秒：为什么“写完立刻 cp”可能备份出坏索引？</summary>
+<p>因为 writer 还在改文件。总目录可能指向新段，而旧段尚未复制完；反过来也可能复制到旧目录加新文件。只有提交点让元数据指向稳定的一组段，复制才有意义。</p>
+</details>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>先从一个能观察的起点开始：批量导入把内存缓冲设到 64MB，再给文档数阈值；两者都有效时按先到者触发 flush，但至少要留一个正阈值。下面五个开关一起出现，接口名按 2.3.x 写，批次与字段长度按项目替换。</p>
+<pre><code class="language-cpp">#include "CLucene/StdHeader.h"
+#include "CLucene/index/IndexWriter.h"
+#include "CLucene/document/Document.h"
+#include "CLucene/document/Field.h"
+#include "CLucene/analysis/standard/StandardAnalyzer.h"
+#include &lt;iostream&gt;
+
+using namespace lucene::index;
+using namespace lucene::document;
+using namespace lucene::analysis::standard;
+
+int main() {
+    IndexWriter writer("index", new StandardAnalyzer(), true);
+
+    writer.setRAMBufferSizeMB(64.0);
+    writer.setMaxBufferedDocs(20000);
+    writer.setMergeFactor(20);
+    writer.setMaxFieldLength(50000);
+    writer.setUseCompoundFile(true);
+
+    for (int i = 0; i &lt; 50000; ++i) {
+        Document doc;
+        doc.add(*_CLNEW Field(_T("body"), _T("bulk import sample body"),
+                              Field::STORE_NO | Field::INDEX_TOKENIZED));
+        writer.addDocument(&amp;doc);
+    }
+
+    writer.close();
+    std::cout &lt;&lt; "docs=50000 ramMB=64 mergeFactor=20 maxFieldLength=50000 compound=1
+";
+    return 0;
+}</code></pre>
+<p><strong>预期输出：</strong><code>docs=50000 ramMB=64 mergeFactor=20 maxFieldLength=50000 compound=1</code></p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/11/62219-opt.webp" alt="再往下看：一次写入怎样变成可查询索引（示意图）" width="1400" height="854" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：再往下看：一次写入怎样变成可查询索引</figcaption></figure>
+</p>
+<h2>再往下看：一次写入怎样变成可查询索引</h2>
+<p>分析器把字段切成 <strong>term</strong>（可检索的最小词项），倒排表（term 到文档的映射）先在内存增长。flush 把当前批次写成不可变 segment，并更新总目录；删除大多只是标记，数据仍占空间。</p>
+<p>查询会扫多个段再归并结果，所以段多不只是文件多，还会抬高 reader（索引读取器）、句柄与调度成本。merge 读取旧段、写出新段，最后切换元数据并回收旧段，峰值磁盘要容纳两代段。提交（<code>commit</code>；若封装用 <code>close</code> 收尾，则以它成功完成为准）把总目录指向稳定快照。</p>
+<details>
+<summary>先想 10 秒：mergeFactor 调大，为什么查询可能更快、写入反而更慢？</summary>
+<p>每次合并拿更多段，最终段数下降，查询翻的册子少；但单次 merge 读写的数据更多、耗时更长，写延迟和磁盘峰值都会上升。调小则合并频繁。应按真实批量与查询 P99 实测。</p>
+</details>
+</p>
+<h2>对比：调参到底在换什么</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>RAM buffer</th>
+<th>maxBufferedDocs</th>
+<th>mergeFactor</th>
+<th>maxFieldLength</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>控制什么</td>
+<td>内存字节阈值</td>
+<td>文档条数阈值</td>
+<td>每次合并参与的段数</td>
+<td>单字段 token 数上限</td>
+</tr>
+<tr>
+<td>起点</td>
+<td>16MB</td>
+<td>有默认值；与 RAM 至少开一个</td>
+<td>10</td>
+<td>有保护上限</td>
+</tr>
+<tr>
+<td>调大</td>
+<td>flush 少，段更大</td>
+<td>多攒文档再落段</td>
+<td>段少、合并少，单次更大</td>
+<td>长正文更完整</td>
+</tr>
+<tr>
+<td>调小</td>
+<td>频繁 flush，小段多</td>
+<td>频繁落段，查询变慢</td>
+<td>合并频繁，写放大</td>
+<td>更早截断，可能丢召回</td>
+</tr>
+<tr>
+<td>边界</td>
+<td>进程内存与 merge 峰值</td>
+<td>与 RAM 谁先到谁触发</td>
+<td>写延迟与 2 倍磁盘峰值</td>
+<td>索引膨胀，需上游截断</td>
+</tr>
+</tbody>
+</table>
+<p><strong>口诀：</strong>多给内存少 flush，合并参数护查询；提交之后再冻结，整个目录做备份。</p>
+</p>
+<h2>实战：批量导入与备份的检查顺序</h2>
+<ol>
+<li>先记基线：段数、每段文档数、删除比例、flush 次数、merge 耗时、查询 P99、打开的 reader 数。</li>
+<li>批量导入先加 RAM 与文档阈值（<code>maxBufferedDocs</code>）；一次只改一个参数，给进程留足内存余量，C++ 进程也会吃内存。</li>
+<li>按写入批量与查询延迟调 <code>mergeFactor</code>；不要只盯导入总时长。</li>
+<li>超长字段先在上游截断，再设 <code>maxFieldLength</code>；段多或文件系统慢时开 <code>setUseCompoundFile(true)</code>，接受一点打开成本。</li>
+<li>暂停写入，等 <code>close</code>/<code>commit</code> 成功，再复制整个索引目录，务必包含 <code>segments</code> 与它引用的段文件；写入中直接 <code>cp</code> 可能拿到混合快照。</li>
+<li>保留最近可用备份和可重放源数据；索引损坏优先重建，不手改二进制文件。</li>
+</ol>
+</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>错：</strong>崩溃后看到 <code>write.lock</code> 就直接删。<strong>对：</strong>先用 <code>ps</code>/<code>lsof</code> 确认没有写进程持有索引，再通过锁接口或确认后清理；盲删可能让两个写者同时改坏索引。</li>
+<li><strong>错：</strong>把 RAM 缓冲和 <code>maxBufferedDocs</code> 都关掉。<strong>对：</strong>至少保留一个正阈值；两者都开时注意先到者触发。</li>
+<li><strong>错：</strong>把 <code>mergeFactor</code> 拉到很大来求“少合并”。<strong>对：</strong>单次合并更大，写延迟、磁盘峰值更明显；调整后看 P99 与 merge 耗时。</li>
+<li><strong>错：</strong>只看段数，不看文件句柄。<strong>对：</strong>每段一组文件，开复合文件可降 fd；持续监控 <code>ulimit -n</code> 与 <code>lsof</code>。</li>
+<li><strong>错：</strong>把 <code>maxFieldLength</code> 设得极大来“保证完整”。<strong>对：</strong>按业务截断，否则长字段会让内存和索引一起膨胀。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>观察指标</th>
+<th>异常信号</th>
+<th>优先动作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>段结构</td>
+<td>段数、每段文档数、删除比例</td>
+<td>长期段多，删除比例高</td>
+<td>评估 mergeFactor；删除多时考虑合并或重建</td>
+</tr>
+<tr>
+<td>写入</td>
+<td>flush 次数、merge 耗时</td>
+<td>flush 频繁，merge 峰值很长</td>
+<td>增 RAM 或文档阈值，调整单批大小</td>
+</tr>
+<tr>
+<td>查询</td>
+<td>查询 P99、打开的 reader 数</td>
+<td>P99 上升，reader 数偏多</td>
+<td>减少段数，检查 reader 是否及时释放</td>
+</tr>
+<tr>
+<td>资源</td>
+<td>fd 数、ulimit -n、磁盘余量</td>
+<td>接近句柄上限，余量不足 2 倍</td>
+<td>开启 compound，扩容句柄与磁盘</td>
+</tr>
+<tr>
+<td>一致性</td>
+<td>备份时间点、segments 完整性</td>
+<td>备份跨写入，段文件缺失</td>
+<td>冻结写入后重备；损坏时优先重建</td>
+</tr>
+</tbody>
+</table>
+<p><strong>口诀：</strong>先看段，再看 flush；句柄和磁盘留余量，备份只认提交后的完整目录。</p>
+</p>
+<h2>再深入一点：句柄、磁盘与可观测性</h2>
+<p>复合文件把一组文件打包成一个，主要价值是降句柄，适合段多或文件系统慢的场景；代价是打开时多一点解包成本。段多时，打开的 reader 还会把旧段“钉住”，让空间回收延后；所以 reader 数要和段数一起看。</p>
+<p>merge 期间新旧段并存，磁盘至少按两倍索引大小预留。监控至少覆盖：段数、每段文档数、删除比例、flush 次数、merge 耗时、查询 P99、打开的 reader 数；再用 <code>ulimit -n</code> 和 <code>lsof</code> 看 fd。删除比例高时，评估合并或重建，别只加机器。</p>
+</p>
+<h2>一句话记住</h2>
+<p><strong>多给内存少 flush，调好合并护查询；提交后冻结再备份，清锁之前先确认。</strong></p>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/" rel="noopener nofollow" target="_blank">C++ 中文参考：资源管理与文件句柄基础</a></li>
+</ul>
+<p><!--wap-refs--></p>
+<h2>参考资料</h2>
+<ul class="ref-list">
+<li><a href="https://zh.cppreference.com/w/cpp/" target="_blank" rel="noopener nofollow">在 cppreference 查看</a></li>
+</ul>
+<p><!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/clucene-refs/" target="_blank" rel="noopener">1.15 参考资料地图：源码、文档与阅读顺序</a></li>
+</ul>
+</div>
+    <div class="article-footer"><blockquote class="mt-2x"><ul class="post-copyright list-unstyled">
+      <li class="post-copyright-link hidden-xs"><strong>本文链接：</strong><a href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/62219/" title="1.14 运维与调优：内存、合并、锁与备份">https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/62219/</a></li>
+      <li class="post-copyright-license"><strong>内容来源：</strong><a href="https://www.pingquan.vip/clucene-ops/" target="_blank" rel="external">源站原文</a></li>
+      <li class="post-copyright-license"><strong>版权声明：</strong>本文内容整理自一木科技，版权归原作者所有。</li>
+    </ul></blockquote></div>
+  </article>
+  <nav class="bar bar-footer clearfix" data-stick-bottom><div class="bar-inner"><ul class="pager pull-left"><li class="prev"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/62221/" title="1.15 参考资料地图：源码、文档与阅读顺序"><i class="icon icon-angle-left"></i><span>&nbsp;&nbsp;上一篇</span></a></li><li class="next"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/62201/" title="1.5 排序：相关度、字段排序与 Top-N"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right"></i></a></li></ul><div class="bar-right"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/">返回分类列表</a></div></div></nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

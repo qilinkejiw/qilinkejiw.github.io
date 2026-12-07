@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>1.5 排序：相关度、字段排序与 Top-N | 麒麟科技</title>
+  <meta name="description" content="这篇写给已经能用 CLucene 2.3.3.4 搜出结果、却总被「这条为什么排第一」「翻到第几百页就卡死」绊住的同学；建议按「直觉 → 用法 → 原理 → 进阶」的顺序读，代码可以边看边改。 学完你能做什么 能估算一次查询里某篇文档的大致 score，并说清 tf、idf、lengthNorm、boost 各管什么…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="1.5 排序：相关度、字段排序与 Top-N">
+  <meta property="og:url" content="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/62201/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇写给已经能用 CLucene 2.3.3.4 搜出结果、却总被「这条为什么排第一」「翻到第几百页就卡死」绊住的同学；建议按「直觉 → 用法 → 原理 → 进阶」的顺序读，代码可以边看边改。 学完你能做什么 能估算一次查询里某篇文档的大致 score，并说清 tf、idf、lengthNorm、boost 各管什么…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/62201/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="article:published_time" content="2025-03-08T09:00:00">
+  <meta property="article:modified_time" content="2026-11-23T14:52:42">
+  <meta property="article:author" content="一木科技">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-62201" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/clucene-sorting/" target="_blank" rel="noopener" title="源站原文">1.5 排序：相关度、字段排序与 Top-N</a></h1>
+      <div class="article-meta">
+        <span class="article-date"><i class="icon icon-calendar-check"></i><time datetime="2025-03-08T09:00:00" itemprop="datePublished">2025-03-08</time></span>
+        <span class="article-category"><i class="icon icon-folder"></i><a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/">clucene</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><span class="article-tag-link-link">CLucene</span> <span class="article-tag-link-link">FieldCache</span> <span class="article-tag-link-link">TF-IDF</span> <span class="article-tag-link-link">Top-N</span> <span class="article-tag-link-link">排序</span></span>
+        <span class="post-comment"><i class="icon icon-link"></i><a class="article-comment-link" href="https://www.pingquan.vip/clucene-sorting/" target="_blank" rel="noopener">源站原文</a></span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody"><p><em>这篇写给已经能用 CLucene 2.3.3.4 搜出结果、却总被「这条为什么排第一」「翻到第几百页就卡死」绊住的同学；建议按「直觉 → 用法 → 原理 → 进阶」的顺序读，代码可以边看边改。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能估算一次查询里某篇文档的大致 score，并说清 tf、idf、lengthNorm、boost 各管什么。</li>
+<li>能用 Sort + SortField 按字符串、整数、浮点字段排序，并判断这次排序会不会吃内存。</li>
+<li>能解释 Top-N 堆为什么让「取前 20 条」很便宜、让「翻到第 10000 条」很贵。</li>
+<li>能给分页补上 docID 兜底，避免同分时刻结果来回抖。</li>
+<li>能判断多值字段、缺失值这类边界该在引擎里解决还是在应用层解决。</li>
+</ul>
+</p>
+<h2>先建立直觉：把搜索排序想成一场评委打分</h2>
+<p>设想你在选「最该排前面的 10 条结果」。评委只看三件事：这个词在这篇文档里出现了几次（词频）、这个词在整个索引里稀不稀罕（逆文档频率）、这篇文档本身有多长（长度归一化）。稀罕词的一票更值钱；长文档因为「什么词都沾一点」，会被打折。</p>
+<p>这就是 TF-IDF 的直觉。<strong>score 是相对分</strong>：它只在同一套查询条件下可比，不是「这条结果值 0.87 分」的绝对质量。</p>
+<details>
+<summary>先想 10 秒：一篇 4 个词、命中 3 次的文档，一定比一篇 100 个词、命中 1 次的文档分高吗？</summary>
+<p>大概率是，但不是因为「命中次数多」。前者 tf=√3≈1.73、lengthNorm=1/4 开根=0.5，约 0.87；后者 tf=1、lengthNorm=1/10=0.1，约 0.10。要追平，那篇 100 词的文档得命中七十多次。<strong>长文档必须真的更相关，才排得上来。</strong></p>
+</details>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>不传 Sort 时，CLucene 走的就是相关度排序。下面这段程序建一个只有 3 篇文档的索引，打印命中顺序和分数：</p>
+<pre><code class="language-cpp">#include "CLucene/StdHeader.h"
+#include "CLucene.h"
+
+using namespace lucene::analysis::standard;
+using namespace lucene::document;
+using namespace lucene::index;
+using namespace lucene::queryParser;
+using namespace lucene::search;
+
+int main() {
+    StandardAnalyzer analyzer;
+    IndexWriter writer(_T("idx"), &amp;analyzer, true);   // true = 覆盖重建
+
+    const TCHAR* body[3] = {
+        _T("heap sort heap heap"),   // heap 出现 3 次，共 4 个词元
+        _T("heap sort"),             // heap 出现 1 次，共 2 个词元
+        _T("field cache sort")       // 不含 heap
+    };
+    for (int i = 0; i &lt; 3; ++i) {
+        Document doc;
+        doc.add(*_CLNEW Field(_T("body"), body[i],
+                Field::STORE_YES | Field::INDEX_TOKENIZED));
+        writer.addDocument(&amp;doc);
+    }
+    writer.close();
+
+    IndexSearcher searcher(_T("idx"));
+    QueryParser parser(_T("body"), &amp;analyzer);
+    Query* q = parser.parse(_T("heap"));
+    Hits* hits = searcher.search(q);          // 不传 Sort = 按 score 降序
+    for (int i = 0; i &lt; hits-&gt;length(); ++i)
+        _tprintf(_T("doc %d  score %.3f\n"), (int)hits-&gt;id(i), hits-&gt;score(i));
+    _CLDELETE(hits);
+    searcher.close();
+    return 0;
+}</code></pre>
+<p>预期输出（顺序固定，小数末位可能随分析器微调）：</p>
+<pre><code>doc 0  score 0.866
+doc 1  score 0.707</code></pre>
+<p>第 3 篇压根没命中，自然不会出现。注意第 2 篇虽然只出现一次，分数并没小到「可以忽略」——这正是下面要讲的公式在起作用。</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/11/62201-opt.webp" alt="再往下看：分数与顺序是怎么算出来的（示意图）" width="1400" height="812" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：再往下看：分数与顺序是怎么算出来的</figcaption></figure>
+</p>
+<h2>再往下看：分数与顺序是怎么算出来的</h2>
+<p>CLucene 2.3.3.4 的默认打分器是 <strong>DefaultSimilarity</strong>，它是 TF-IDF 家族，不是 BM25。它的四个因子分工如下：</p>
+<ul>
+<li><strong>tf = √freq</strong>：词频开方，压缩「刷词」带来的收益。</li>
+<li><strong>idf = log(numDocs/(docFreq+1)) + 1</strong>：词越稀罕越值钱；加 1 保证分不为负。</li>
+<li><strong>lengthNorm = 1/√numTerms</strong>：字段分词后的词元总数越多，单项命中越被稀释。</li>
+<li><strong>queryNorm</strong>：只用来让不同查询之间大致可比，同一查询内不改变名次。</li>
+</ul>
+<p>把上面例子里「heap」套进去：它在 3 篇文档中出现于 2 篇，idf = log(3/3)+1 = 1，所以分数只剩 tf × lengthNorm：doc 0 是 1.732×0.5 ≈ 0.866，doc 1 是 1×0.707 ≈ 0.707，与输出对得上。</p>
+<p>分数还会乘上 <strong>boost</strong>：文档 boost、字段 boost、查询子句 boost 三者相乘。索引期写进 norms 的那部分（比如 lengthNorm）是固定的，查询期参与的（比如 queryNorm）每次重算。</p>
+<p>取结果这一步则完全不用打分器：<strong>IndexSearcher 维护一个大小为 N 的堆</strong>（HitQueue），新文档只要比堆顶好就替换堆顶。所以「取前 20 条」的开销是「遍历全部命中 × log N」，而不是「全部排序」。</p>
+<details>
+<summary>先想 10 秒：为什么「取前 20 条」比「取全部再切 20 条」便宜这么多？</summary>
+<p>因为堆里永远只有 20 个元素。无论命中 1 万条还是 100 万条，候选集合的大小都是常数，多出来的成本只是每来一条做一次「比堆顶」的 O(log N) 比较；而全排序要把所有命中的文档一起排，内存和时间都随命中数线性甚至更多增长。</p>
+</details>
+</p>
+<h2>对比：三种排序方式怎么选</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>相关度排序</th>
+<th>单字段排序</th>
+<th>多级排序</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>排序键来源</td>
+<td>score</td>
+<td>FieldCache 里该字段的值</td>
+<td>多个 SortField 依次比较</td>
+</tr>
+<tr>
+<td>是否要传 Sort</td>
+<td>不需要</td>
+<td>需要</td>
+<td>需要</td>
+</tr>
+<tr>
+<td>主要开销</td>
+<td>打分 + 维护堆</td>
+<td>首次把字段读进内存</td>
+<td>内存 + 多次比较</td>
+</tr>
+<tr>
+<td>同值时稳定性</td>
+<td>不稳定</td>
+<td>不稳定</td>
+<td>补 docID 后稳定</td>
+</tr>
+<tr>
+<td>典型场景</td>
+<td>搜索框默认结果</td>
+<td>价格、时间、状态</td>
+<td>先字段后相关度</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：要相关度就别传 Sort，要字段先算内存账，要稳定就把 docID 排最后。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>SortField::STRING</th>
+<th>SortField::INT</th>
+<th>SortField::FLOAT</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>索引期要求</td>
+<td>字段不分词写入</td>
+<td>字段不分词写入</td>
+<td>字段不分词写入</td>
+</tr>
+<tr>
+<td>FieldCache 如何取值</td>
+<td>直接按词元文本比较</td>
+<td>把文本解析成整数</td>
+<td>把文本解析成浮点数</td>
+</tr>
+<tr>
+<td>典型用途</td>
+<td>分类、状态、标题</td>
+<td>价格、库存、年份</td>
+<td>评分、距离、权重</td>
+</tr>
+<tr>
+<td>注意点</td>
+<td>大小写与编码影响顺序</td>
+<td>用分词字段会解析失败</td>
+<td>小数存在精度误差</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：能排序的字段，一定是「不分词 + 类型明确」的字段。</p>
+</p>
+<h2>实战：字段排序、Top-N 与深分页</h2>
+<p>字段排序的前提是「这个字段的值能被批量读出来」。FieldCache 做的就是这件事：第一次按某字段排序时，把该字段在所有文档里的值读进一个内存数组，之后比较只在内存里进行，不用再回 .fdt 取原始字段。代价是字段基数大（大量不同取值）时内存占用明显上升。</p>
+<pre><code class="language-cpp">// 建索引时：价格要"不分词"，FieldCache 才解析得出整数
+doc.add(*_CLNEW Field(_T("price"), _T("128"),
+        Field::STORE_YES | Field::INDEX_UNTOKENIZED));
+
+// 查询时：按价格升序取前 10 条
+Sort sort;
+SortField byPrice(_T("price"), SortField::INT, false);   // 末位参数 false = 升序
+sort.setSort(&amp;byPrice);
+Hits* hits = searcher.search(q, &amp;sort);
+for (int i = 0; i &lt; hits-&gt;length(); ++i)
+    _tprintf(_T("rank %d -> doc %d\n"), i, (int)hits-&gt;id(i));</code></pre>
+<p>预期输出（按价格从小到大）：</p>
+<pre><code>rank 0 -> doc 2
+rank 1 -> doc 1
+rank 2 -> doc 0</code></pre>
+<p>这里要注意两点：<strong>传了 Sort 就默认不再按 score 排</strong>，此时 hits-&gt;score(i) 已经没有排序意义；想「先按价格、再按相关度」，必须在 Sort 里显式再加一个针对分数的 SortField。</p>
+<p>分页则是同一套堆的延伸：要第 from 条开始的 size 条，就要一个大小为 from+size 的堆，最后跳过前 from 条。堆里始终只有 from+size 个元素，但<strong>每个命中文档仍要参与比较</strong>，翻得越深重复劳动越多。CLucene 2.x 没有原生的 searchAfter，工程上的做法是用上一页最后一条的排序键（字段值 + docID）当下次查询的过滤条件，或干脆限制可翻页深度。</p>
+</p>
+<h2>易错点：先看错，再看对</h2>
+<ul>
+<li><strong>错：</strong>传了 Sort 还指望同分时用 score 兜底。<strong>对：</strong>在 Sort 里显式补一个 SCORE 或 DOC 的 SortField，否则顺序由实现决定。</li>
+<li><strong>错：</strong>价格、时间的字段用分词方式建索引，然后按 INT 排序。<strong>对：</strong>用 INDEX_UNTOKENIZED（不分词）建进去，FieldCache 才能按数值解析。</li>
+<li><strong>错：</strong>以为 FieldCache 只付一次钱、永远是热的。<strong>对：</strong>reader 重开或索引变更后它会重建；高基数字段要评估常驻内存。</li>
+<li><strong>错：</strong>字段缺失时听天由命。<strong>对：</strong>写入默认值，或加一个「是否填写」的标记字段，让缺失有确定位置。</li>
+<li><strong>错：</strong>深分页硬翻到第 1000 页。<strong>对：</strong>用排序键游标往下接，或直接限制最大翻页数。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>现象</th>
+<th>建议做法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>多值字段</td>
+<td>FieldCache 只保留其中一个值，取哪个依实现而定</td>
+<td>索引期归一成单个排序字段，或回结果后二次排序</td>
+</tr>
+<tr>
+<td>字段缺失</td>
+<td>被当成 0 或空串，与真实值混淆</td>
+<td>写入默认值，或加「是否填写」标记字段</td>
+</tr>
+<tr>
+<td>排序值相同</td>
+<td>顺序随段合并漂移，分页出现重复或漏项</td>
+<td>追加 docID 作为最后一级排序键</td>
+</tr>
+<tr>
+<td>深分页</td>
+<td>堆按 from+size 变大，每页重复遍历</td>
+<td>用上一页末尾的排序键做游标，或限制最大页深</td>
+</tr>
+</tbody>
+</table>
+</p>
+<h2>再深入一点：多值字段、缺失值与段合并</h2>
+<p>多值字段（同一字段名在文档里 add 多次）在 2.x 里是个短板：FieldCache 只保留其中一个值，SortField 能选的余地也有限。稳妥做法是索引期就把它归一成一个「排序专用字段」，比如最低价、最新时间；规则复杂的话，取回结果后在应用层做二次排序。</p>
+<p>缺失值同样要提前想好：FieldCache 对读不到的值会给 0 或空串，结果就是「没填价格」和「价格真的是 0」混在一起，顺序看着毫无规律。</p>
+<p>最后是稳定性。索引是多段的，段合并会让同一个文档拿到新的 docID；当两篇文档分数或字段值完全相同时，它们的相对顺序就可能随合并而变化，翻页时表现为「第 2 页又出现刚才那条」。把 docID 作为最后一级排序键，顺序就与段结构无关了。</p>
+</p>
+<h2>一句话记住</h2>
+<blockquote><p>相关度看 TF-IDF，字段排序靠 FieldCache，取前 N 靠堆，深分页别硬翻。</p></blockquote>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/" rel="noopener nofollow" target="_blank">cppreference 中文（C++ 语言与标准库参考）</a></li>
+</ul>
+<p><!--wap-refs--></p>
+<h2>参考资料</h2>
+<ul class="ref-list">
+<li><a href="https://zh.cppreference.com/w/cpp/" target="_blank" rel="noopener nofollow">在 cppreference 查看</a></li>
+</ul>
+<p><!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/clucene-compression/" target="_blank" rel="noopener">1.4 压缩算法：前缀压缩、VInt、zlib 与 norms</a></li>
+<li><a href="https://www.pingquan.vip/clucene-data-structures/" target="_blank" rel="noopener">1.3 数据结构：词典、posting、跳表与堆</a></li>
+<li><a href="https://www.pingquan.vip/clucene-index-search-flow/" target="_blank" rel="noopener">1.2 索引与检索流程：从 Document 到 posting</a></li>
+</ul>
+</div>
+    <div class="article-footer"><blockquote class="mt-2x"><ul class="post-copyright list-unstyled">
+      <li class="post-copyright-link hidden-xs"><strong>本文链接：</strong><a href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/62201/" title="1.5 排序：相关度、字段排序与 Top-N">https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/62201/</a></li>
+      <li class="post-copyright-license"><strong>内容来源：</strong><a href="https://www.pingquan.vip/clucene-sorting/" target="_blank" rel="external">源站原文</a></li>
+      <li class="post-copyright-license"><strong>版权声明：</strong>本文内容整理自一木科技，版权归原作者所有。</li>
+    </ul></blockquote></div>
+  </article>
+  <nav class="bar bar-footer clearfix" data-stick-bottom><div class="bar-inner"><ul class="pager pull-left"><li class="prev"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/62219/" title="1.14 运维与调优：内存、合并、锁与备份"><i class="icon icon-angle-left"></i><span>&nbsp;&nbsp;上一篇</span></a></li><li class="next"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/62199/" title="1.4 压缩算法：前缀压缩、VInt、zlib 与 norms"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right"></i></a></li></ul><div class="bar-right"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/">返回分类列表</a></div></div></nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

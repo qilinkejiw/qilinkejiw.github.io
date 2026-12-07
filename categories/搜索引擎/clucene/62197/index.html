@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>1.3 数据结构：词典、posting、跳表与堆 | 麒麟科技</title>
+  <meta name="description" content="这篇写给刚开始读 CLucene 2.3.3.4 源码、想弄懂“倒排索引为什么这样设计”的自学者；先读直觉和最小例子，再顺着原理与实战往下看。 学完你能做什么 能说清 Term、TermInfo、Posting 三者的分工，并解释为什么没有全局 wordid。 能画出一次查询从词典到 posting、再到跳表和删除位…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="1.3 数据结构：词典、posting、跳表与堆">
+  <meta property="og:url" content="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/62197/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇写给刚开始读 CLucene 2.3.3.4 源码、想弄懂“倒排索引为什么这样设计”的自学者；先读直觉和最小例子，再顺着原理与实战往下看。 学完你能做什么 能说清 Term、TermInfo、Posting 三者的分工，并解释为什么没有全局 wordid。 能画出一次查询从词典到 posting、再到跳表和删除位…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/62197/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="article:published_time" content="2025-03-08T09:00:00">
+  <meta property="article:modified_time" content="2026-11-23T14:52:43">
+  <meta property="article:author" content="一木科技">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-62197" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/clucene-data-structures/" target="_blank" rel="noopener" title="源站原文">1.3 数据结构：词典、posting、跳表与堆</a></h1>
+      <div class="article-meta">
+        <span class="article-date"><i class="icon icon-calendar-check"></i><time datetime="2025-03-08T09:00:00" itemprop="datePublished">2025-03-08</time></span>
+        <span class="article-category"><i class="icon icon-folder"></i><a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/">clucene</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><span class="article-tag-link-link">bitset</span> <span class="article-tag-link-link">CLucene</span> <span class="article-tag-link-link">PriorityQueue</span> <span class="article-tag-link-link">VInt</span> <span class="article-tag-link-link">数据结构</span> <span class="article-tag-link-link">跳表</span></span>
+        <span class="post-comment"><i class="icon icon-link"></i><a class="article-comment-link" href="https://www.pingquan.vip/clucene-data-structures/" target="_blank" rel="noopener">源站原文</a></span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody"><p><em>这篇写给刚开始读 CLucene 2.3.3.4 源码、想弄懂“倒排索引为什么这样设计”的自学者；先读直觉和最小例子，再顺着原理与实战往下看。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能说清 Term、TermInfo、Posting 三者的分工，并解释为什么没有全局 wordid。</li>
+<li>能画出一次查询从词典到 posting、再到跳表和删除位图的路径。</li>
+<li>能说明 VInt、差值编码、跳表、BlockPool 各自节省了什么。</li>
+<li>能判断数组、链表、位图、堆、跳表分别适合哪类索引任务。</li>
+<li>能指出删除文档后 posting 不立即消失的原因与合并时机。</li>
+</ul>
+</p>
+<h2>先建立直觉：把索引想成一本带目录的书</h2>
+<p>把索引想成一本词典：词条按顺序排好，每个词条后面写着“正文哪几页提到我”。CLucene 里，<strong>Term</strong> 是词条名，由 field 名和 term 文本组成，也是词典与 posting 的逻辑键；<strong>TermInfo</strong> 是词条旁的小目录，告诉你倒排表在 .tis 的哪里、有多少文档；<strong>Posting</strong> 才是页码表，记录 docID、词频，必要时还有位置。</p>
+<p>为什么不给每个词发一个全局整数 wordid？因为索引按段增量写入，新段不断加入；全局 id 需要全局词典并持续重编号，合并和并发都会变复杂。用 field+文本作逻辑键，段内排序即可，代价是查词要多比较几次字符串。</p>
+<details>
+<summary>先想 10 秒：如果给每个 term 分配全局 wordid，新增一段时最麻烦的是什么？</summary>
+<p>要维护全局唯一编号、让旧 posting 跟着改号，还要处理并发写入；一旦编号变化，所有引用都可能失效。CLucene 选择让 Term 自己做键，换来增量索引的简单性。</p>
+</details>
+<table>
+<thead>
+<tr>
+<th>对象</th>
+<th>关键字段 / 操作</th>
+<th>为什么存在</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Term</td>
+<td>field 名 + term 文本</td>
+<td>词典与 posting 的逻辑键；没有全局 wordid</td>
+</tr>
+<tr>
+<td>TermInfo</td>
+<td>.tis 偏移、docFreq、freqDelta、proxDelta、skipOffset</td>
+<td>posting 的目录项</td>
+</tr>
+<tr>
+<td>TermInfosReader</td>
+<td>按 term 排序；每 128 项一个索引</td>
+<td>先索引定位，再块内顺序扫</td>
+</tr>
+<tr>
+<td>SegmentInfos</td>
+<td>段清单、docCount、删除数、版本、segments.gen</td>
+<td>记录当前段并原子切换</td>
+</tr>
+<tr>
+<td>Posting</td>
+<td>TermDocs 给 docID + freq；TermPositions 再加位置</td>
+<td>倒排表本体，docID/位置用差值 VInt</td>
+</tr>
+<tr>
+<td>SkipListWriter/Reader</td>
+<td>每 16 个文档一级，多级叠加</td>
+<td>快速跳过不命中的 docID 区间</td>
+</tr>
+<tr>
+<td>BitSet</td>
+<td>.del 删除位图</td>
+<td>删除只置位，合并才物理丢弃</td>
+</tr>
+<tr>
+<td>PriorityQueue</td>
+<td>Top-N 结果堆、段合并队列</td>
+<td>只留 N 个，O(M log N)</td>
+</tr>
+<tr>
+<td>FieldInfos</td>
+<td>field 名 → fieldNumber；索引/存储/term vector/norms 标志</td>
+<td>统一字段编号与属性</td>
+</tr>
+<tr>
+<td>Document</td>
+<td>Field 列表</td>
+<td>同名可重复；getField 第一个，getFields/getValues 全部</td>
+</tr>
+<tr>
+<td>VInt</td>
+<td>7 位一组，最高位表示继续</td>
+<td>小整数 1 字节，压缩 posting</td>
+</tr>
+<tr>
+<td>BlockPool</td>
+<td>CharBlockPool / ByteBlockPool</td>
+<td>大块内存承载小对象，减少 malloc 与碎片</td>
+</tr>
+</tbody>
+</table>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>先忽略压缩和跳表。最小模型只有三件事：词典把 Term 映射到 TermInfo，倒排表把同一个 Term 映射到一组 Posting。</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+#include &lt;map&gt;
+#include &lt;string&gt;
+#include &lt;tuple&gt;
+#include &lt;vector&gt;
+
+struct Term {
+    std::string field, text;
+    bool operator&lt;(const Term&amp; other) const {
+        return std::tie(field, text) &lt; std::tie(other.field, other.text);
+    }
+};
+struct TermInfo { int docFreq; long offset; };
+struct Posting { int docID; int freq; };
+
+int main() {
+    std::map&lt;Term, TermInfo&gt; dict;
+    std::map&lt;Term, std::vector&lt;Posting&gt;&gt; postings;
+    Term key{"body", "c++"};
+    dict[key] = {2, 128};
+    postings[key] = {{3, 2}, {9, 1}};
+
+    auto it = dict.find(key);
+    std::cout &lt;&lt; "docFreq=" &lt;&lt; it-&gt;second.docFreq
+              &lt;&lt; " offset=" &lt;&lt; it-&gt;second.offset &lt;&lt; '\n';
+    for (const auto&amp; p : postings[key])
+        std::cout &lt;&lt; "doc=" &lt;&lt; p.docID &lt;&lt; " freq=" &lt;&lt; p.freq &lt;&lt; '\n';
+}</code></pre>
+<p>预期输出：</p>
+<pre><code class="language-cpp">docFreq=2 offset=128
+doc=3 freq=2
+doc=9 freq=1</code></pre>
+<p>这里的 <code>dict</code> 对应有序词典，<code>TermInfo.offset</code> 相当于 .tis 里的目录位置，<code>postings</code> 就是倒排表。真实 TermInfo 还记录 <code>docFreq</code>（命中文档数）、<code>freqDelta</code>（词频差值）、<code>proxDelta</code>（位置差值）、<code>skipOffset</code>（跳表位置），所以它是 posting 的“目录项”。</p>
+<p>Document 内部是 Field 列表，同名字段可以重复；getField 只取第一个，getFields/getValues 才取全部。FieldInfos 负责字段名到 fieldNumber 的映射，并记录是否索引、是否存储、是否保存 term vector、是否省略 norms（评分用的长度归一化因子）。</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/11/62197-opt.webp" alt="再往下看：倒排表怎样被压缩和快速定位（示意图）" width="1400" height="812" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：再往下看：倒排表怎样被压缩和快速定位</figcaption></figure>
+</p>
+<h2>再往下看：倒排表怎样被压缩和快速定位</h2>
+<h3>VInt 与差值：让 docID 变小</h3>
+<p>Posting 通过 <strong>TermDocs</strong> 给出 docID 和 freq，<strong>TermPositions</strong> 再额外给出位置。<strong>VInt</strong> 是变长整数：每 7 位存一段，最高位表示“后面还有没有字节”。小整数只占 1 字节，大整数才继续延长。posting 里的 docID 和位置不存绝对值，而存“当前值减上一个值”的差值；文档号通常递增，差值很小，正好被 VInt 压短。</p>
+<details>
+<summary>先想 10 秒：docID 3、9、15 存成差值后是什么？</summary>
+<p>是 3、6、6。第一个仍要存 3，后面两个只存间隔；间隔越小，VInt 越短。位置列表也按同样思路做差值。</p>
+</details>
+<h3>词典索引与跳表：先跳大段，再扫小段</h3>
+<p><strong>TermInfosReader</strong> 把词典按 term 排序存放。它不直接对整本词典二分，而是每 <code>indexInterval=128</code> 个 term 建一个索引项：先定位到目标附近的索引，再在最多 128 个 term 的块内顺序扫。这样减少随机读，顺序访问对磁盘和缓存更友好；TermInfo 里的 <code>skipOffset</code> 则指向 posting 跳表。</p>
+<p><strong>SkipListWriter/SkipListReader</strong> 每 <code>skipInterval=16</code> 个文档建一级跳表，并可叠成多级。查 docID 时先沿高层指针跨过大段不命中的区间，再退回低层细找，最后一小段顺序扫描。它解决“文档号稀疏、逐个读太慢”，并不替代倒排表。</p>
+<h3>删除、内存池与 Top-N</h3>
+<p><strong>BitSet</strong> 对应 .del 删除位图。删除文档时只把对应位置 1，posting 完全不动；查询时用位图过滤，段合并时才真正丢弃这些文档。这样删除是常数级操作，也不会破坏已写好的倒排链。</p>
+<p><strong>SegmentInfos</strong> 保存当前所有段的清单，以及每段的 docCount、删除数和版本号；提交时通过 <code>segments.gen</code> 原子切换，读端只看见旧清单或新清单，不会读到半成品。</p>
+<p><strong>BlockPool</strong> 包括 CharBlockPool 和 ByteBlockPool：一次申请大块内存，再在里面切出许多小对象，减少 malloc 次数和内存碎片。<strong>PriorityQueue</strong> 用在 Top-N 结果和段合并队列：只维护 N 个元素，M 个候选逐个进出，复杂度为 <code>O(M log N)</code>。</p>
+</p>
+<h2>对比：为什么不是一种结构打天下</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>数组 / 有序词典</th>
+<th>链表 / 字段列表</th>
+<th>位图 / 删除标记</th>
+<th>堆 / Top-N</th>
+<th>跳表 / posting</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>典型用途</td>
+<td>TermInfosReader 的排序词典与索引</td>
+<td>Document 内的 Field 列表</td>
+<td>.del 删除位图</td>
+<td>Top-N 结果与段合并队列</td>
+<td>跨 docID 区间的快速定位</td>
+</tr>
+<tr>
+<td>为什么合适</td>
+<td>有序，支持二分或索引后小块顺序扫</td>
+<td>增删字段不搬移大块元素</td>
+<td>每个文档一位，置位是 O(1)</td>
+<td>只保留 N 个，复杂度 O(M log N)</td>
+<td>多级指针跳过整段不命中区间</td>
+</tr>
+<tr>
+<td>主要代价</td>
+<td>插入要维持有序，重写较贵</td>
+<td>随机访问要遍历，缓存不友好</td>
+<td>只标记不回收，需合并清理</td>
+<td>N 很大时堆操作变重</td>
+<td>指针占空间，层级要维护</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：有序词典用数组，动态字段用链表；删除标记用位图，Top-N 用堆，posting 跳跃用跳表。</p>
+</p>
+<h2>实战：拼出一个最小倒排索引</h2>
+<p>下面把差值 VInt 与跳表密度放在一个小程序里。它不依赖 CLucene，只演示核心算术：</p>
+<pre><code class="language-cpp">#include &lt;cstdint&gt;
+#include &lt;iostream&gt;
+#include &lt;vector&gt;
+
+std::vector&lt;unsigned char&gt; encode(std::uint32_t x) {
+    std::vector&lt;unsigned char&gt; out;
+    do {
+        unsigned char b = static_cast&lt;unsigned char&gt;(x &amp; 0x7f);
+        x &gt;&gt;= 7;
+        if (x != 0) b |= 0x80;
+        out.push_back(b);
+    } while (x != 0);
+    return out;
+}
+
+int main() {
+    std::vector&lt;std::uint32_t&gt; docs{3, 9, 15, 31};
+    std::uint32_t prev = 0;
+    for (auto d : docs) {
+        auto bytes = encode(d - prev);
+        prev = d;
+        std::cout &lt;&lt; d &lt;&lt; ":";
+        for (auto b : bytes)
+            std::cout &lt;&lt; " " &lt;&lt; std::hex &lt;&lt; static_cast&lt;int&gt;(b);
+        std::cout &lt;&lt; std::dec &lt;&lt; "\n";
+    }
+    const int skipInterval = 16;
+    std::cout &lt;&lt; "level0 skip entries:";
+    for (int i = 0; i &lt; 48; i += skipInterval)
+        std::cout &lt;&lt; " " &lt;&lt; i;
+    std::cout &lt;&lt; "\n";
+}</code></pre>
+<p>预期输出（编码行是十六进制字节）：</p>
+<pre><code class="language-cpp">3: 3
+9: 6
+15: 6
+31: 10
+level0 skip entries: 0 16 32</code></pre>
+<p>前四行说明 docID 被换成间隔后再编码；最后一行显示默认每 16 个文档有一个一级跳表入口。真实 posting 还会把这些字节连续写入倒排文件，TermInfo 再用偏移和 docFreq 找到它。</p>
+</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>错：</strong>以为每个 term 有全局 wordid。<strong>对：</strong>Term 本身就是 field+文本的逻辑键，词典段内排序；没有全局 id，增量索引才简单。</li>
+<li><strong>错：</strong>删除文档后立刻去 posting 里搬走 docID。<strong>对：</strong>只在 .del 位图置位，查询过滤，段合并才物理丢弃。</li>
+<li><strong>错：</strong>把跳表理解成“每篇文档都建指针”。<strong>对：</strong>默认每 16 个文档建一级，多级叠加；它跳的是 docID 区间。</li>
+<li><strong>错：</strong>用 getField 取同名字段的全部值。<strong>对：</strong>getField 取第一个，getFields/getValues 取全部。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>参数 / 成本</th>
+<th>值 / 量级</th>
+<th>影响</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>indexInterval</td>
+<td>128</td>
+<td>词典索引密度；越大索引越小，块内扫描越长</td>
+</tr>
+<tr>
+<td>skipInterval</td>
+<td>16</td>
+<td>跳表密度；越大指针越少，跨段能力越弱</td>
+</tr>
+<tr>
+<td>VInt 分组</td>
+<td>7 bit</td>
+<td>最高位 1 表示继续，小整数占 1 字节</td>
+</tr>
+<tr>
+<td>docID 存储</td>
+<td>差值</td>
+<td>当前 docID 减上一个，差值越小越省</td>
+</tr>
+<tr>
+<td>删除</td>
+<td>O(1) 置位</td>
+<td>posting 不动，查询过滤，合并回收</td>
+</tr>
+<tr>
+<td>Top-N</td>
+<td>O(M log N)</td>
+<td>只维护 N 个元素，N 接近 M 时优势缩小</td>
+</tr>
+<tr>
+<td>段提交</td>
+<td>segments.gen</td>
+<td>原子切换段清单，避免半成品</td>
+</tr>
+</tbody>
+</table>
+</p>
+<h2>再深入一点：参数、段合并与边界</h2>
+<p>三个默认值最值得记住：<code>indexInterval=128</code> 控制词典索引密度，<code>skipInterval=16</code> 控制跳表密度，VInt 以 7 位为一组。索引太密会增加 .tis 体积，太疏则块内扫描变长；跳表太密会增加指针开销，太疏则跳跃收益下降。参数是在“空间、随机读、顺序扫”之间取平衡。</p>
+<p>段合并是另一条主线：合并会把多个小段合成大段，重新写词典和 posting，同时丢掉 BitSet 标记的已删文档，并降低段数。SegmentInfos 的 docCount、删除数、版本和 <code>segments.gen</code> 一起保证提交的原子性。BlockPool 则贯穿写入过程，用大块内存承载大量小对象，减少 malloc 次数与碎片。</p>
+<p>边界也要看清：TermInfosReader 的块内顺序扫适合“索引定位后的小范围”，不是每次都对全词典二分；PriorityQueue 的 <code>O(M log N)</code> 前提是只保留 N 个元素，N 接近 M 时优势会缩小；位图删除很快，但空间要等合并才回收。</p>
+</p>
+<h2>一句话记住</h2>
+<p>Term 是键，TermInfo 是目录，Posting 是文档清单；VInt 负责压小，跳表负责跳快，位图负责标记删除，堆负责只留 Top-N，合并负责真正清理。</p>
+</p>
+<h2>延伸阅读</h2>
+<p><a href="https://zh.cppreference.com/w/cpp/" rel="noopener nofollow" target="_blank">cppreference 中文：C++ 标准库与容器参考</a></p>
+<p><!--wap-refs--></p>
+<h2>参考资料</h2>
+<ul class="ref-list">
+<li><a href="https://zh.cppreference.com/w/cpp/" target="_blank" rel="noopener nofollow">在 cppreference 查看</a></li>
+</ul>
+<p><!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/clucene-sorting/" target="_blank" rel="noopener">1.5 排序：相关度、字段排序与 Top-N</a></li>
+<li><a href="https://www.pingquan.vip/clucene-compression/" target="_blank" rel="noopener">1.4 压缩算法：前缀压缩、VInt、zlib 与 norms</a></li>
+<li><a href="https://www.pingquan.vip/clucene-index-search-flow/" target="_blank" rel="noopener">1.2 索引与检索流程：从 Document 到 posting</a></li>
+</ul>
+</div>
+    <div class="article-footer"><blockquote class="mt-2x"><ul class="post-copyright list-unstyled">
+      <li class="post-copyright-link hidden-xs"><strong>本文链接：</strong><a href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/62197/" title="1.3 数据结构：词典、posting、跳表与堆">https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/62197/</a></li>
+      <li class="post-copyright-license"><strong>内容来源：</strong><a href="https://www.pingquan.vip/clucene-data-structures/" target="_blank" rel="external">源站原文</a></li>
+      <li class="post-copyright-license"><strong>版权声明：</strong>本文内容整理自一木科技，版权归原作者所有。</li>
+    </ul></blockquote></div>
+  </article>
+  <nav class="bar bar-footer clearfix" data-stick-bottom><div class="bar-inner"><ul class="pager pull-left"><li class="prev"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/62199/" title="1.4 压缩算法：前缀压缩、VInt、zlib 与 norms"><i class="icon icon-angle-left"></i><span>&nbsp;&nbsp;上一篇</span></a></li></ul><div class="bar-right"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/">返回分类列表</a></div></div></nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

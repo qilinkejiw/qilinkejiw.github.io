@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>Kingso 性能与容量：索引估算、内存池与高频词截断 | 麒麟科技</title>
+  <meta name="description" content="Kingso 的性能与容量，不是把几个参数调大就行，而是把索引规模、请求内存、线程吞吐和高频词截断放在同一条账本上算清楚。 学完你能做什么 能用文档数、字段宽度和倒排项数量级估算索引容量，并说明为什么要留建库临时空间与副本余量。 能读懂 Searcher 配置中的并发、线程、超时和内存池参数，判断瓶颈在排队、计算还是…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Kingso 性能与容量：索引估算、内存池与高频词截断">
+  <meta property="og:url" content="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/kingso/67138/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="Kingso 的性能与容量，不是把几个参数调大就行，而是把索引规模、请求内存、线程吞吐和高频词截断放在同一条账本上算清楚。 学完你能做什么 能用文档数、字段宽度和倒排项数量级估算索引容量，并说明为什么要留建库临时空间与副本余量。 能读懂 Searcher 配置中的并发、线程、超时和内存池参数，判断瓶颈在排队、计算还是…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/kingso/67138/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="article:published_time" content="2019-03-27T09:00:00">
+  <meta property="article:modified_time" content="2026-11-23T14:52:14">
+  <meta property="article:author" content="一木科技">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-67138" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/kingso-performance/" target="_blank" rel="noopener" title="源站原文">Kingso 性能与容量：索引估算、内存池与高频词截断</a></h1>
+      <div class="article-meta">
+        <span class="article-date"><i class="icon icon-calendar-check"></i><time datetime="2019-03-27T09:00:00" itemprop="datePublished">2019-03-27</time></span>
+        <span class="article-category"><i class="icon icon-folder"></i><a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/kingso/">kingso</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><span class="article-tag-link-link">C++</span> <span class="article-tag-link-link">Kingso</span> <span class="article-tag-link-link">TopN</span> <span class="article-tag-link-link">内存池</span> <span class="article-tag-link-link">垂直搜索</span> <span class="article-tag-link-link">容量估算</span> <span class="article-tag-link-link">排序截断</span> <span class="article-tag-link-link">搜索引擎</span></span>
+        <span class="post-comment"><i class="icon icon-link"></i><a class="article-comment-link" href="https://www.pingquan.vip/kingso-performance/" target="_blank" rel="noopener">源站原文</a></span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody"><p><em>Kingso 的性能与容量，不是把几个参数调大就行，而是把索引规模、请求内存、线程吞吐和高频词截断放在同一条账本上算清楚。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能用文档数、字段宽度和倒排项数量级估算索引容量，并说明为什么要留建库临时空间与副本余量。</li>
+<li>能读懂 Searcher 配置中的并发、线程、超时和内存池参数，判断瓶颈在排队、计算还是内存。</li>
+<li>能解释高频词截断的收益与代价，写出可验证的 BuildHFIndex 配置，并知道什么时候不该截断。</li>
+<li>能按查询层、索引层、管控层定位问题，不把示例配置值当成通用默认值。</li>
+</ul>
+<h2>先建立直觉</h2>
+<p>把 Kingso 想成一个大型图书馆。倒排索引像“关键词到书页”的目录，正排索引像每本书的属性卡片，信息文件像展示页；内存池是提前租好的工作台，线程是馆员，ClusterMap（集群地图）是调度台。Kingso 是淘宝/阿里使用的垂直搜索引擎，负责 query（查询）解析、检索、过滤、统计、排序，<strong>不包含网页抓取</strong>。它不负责把网页抓回来，只负责在已有数据上快速找、筛、算、排。</p>
+<p>高频词（high-frequency term）就像“的”“是”这种几乎每本书都出现的词。目录里它的条目特别长，逐个翻很慢；但你又不能直接撕掉，因为它可能决定查询语义。工程上的折中是“截断”：只保留最值得先看的一段。截断能救延迟，也会漏掉长尾，这就是本篇要算的账。</p>
+</p>
+<details>
+<summary>先想 10 秒：为什么不能把高频词直接从索引里删掉？</summary>
+<p>因为高频词往往承载查询意图或过滤约束。直接删除会改变查询语义，让“包含这个词”的条件失效；截断只是保留一个排序后的子集，是较软的妥协，但仍然会改变召回。</p>
+</details>
+<h2>从最小实验开始</h2>
+<p>先看一条示意查询。Kingso 的查询 URL（统一资源定位符）通常拆成检索、过滤、排序、统计四类条件，最终可按 xml、protobuf 或 v3 输出。</p>
+<pre><code class="language-text">http://127.0.0.1:8000/bin/search?query=连衣裙&amp;filter=cat_id%3A50010850&amp;sort=price_asc&amp;stat=cat_id&amp;size=20&amp;format=xml</code></pre>
+<p><code>query</code> 是检索条件，决定哪些文档进入候选集；<code>filter</code> 是过滤条件，做类目、价格、状态等硬约束；<code>sort</code> 是排序条件；<code>stat</code> 是统计条件，例如按类目聚合。这里的 8000 只是 Merger 的示意端口，参数名和路径也以你的 QueryParser 配置为准。</p>
+<p>再看 Searcher 的示例配置。下面的数值来自示例文件，只用于说明参数之间的关系，<strong>不是通用默认值</strong>；<code>/whereami</code> 也只是占位路径。</p>
+<pre><code class="language-text"># 示例配置，不是通用默认值
+max_parallel=400
+max_thread_count=15
+session_timeout=5000
+seriate_timeout_count_limit=40
+seriate_error_count_limit=200
+thread_stack_size=10240
+max_mempool_size=1024
+conn_queue_limit=500
+module_config_path=/whereami/etc/searcher_module.xml</code></pre>
+<p>观察点不是“数字大不大”，而是它们分别控制什么：<code>max_parallel</code> 是最大并发会话数，<code>max_thread_count</code> 是工作线程数，<code>session_timeout</code> 是会话超时毫秒数，<code>max_mempool_size</code> 是线程内存池上限（单位 MB，即兆字节，具体语义以版本为准），<code>conn_queue_limit</code> 是请求队列长度，<code>thread_stack_size</code> 是线程堆栈大小（KB），<code>seriate_error_count_limit</code> 是连续出错请求上限。</p>
+<blockquote>
+<p>示例配置值只说明参数关系，不是通用默认值；换版本、换机型、换业务，结论都要重新压测。</p>
+</blockquote>
+<p>高频词截断的配置则更像一张“筛选规则表”。源码里的核心字段包括：<code>min_doc_num</code>（倒排链达到多长才算高频词）、<code>cutoff_doc_num</code>（截断后保留多少篇）、<code>min_userId_num</code>（截断链内至少保留多少个不同 user_id）、以及 <code>ps</code> 排序字段。</p>
+<pre><code class="language-xml">&lt;hf_index&gt;
+  &lt;min_doc_num&gt;200000&lt;/min_doc_num&gt;
+  &lt;cutoff_doc_num&gt;50000&lt;/cutoff_doc_num&gt;
+  &lt;min_userId_num&gt;3000&lt;/min_userId_num&gt;
+  &lt;ps_field name="sale_num" type="_ps"/&gt;
+  &lt;ps_field name="price" type="ps"/&gt;
+&lt;/hf_index&gt;</code></pre>
+<p>源码里 <code>ps</code> 表示升序，<code>_ps</code> 表示降序。上面的示意表示先按销量降序、再按价格升序准备截断链；XML（可扩展标记语言）外形是示意，实际 schema 以你的版本为准。</p>
+<pre><code class="language-bash"># 示意：第一个参数是高频词配置，第二个是并行线程数
+BuildHFIndex /whereami/etc/hf_index.xml 8</code></pre>
+<p>BuildHFIndex 在 buildIndex 和 buildProfile 之后运行：加载索引，按配置的排序字段读取 profile 属性，预先排序并截断，再把新的链条加入索引。它改的是索引文件，不是某一次查询的临时结果。</p>
+<p>最后看请求级内存池的典型生命周期。很多小对象如果逐个申请、逐个释放，锁竞争和碎片会吃掉延迟；把一次请求的临时对象放进池里，请求结束统一回收，路径更短。</p>
+<pre><code class="language-cpp">// 示意：请求级内存池的生命周期
+MemPool* pool = memFactory.create(memLimit);
+QueryParser parser(pool);
+SearchResult* result = search.run(query, pool);
+sort.sort(result, pool);
+stat.collect(result, pool);
+session.response(result-&gt;serialize(pool));
+pool-&gt;reset();  // 请求结束统一回收，避免逐对象 free</code></pre>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/11/kingso-performance-diagram.png" alt="原理：为什么会这样（示意图）" width="2000" height="1280" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：原理：为什么会这样</figcaption></figure>
+<h2>原理：为什么会这样</h2>
+</p>
+<h3>查询层：四类条件如何走完一圈</h3>
+<p>前端把 URL 发给 Merger（合并节点）。Merger 先做请求改写（例如分词），再把请求分发给多个 Searcher（检索节点）。Searcher 用 QueryParser（查询解析器）把条件拆成检索、过滤、排序、统计四类：检索走倒排索引找文档，过滤和排序键走正排索引取属性，Statistic（统计模块）做聚合，Sort（排序模块）做算分与排序。每个 Searcher 返回局部结果，Merger 做归并排序，再向 Detail（详情节点）请求展示字段和高亮，最后合并成最终响应。</p>
+<p>为什么要分层？因为“找候选”“算局部结果”“取展示字段”是三种不同成本。Searcher 只对候选集做重活，Detail 只对最终要展示的少量文档取字段，Merger 只做全局归并。这样比让每个 Searcher 都把展示字段读一遍更省。</p>
+<p>常见坑是把重过滤都放在 Merger 做。那样 Searcher 会先召回大量无用文档，网络和归并都被浪费。能下推到 Searcher 的过滤条件，应尽量下推。单机模式下可以没有 Merger 和 Detail 集群，一个 Searcher 走完解析、检索、统计、排序、取详情；代价是失去水平扩展和故障转移。</p>
+<h3>索引层：全量、增量与高频词截断</h3>
+<p>全量建库由 IndexBuilder（全量建库器）完成，IndexLib（索引库）负责索引的加载与访问：读取原始 XML，按配置处理不同字段，生成倒排、正排、信息数据中间文件，再建立最终索引。它适合首次建库、schema（字段结构）变更和大版本重建，因为可以全局优化，结果也最可控。</p>
+<p>增量更新由 Updater（增量更新器）完成：增量消息先到 dispatcher，dispatcher 按文档唯一标识 NID 的哈希值交给某个 builder；builder 解析、归一化、编码、分词后把消息放进文件队列；发送线程再分别更新某一列（可理解为一组分片/副本）的所有 Detail 进程和所有 Searcher 进程，一个线程对应一个进程。它是异步链路，不等于强一致事务，失败重试和版本核对要单独设计。</p>
+<p>高频词截断由 BuildHFIndex 完成，位置在全量建库和正排建好之后。它需要知道全局文档频率和 profile 里的排序值，所以必须离线做；如果在查询时做，还是得先扫完整条倒排链，省不下成本。源码里每个“倒排字段 + 排序字段”组合是一个任务，按倒排字段加锁并行处理，最后把新链加入索引。</p>
+<h3>容量：索引估算怎么算</h3>
+<p>估算的目标是量级，不是精确账单。一个可复用的式子是：倒排约等于文档数 × 平均索引项数 × 每项字节数 × 开销系数；正排约等于文档数 × 每篇属性宽度；信息文件约等于文档数 × 平均展示大小；总容量再乘副本数并留余量。</p>
+<pre><code class="language-text">倒排 ≈ N × T × B × (1 + 开销)
+正排 ≈ N × 每篇属性字节
+信息 ≈ N × 平均展示字节
+总容量 ≈ (倒排 + 正排 + 信息) × 副本数 × (1 + 余量)</code></pre>
+<p>举个例子：5000 万文档，平均 25 个索引项，每项压缩后按 8 字节估，倒排原始量约 10GB；加上词典、块偏移、对齐等按 1.4 倍估约 14GB。正排按每篇 120 字节估约 6GB；信息文件按每篇 400 字节估约 20GB。最终索引约 40GB。建库还要临时中间文件，按 1.5 倍准备约 60GB；两份副本再加 20% 余量，规划约 144GB。</p>
+<p>这些数字只是示例，不是任何版本的默认值。容易漏掉的是临时空间、副本、索引对齐、词典和跳表开销，以及磁盘 inode（文件系统索引节点）和日志。估算做完后，最好用 1% 样本实际建一遍，再按比例外推。</p>
+<h3>内存：请求内存池为什么能省时间</h3>
+<p>一次查询会创建解析树、候选列表、排序键、统计桶、序列化缓冲等大量小对象。逐个 malloc/free 会带来锁竞争和碎片，内存池把分配变成“从大块里切”，请求结束再统一 reset，延迟更稳定。</p>
+<p>但池上限不是整机内存上限。示例里的 <code>max_mempool_size=1024</code> 是线程内存池上限；如果 15 个工作线程都打满，理论上限是 15GB，实际还要加索引页缓存、连接缓冲、内核 socket 缓冲和序列化峰值。真正的容量测算是“同时在处理的请求数 × 单请求峰值”，不是“线程数 × 池上限”这么简单。</p>
+<p>什么时候不该用请求池？跨请求缓存、大对象存储、需要长期驻留的结构，不应该塞进请求池，否则池会被撑大，甚至掩盖泄漏。请求池适合短生命周期、随请求生灭的对象。</p>
+<h3>线程：并发数不等于线程数</h3>
+<p>Kingso 的 Framework（服务框架）是异步的：Service 回调生成 session 放入 taskQueue，Dispatcher 取出 session 生成 Worker，交给线程池执行，最后通过 anet 返回。示例里 <code>max_parallel=400</code> 是最多 400 个并发会话，<code>max_thread_count=15</code> 是实际工作线程数；400 不是 400 个线程。</p>
+<p>吞吐由延迟决定。按 Little 定律，并发 ≈ QPS × 平均延迟。15 个工作线程、平均延迟 80ms 时，吞吐上限约 15 / 0.08 = 187 QPS（每秒查询数）；延迟升到 200ms，吞吐约 75 QPS。延迟里包含排队、检索、统计、排序、序列化和下游等待。</p>
+</p>
+<pre><code class="language-bash"># 示意：Little 定律，并发 ≈ QPS × 平均延迟(秒)
+awk 'BEGIN {qps=200; latency=0.08; printf "所需并发 ≈ %.0f\n", qps*latency}'
+# 预期输出：所需并发 ≈ 16</code></pre>
+<p><code>session_timeout=5000</code> 表示会话最多等 5 秒；<code>seriate_timeout_count_limit=40</code> 表示连续超时达到阈值后会拒绝新请求，直到当前请求处理完，这是保护系统不雪崩的闸门。把 <code>max_parallel</code> 调大而工作线程不变，通常只是让队列更长、超时更多；把 <code>max_thread_count</code> 调大而没有 CPU（中央处理器）和内存，可能带来上下文切换和内存压力。</p>
+<p>什么时候不该加线程？如果瓶颈在 Detail 下游、磁盘或锁竞争，加 Searcher 线程只会把压力传下去。先用分层计时确认瓶颈，再决定加哪一层。</p>
+<h3>高频词：截断为什么能救延迟，又为什么会伤召回</h3>
+<p>一个词如果在海量文档里出现，它的倒排链（posting list，记录哪些文档包含这个词的列表）会非常长。逐个取文档、算分、排序，成本随链长增长；但这个词又可能是查询的核心约束，不能简单删。BuildHFIndex 的做法是：链长达到 <code>min_doc_num</code> 就视为高频词，按配置的 profile 字段预排序，只保留 <code>cutoff_doc_num</code> 篇，同时用 <code>min_userId_num</code> 保证截断链内至少有足够多的不同 user_id，避免被少数卖家占满。</p>
+<p>为什么这会伤召回？因为截断发生在建库阶段，运行时无法知道被截掉的文档里有没有真正相关的。比如某个类目核心词覆盖 200 万文档，配置保留 5 万篇，并按销量降序截断；查询“核心词 + 红色 + 长袖”时，一篇高相关但销量排在 5 万之后的文档，就不会进入候选集。</p>
+<p>更隐蔽的是排序键不一致。<code>ps</code> 字段只是截断前的预排序键，最终排序仍由查询的 <code>sort</code> 条件决定。如果按价格升序截断，主流量却是销量降序，截断可能先把销量更高的文档删掉。高频词截断不是“免费的加速”，它是用召回换延迟。</p>
+<p>统计也会受影响。Statistic 在检索和过滤之后做聚合，截断改变了候选集，类目计数、价格区间计数也会跟着变。如果业务要求精确统计，不能只在截断后的集合上算；要么接受近似，要么为统计走单独的数据源。</p>
+<p>什么时候不该截断？强合规、全量召回、精确统计、长尾 query 为主的场景，不适合；索引本来就小、延迟不是瓶颈时，也没必要。多个 <code>ps</code> 字段会成倍增加任务和索引体积，选一两个与主流量一致的字段即可。</p>
+<h3>管控层：ClusterMap 只负责“找得到”，不负责“数据一定全”</h3>
+</p>
+<p>ClusterMap 管理 Merger、Searcher、Detail 集群，通过注册、心跳、订阅、通知四类报文感知节点上下线和负载。Merger 作为上游会订阅下游状态，ClusterMap 在状态变化时发通知，让 Merger 能把请求路由到可用节点。</p>
+<p>但路由解决的是“找得到”，不是“数据一定全”。如果某个分片只有一份、节点又下线了，Merger 可以绕开故障节点，却拿不到那部分数据，结果就会缺。要做到高可用，还需要副本、分片均衡和容量余量；ClusterMap 不是一致性层。</p>
+</p>
+<p>什么时候不该上集群？索引小、负载低时，单机模式更简单，少一层网络和运维复杂度。为了“看起来架构先进”而上集群，往往会把容量问题变成分布式问题。</p>
+<details>
+<summary>先想 10 秒：为什么高频词截断必须离线做？</summary>
+<p>因为它需要全局文档频率和 profile 排序值。查询时做截断仍然要先扫完整条倒排链，省不下检索成本；而且截断会改变索引内容，必须作为建库步骤版本化，才能复现和回滚。</p>
+</details>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>全量建库</th>
+<th>增量更新</th>
+<th>高频词截断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>解决的问题</td>
+<td>从原始 XML 生成完整倒排、正排、信息文件</td>
+<td>在线接收变更，局部修改索引与信息</td>
+<td>压缩超长倒排链，降低检索与排序成本</td>
+</tr>
+<tr>
+<td>运行时机</td>
+<td>离线，首次建库或大版本重建</td>
+<td>在线，消息到达即处理</td>
+<td>离线，buildIndex 与 buildProfile 之后</td>
+</tr>
+<tr>
+<td>主要代价</td>
+<td>CPU、磁盘、临时空间最大</td>
+<td>网络、解析、并发写与重试</td>
+<td>召回下降、统计口径变化、额外索引体积</td>
+</tr>
+<tr>
+<td>失败表现</td>
+<td>建库失败，需回滚或重跑</td>
+<td>局部数据不一致，需补偿</td>
+<td>查询“看起来正常”但长尾结果消失</td>
+</tr>
+<tr>
+<td>不该用的场景</td>
+<td>频繁小变更</td>
+<td>schema 大改或全量重构</td>
+<td>强全量召回、精确统计、截断键与主排序不一致</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：全量求稳，增量求快，截断求省；三者都在拿资源换召回或一致性。</p>
+<h2>对比与选型</h2>
+<p>选型不是选“最强”，而是选“短板能接受”。下面把单机和集群放在同一张表里看。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>单机模式</th>
+<th>集群模式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>适用规模</td>
+<td>索引小、负载低、希望少运维</td>
+<td>索引大、QPS（每秒查询数）高、需要容错和水平扩展</td>
+</tr>
+<tr>
+<td>查询路径</td>
+<td>一个 Searcher 完成解析、检索、统计、排序、取详情</td>
+<td>Merger 分发，多 Searcher 并行，Merger 归并，Detail 补全</td>
+</tr>
+<tr>
+<td>容量瓶颈</td>
+<td>单机内存、磁盘、CPU</td>
+<td>分片均衡、副本、网络、Merger 汇总</td>
+</tr>
+<tr>
+<td>故障影响</td>
+<td>单点故障，恢复前不可用</td>
+<td>可绕开单节点，但分片无副本仍会缺结果</td>
+</tr>
+<tr>
+<td>运维复杂度</td>
+<td>低</td>
+<td>高，需要 ClusterMap、副本和容量规划</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：小库单机省事，大库集群分摊；单机怕单点，集群怕短板。</p>
+<p>如果索引能在单机内存和磁盘里舒服放下，QPS 也不高，先用单机；当单机 CPU 或磁盘成为瓶颈，或者需要故障转移时，再拆集群。拆集群前先把索引估算、分片键和副本策略算清楚，否则只是把单机问题变成分布式问题。</p>
+<table>
+<thead>
+<tr>
+<th>症状</th>
+<th>优先看什么</th>
+<th>常见原因</th>
+<th>验证动作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>请求超时增多</td>
+<td>Searcher 队列、下游 Detail 延迟、session_timeout</td>
+<td>并发高但工作线程不足，或单请求变慢</td>
+<td>固定 query mix 压测，分别记录 Merger、Searcher、Detail 的 P95</td>
+</tr>
+<tr>
+<td>内存持续上涨</td>
+<td>max_mempool_size、并发会话数、大字段与序列化</td>
+<td>请求池上限过高或对象未随请求释放</td>
+<td>看 RSS 与请求峰值是否同步，缩小池上限复测</td>
+</tr>
+<tr>
+<td>截断后召回下降</td>
+<td>min_doc_num、cutoff_doc_num、min_userId_num、ps 方向</td>
+<td>截断键与主排序不一致，或阈值过低</td>
+<td>抽取长尾 query，对比关闭截断前后的结果集</td>
+</tr>
+<tr>
+<td>节点上下线后结果不全</td>
+<td>ClusterMap 注册/心跳/订阅/通知、分片副本</td>
+<td>路由绕开了故障节点，但该分片没有副本</td>
+<td>检查订阅状态与副本分布，做单节点摘除演练</td>
+</tr>
+</tbody>
+</table>
+<h2>实战排错</h2>
+<h3>请求变慢，但 CPU 不高</h3>
+<p>先分层计时：Merger 排队、Searcher 检索、Detail 取字段，哪一段在涨。再看 <code>conn_queue_limit</code> 和 <code>max_thread_count</code>：如果队列满、工作线程空闲，可能是下游等待或锁竞争；如果工作线程跑满、CPU 也高，才是计算瓶颈。不要只看总 QPS，P95（95 分位延迟）和超时率更能说明问题。</p>
+<h3>内存上涨，但请求量没涨</h3>
+<p>先分清三块：请求池、索引页缓存、连接与序列化缓冲。看 <code>max_mempool_size</code> 是否被调得过高，是否有大字段在请求池里长期驻留，是否并发会话积压。把池上限临时调小、减少并发复测，如果 RSS（常驻内存）跟着降，问题在池；如果不降，可能是索引加载或缓存。</p>
+<h3>截断后召回下降</h3>
+<p>先对齐截断键和主排序：<code>ps</code> 是升序、<code>_ps</code> 是降序，方向反了会直接改变保留集合。再检查 <code>min_doc_num</code> 是否过低、<code>cutoff_doc_num</code> 是否过小、<code>min_userId_num</code> 是否让链被少数卖家占满。抽一批长尾 query，对比关闭截断前后的结果集和统计值，不要只看头部 query。</p>
+<h3>节点下线后结果变少</h3>
+<p>先查 ClusterMap 的注册、心跳、订阅、通知是否正常，再查该分片有没有副本。路由只能绕开故障节点，不能补数据；如果副本不足，Merger 汇总出来的就是残缺结果。做一次单节点摘除演练，比事后猜测更有效。</p>
+<h2>易错点</h2>
+<ul>
+<li>把 <code>max_parallel=400</code> 当成 400 个工作线程；它只是并发会话上限。</li>
+<li>把 <code>max_mempool_size=1024</code> 当成整机内存上限；它只是示例里的线程池上限，语义要以版本为准。</li>
+<li>把 <code>min_doc_num</code> 调得很低，导致大量普通词被当成高频词截断。</li>
+<li>把 <code>ps</code> 和 <code>_ps</code> 的方向弄反，截断保留的恰好是业务不想要的那一端。</li>
+<li>只按价格截断，主流量却按销量排序；截断键和最终排序不一致。</li>
+<li>截断后仍用候选集做精确统计，忽略统计口径已经变化。</li>
+</p>
+<li>估算容量只算最终倒排文件，漏掉正排、信息文件、建库临时空间和副本。</li>
+<li>把 <code>/whereami</code> 当真实路径，或把示例配置值当成所有版本的默认值。</li>
+<li>认为 ClusterMap 能补数据；它只负责路由和状态感知。</li>
+<li>认为 Kingso 负责网页抓取；它只做 query 解析、检索、过滤、统计、排序和建库更新。</li>
+</ul>
+<h2>再深入一点</h2>
+<p>压测要固定 query mix，分别记录 P50、P95、P99、QPS、超时率、错误率、队列深度和 RSS。不要用一条最快或最慢的 query 代表全站；头部 query、长尾 query、高频词 query 的成本结构不同。</p>
+<p>容量校准可以用 1% 样本建库：记录倒排、正排、信息文件的实际大小，再按文档数外推，最后加上建库临时空间、副本和 20% 左右的余量。估算值和实测值差一倍并不罕见，关键是知道差在哪。</p>
+<p>监控上，除了机器指标，更值得看的是每层延迟、倒排链长度分布、高频词命中率、截断比例、内存池峰值和线程池排队长度。这些指标能提前告诉你“下一次扩容应该加哪一层”，而不是等超时报警。</p>
+<h2>一句话记住</h2>
+<p>容量先算账，内存按请求回收，线程看延迟而不是看并发，高频词截断是用召回换延迟——四项一起算，才叫性能。</p>
+<h2>延伸阅读</h2>
+</p>
+<ul>
+<li>站内 Kingso 分类：<a href="https://www.pingquan.vip/category/%e6%90%9c%e7%b4%a2%e5%bc%95%e6%93%8e/se-materials/se-fulltext/se-kingso/" target="_blank" rel="noopener">Kingso 全文搜索资料</a>。</li>
+<li>本地源码：<code>src/index_lib/src/app/BuildHFIndex.cpp</code> 看高频词截断的任务拆分与配置结构；<code>src/searcher/src/SearcherServer.cpp</code> 看 Searcher 的 Worker、内存池和输出路径；<code>conf/searcher_server.cfg</code> 看并发、线程、超时与内存池参数。</li>
+<li>外部资料优先看 Kingso 源码、淘宝搜索技术资料，以及 Lucene/信息检索教材中关于倒排索引、posting list 压缩和 top-k 检索的章节。</li>
+</ul>
+<div class="wap-rights-decl" role="note"></div>
+<p><!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/kingso-plugin/" target="_blank" rel="noopener">Kingso 插件与扩展：DocumentRewrite、Worker 与自定义处理</a></li>
+<li><a href="https://www.pingquan.vip/kingso-config/" target="_blank" rel="noopener">Kingso 配置与部署：cfg/xml、编译与启动</a></li>
+<li><a href="https://www.pingquan.vip/kingso-detail/" target="_blank" rel="noopener">Kingso 文档与结果：Detail、Protobuf 与 XML/v3 输出</a></li>
+</ul>
+</div>
+    <div class="article-footer"><blockquote class="mt-2x"><ul class="post-copyright list-unstyled">
+      <li class="post-copyright-link hidden-xs"><strong>本文链接：</strong><a href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/kingso/67138/" title="Kingso 性能与容量：索引估算、内存池与高频词截断">https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/kingso/67138/</a></li>
+      <li class="post-copyright-license"><strong>内容来源：</strong><a href="https://www.pingquan.vip/kingso-performance/" target="_blank" rel="external">源站原文</a></li>
+      <li class="post-copyright-license"><strong>版权声明：</strong>本文内容整理自一木科技，版权归原作者所有。</li>
+    </ul></blockquote></div>
+  </article>
+  <nav class="bar bar-footer clearfix" data-stick-bottom><div class="bar-inner"><ul class="pager pull-left"><li class="prev"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/kingso/67139/" title="Kingso 运维与排障：日志、超时、错误与编译问题"><i class="icon icon-angle-left"></i><span>&nbsp;&nbsp;上一篇</span></a></li><li class="next"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/kingso/67126/" title="Kingso 架构与核心进程：Merger、Searcher、Detail、Updater"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right"></i></a></li></ul><div class="bar-right"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/kingso/">返回分类列表</a></div></div></nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

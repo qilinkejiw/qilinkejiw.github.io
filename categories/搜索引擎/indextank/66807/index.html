@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>IndexTank 运维与扩缩容：恢复、限流、存储与统计 | 麒麟科技</title>
+  <meta name="description" content="IndexTank 的运维核心不是“再起一个进程”，而是把能重建的、会丢失的、必须保存的和必须节流的分开治理。 学完你能做什么 能画出客户端、API、Nebu、Worker/Deploy 到 engine 的查询与恢复路径，并指出 RTI、LSI、动态数据和原文存储各自负责什么。 能设计一次可验收的恢复：记录时间戳、…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="IndexTank 运维与扩缩容：恢复、限流、存储与统计">
+  <meta property="og:url" content="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/indextank/66807/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="IndexTank 的运维核心不是“再起一个进程”，而是把能重建的、会丢失的、必须保存的和必须节流的分开治理。 学完你能做什么 能画出客户端、API、Nebu、Worker/Deploy 到 engine 的查询与恢复路径，并指出 RTI、LSI、动态数据和原文存储各自负责什么。 能设计一次可验收的恢复：记录时间戳、…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/indextank/66807/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="article:published_time" content="2021-08-17T09:00:00">
+  <meta property="article:modified_time" content="2026-11-23T14:52:17">
+  <meta property="article:author" content="一木科技">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-66807" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/indextank-ops/" target="_blank" rel="noopener" title="源站原文">IndexTank 运维与扩缩容：恢复、限流、存储与统计</a></h1>
+      <div class="article-meta">
+        <span class="article-date"><i class="icon icon-calendar-check"></i><time datetime="2021-08-17T09:00:00" itemprop="datePublished">2021-08-17</time></span>
+        <span class="article-category"><i class="icon icon-folder"></i><a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/indextank/">indextank</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><span class="article-tag-link-link">IndexTank</span> <span class="article-tag-link-link">Recoverer</span> <span class="article-tag-link-link">实时搜索</span> <span class="article-tag-link-link">搜索引擎</span> <span class="article-tag-link-link">文档存储</span> <span class="article-tag-link-link">流量控制</span> <span class="article-tag-link-link">索引恢复</span> <span class="article-tag-link-link">限流</span></span>
+        <span class="post-comment"><i class="icon icon-link"></i><a class="article-comment-link" href="https://www.pingquan.vip/indextank-ops/" target="_blank" rel="noopener">源站原文</a></span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody"><p><em>IndexTank 的运维核心不是“再起一个进程”，而是把能重建的、会丢失的、必须保存的和必须节流的分开治理。</em></p>
+<h2>学完你能做什么</h2>
+</p>
+<ul>
+<li>能画出客户端、API、Nebu、Worker/Deploy 到 engine 的查询与恢复路径，并指出 RTI、LSI、动态数据和原文存储各自负责什么。</li>
+<li>能设计一次可验收的恢复：记录时间戳、回放增量、核对各层状态，而不是只看进程是否启动。</li>
+<li>能给查询入口加上有界队列、并发闸门和快速失败，并用队列长度、拒绝数与 99 分位延迟（p99）验证效果。</li>
+<li>能搭一张分层统计看板，判断问题在进程、Deploy、索引、存储还是流量。</li>
+<li>能判断何时纵向扩、何时增加 Deploy/Worker，以及何时不应继续使用这套 2011 年前后的旧栈。</li>
+</ul>
+<h2>先建立直觉</h2>
+<p>把 IndexTank 想成一家餐厅：Real-Time Index（RTI，实时索引）是台面上现切现配的食材，Large Scale Index（LSI，大规模索引）是冷库里的批量备菜，动态数据是价格牌和库存牌，DocumentStorage 是菜谱原件。Nebu 像店长，Worker 是厨房，Deploy 是一个正在营业的档口，API 是前台。</p>
+<p>顾客点单时，前台把请求交给档口；档口从台面和冷库同时取料，按同一份菜谱编号合并，再按当天价格牌算分、按库存牌统计分面，最后从菜谱原件摘出一句话做摘要。这样分工的原因很直接：新鲜度、规模、更新频率和原文体积不是同一种成本。</p>
+<p>IndexTank 是 Flaptor 团队推出、后被 LinkedIn 开源的 Search-as-a-Service（搜索即服务）项目，分 engine 与 service 两个仓库。engine 管倒排、匹配、打分、分面、摘要和建议；service 的 API（Application Programming Interface，应用编程接口）、Backoffice、Storefront、Nebu 管接入、管理与多租户编排；对外接口是 REST（Representational State Transfer，表述性状态转移）风格，组件间主要用 Thrift。</p>
+<p>本讲解对应 2011 年前后的 Java 6、Lucene 3.x、Python 2.6、Django 1.2 代码形态。源码里的常量只代表那个快照，不应被当成所有部署的通用默认值。</p>
+<details>
+<summary>先想 10 秒：为什么只备份 LSI 不能保证恢复？</summary>
+<p>LSI 主要承载磁盘倒排；RTI 中的近期文档、变量/评分/分面所需的动态数据、摘要所需原文并不都在其中。恢复必须把这些层一起重建，并处理恢复期间的新写入。</p>
+</details>
+<h2>从最小实验开始</h2>
+<p>先做一次可重复的最小验证：写一条文档，查一次，重启并恢复，再查一次，同时采集分层统计。下面是 IndexTank 风格的 JSON（JavaScript Object Notation）文档和 REST 调用；路径、字段名与启动参数请以实际部署为准。</p>
+<pre><code class="language-json">{
+  "docid": "sku-1001",
+  "fields": {
+    "title": "便携咖啡机",
+    "text": "适合露营的手压咖啡机"
+  },
+  "variables": {"price": 399, "stock": 8},
+  "categories": {"brand": "acme"}
+}</code></pre>
+<p>把上面的内容保存为 <code>sku-1001.json</code>，写入并查询：</p>
+<pre><code class="language-bash">curl -s -X PUT "http://127.0.0.1:20220/v1/indexes/demo/docs" \
+  -H "Content-Type: application/json" --data-binary @sku-1001.json
+
+curl -sG "http://127.0.0.1:20220/v1/indexes/demo/search" \
+  --data-urlencode "q=咖啡机" --data-urlencode "fetch=title"</code></pre>
+<p>示意响应如下，<code>score</code> 会随 variables、boosts 和评分函数变化：</p>
+<pre><code class="language-json">{"matches":1,"results":[{"docid":"sku-1001","title":"便携咖啡机","score":0.87}]}</code></pre>
+<p>重启 engine 时带上恢复开关和索引目录，下面是源码示例形态，实际参数由启动脚本决定：</p>
+<pre><code class="language-bash">java -cp target/indextank-engine-1.0.0-jar-with-dependencies.jar \
+  com.flaptor.indextank.index.IndexEngine \
+  --dir demo-index --recover --port 20220 --snippets --facets
+
+curl -s "http://127.0.0.1:20220/v1/indexes/demo/stats"</code></pre>
+<p>示意观测记录如下，字段名按你的 stats 导出适配：</p>
+<pre><code class="language-json">{"docs":1,"queue":0,"rti_docs":1,"lsi_docs":0,"dynamic_bytes":4096,"document_store_bytes":1024}</code></pre>
+<p>再用同一查询核对，关键不是看到端口打开，而是同一个 <code>docid</code> 仍能命中、恢复时间戳在推进、恢复期间的新写入最终可见。刷写后 RTI 与 LSI 的条数分布可能变化，这也是为什么要分层记录。</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/11/indextank-ops-diagram.png" alt="原理：为什么会这样（示意图）" width="2000" height="1300" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：原理：为什么会这样</figcaption></figure>
+<h2>原理：为什么会这样</h2>
+<p>上图把两条路径分开：蓝色是查询/写入路径，绿色是服务层控制路径，红色是恢复路径。一次查询可以被限流、合并、打分和加工；一次恢复则要先确定时间点，再按顺序把磁盘状态、动态状态和增量拼回去。</p>
+<h3>查询路径：匹配、合并、打分、加工</h3>
+<p>API 收到请求后先做租户识别、路由和配额，再把查询交给某个可写 Deploy。进入 engine 后，<code>TrafficLimitingSearcher</code> 先做并发限流；它不解析查询，只决定这次请求能不能进入真正的搜索。</p>
+<p><code>IndexEngineParser</code> 借 Lucene QueryParser 解析查询语法，再转换成 IndexTank 自己的 <code>Query</code>。查询随后被拆成若干 TermMatcher（词项匹配器），分别向 RTI 和 LSI 取候选。</p>
+<p>RTI 是内存倒排，适合最近写入；LSI 是 Lucene 3.x 的磁盘倒排，适合大规模历史数据。两边必须用全局稳定文档编号 <code>docid</code> 对齐，源码通过 Lucene payload 保存这个编号，再用 Blender / BlendingQueryMatcher 一类 merger（合并器）对齐候选。</p>
+<p>候选合并后，Scorer 依据 variables、Boosts 和 ScoreFormula（评分公式）计算分数；Faceter 统计 categories/facets；SnippetSearcher 通过 <code>DocumentStorage</code> 取原文生成摘要；Suggestor 则面向自动完成，使用独立的建议数据。它们不在同一层，故障表现也不同。</p>
+<p>这也解释了为什么 LSI 能查却不等于能摘要：源码快照把字段建成“分词、不保存原值、不保存 TermVector”的索引字段，原文只能从 <code>DocumentStorage</code> 取。RTI 在源码中通过当前倒排与 marked 副本配合刷写，刷写期间检索要同时读两份；所以实时性来自内存层，而恢复不能假设内存还在。</p>
+<h3>恢复路径：时间戳、回放、重建</h3>
+<p>一次恢复走另一条路：LSI 有磁盘文件，动态数据会定期 dump，原文在外部存储，但 RTI 和未刷写的更新会随进程消失。<code>IndexRecoverer</code> 的源码快照会从基准目录读取时间戳，建立 Thrift 客户端向索引器回放，并提供 <code>onlyDynamicData</code> 开关；枚举里还能看到 SIMPLEDB、CASSANDRA 等存储选项。</p>
+<p>这个类在源码中已标记为 <code>@Deprecated</code>，说明它是历史运维路径。真正要学的是原则：恢复必须有可回放时间点、有一致的快照、还要处理恢复期间的新写入，否则状态会前后颠倒。</p>
+<h3>服务层：控制面与数据面分开</h3>
+<p>service 层中，API 是对外前门，Backoffice/Storefront 是管理与展示入口，Nebu 用 Index、Worker、Deploy 等模型发 Thrift 指令；Worker 是机器，Deploy 是索引实例。控制面能 ping 通，只说明进程和端口活着，不说明查询结果正确。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>recover</th>
+<th>storage</th>
+<th>验收信号</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>解决什么问题</td>
+<td>重启或故障后把可查询状态找回来</td>
+<td>保存原文、动态状态与可回放依据</td>
+<td>查询结果与恢复前抽样一致</td>
+</tr>
+<tr>
+<td>最小证据</td>
+<td>同一 docid 可命中，时间戳推进</td>
+<td>snippet 可取原文，getStats 有计数与字节</td>
+<td>服务可用不等于数据正确</td>
+</tr>
+<tr>
+<td>底层抓手</td>
+<td>IndexRecoverer 读时间戳并回放；onlyDynamicData 是模式开关</td>
+<td>DocumentStorage 的 get/save/delete/dump/getStats</td>
+<td>恢复期间的新写入也要被验证</td>
+</tr>
+<tr>
+<td>常见坑</td>
+<td>只重启进程、忽略回放顺序</td>
+<td>只备份 LSI、快照时间点不一致</td>
+<td>先查基准时间戳与存储清单</td>
+</tr>
+<tr>
+<td>何时不用</td>
+<td>全量重建更便宜或源不可回放</td>
+<td>强事务账本、超大对象存储</td>
+<td>不要让索引承担唯一权威数据</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：恢复看时间点，存储看三层账；原文、动态和倒排缺一不可。</p>
+<h2>恢复与存储：把“可重建”与“必须保存”分开</h2>
+<h3>recover：解决“从哪个时间点把状态找回来”</h3>
+<p><strong>解决什么问题：</strong>在重启、机器故障或坏版本回滚后，把“可查询状态”找回来。</p>
+<p><strong>最小可验证例子：</strong>恢复前后对同一批 <code>docid</code> 做抽样查询；记录当前回放时间戳；恢复中再写一条新文档，确认它最终也能被查到。只比较文档总数不够。</p>
+<p><strong>底层怎么做：</strong>先装 LSI 和动态数据快照，再从记录的时间戳回放增量；新写入要进入同一顺序，或者暂时缓冲。任一步顺序错，旧值就可能覆盖新值。</p>
+<p><strong>常见坑：</strong>恢复完成前就放全量流量；只测端口；把恢复中写入丢在旁路；没有记录基准时间戳。</p>
+<p><strong>什么时候不该用：</strong>如果全量重建更快、更便宜，或源数据本身没有可回放日志，不要为了“增量恢复”维护一套不可验证的复杂流程。</p>
+<h3>storage：解决“原文和动态状态放在哪里”</h3>
+<p><strong>解决什么问题：</strong>把倒排、动态数据和原文分开保存，让摘要、动态排序与恢复各有来源。</p>
+<p><strong>最小可验证例子：</strong>命中一条文档后请求 snippet；更新 price 后看评分或排序是否变化；触发一次 dump 后再取 <code>DocumentStorage.getStats</code> 的计数和字节。三个动作分别覆盖原文、动态数据和容量。</p>
+<p><strong>底层怎么做：</strong><code>DocumentStorage</code> 接口只有 <code>getDocument</code>、<code>saveDocument</code>、<code>deleteDocument</code>、<code>dump</code>、<code>getStats</code> 等动作；开源 engine 快照只定义接口，具体实现由部署补齐。倒排字段不保存原文，所以 SnippetSearcher 必须回到这层。</p>
+<p><strong>常见坑：</strong>只备份索引目录；dump 与 LSI 快照不在同一时间点；不同环境前缀混用；把大二进制塞进文档存储；忽略 getStats 的字节数。</p>
+<p><strong>什么时候不该用：</strong>需要跨文档事务、强一致删除证明或超大对象时，DocumentStorage 不是合适的事务账本；应把权威数据放在数据库或对象存储，再用索引做检索副本。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>traffic</th>
+<th>stats</th>
+<th>排查要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>解决什么问题</td>
+<td>限制同时执行的查询，超载时快速失败</td>
+<td>把健康、容量、恢复与租户用量分开看</td>
+<td>先定位层，再调参数</td>
+</tr>
+<tr>
+<td>最小证据</td>
+<td>队列长度、拒绝数、p99</td>
+<td>docs、RTI/LSI、恢复 lag、存储字节</td>
+<td>成功请求与失败请求都要统计</td>
+</tr>
+<tr>
+<td>底层抓手</td>
+<td>TrafficLimitingSearcher 的公平 Semaphore；源码快照并发 3、队列默认 Integer.MAX_VALUE</td>
+<td>supervisor 的 Deploy ping 与 searcher.size；DocumentStorage.getStats</td>
+<td>常量属于旧快照，不是通用 SLA</td>
+</tr>
+<tr>
+<td>常见坑</td>
+<td>无界队列、acquire 无超时、重试风暴</td>
+<td>只看平均值、只看文档总数</td>
+<td>拒绝与排队比平均值更能暴露问题</td>
+</tr>
+<tr>
+<td>何时不用</td>
+<td>全局租户配额应放到 API/Nebu</td>
+<td>单一 docs 数不能做账单或容量唯一依据</td>
+<td>跨层指标要能互相对账</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：并发看闸门，超载看队列，容量看分层，恢复看时间戳。</p>
+<h2>限流与统计：保护尾延迟，也保护判断力</h2>
+<h3>traffic：解决“超载时先保谁”</h3>
+<p><strong>解决什么问题：</strong>防止慢查询同时挤满 CPU、内存和线程，保护尾延迟，并在超载时快速失败。</p>
+</p>
+<p><strong>最小可验证例子：</strong>同时发 6 个查询，记录完成时间、失败数和队列长度；再把 facet 或 snippet 打开，观察慢查询如何占住闸门。</p>
+<pre><code class="language-bash">seq 1 6 | xargs -P 6 -I{} curl -s -o /dev/null \
+  -w "%{http_code}\n" \
+  "http://127.0.0.1:20220/v1/indexes/demo/search?q=咖啡机"</code></pre>
+<p>如果 API 把拒绝映射成 503 服务不可用响应，你会看到一部分 503；如果没做映射，请求可能都在排队，表现为延迟拉长而没有失败。两种结果都要记录，不能只看成功请求。</p>
+<p><strong>底层怎么做：</strong><code>TrafficLimitingSearcher</code> 用公平 Semaphore 包住真正的 <code>DocumentSearcher</code>。源码快照把 <code>MAX_NUMBER_OF_PARALLEL_REQUESTS</code> 定为 3，默认构造器的 <code>maxSearchQueueLength</code> 是 <code>Integer.MAX_VALUE</code>；队列在 acquire 前检查，满了就抛 <code>InterruptedException</code>，代码注释还提示 acquire 可考虑加超时。下面的 64 是示例有界队列，不是源码默认值：</p>
+<pre><code class="language-java">DocumentSearcher guarded = new TrafficLimitingSearcher(engine, 64);
+try {
+    SearchResults results = guarded.search(query, 0, 10, 0, extraParameters);
+} catch (InterruptedException e) {
+    Thread.currentThread().interrupt();
+    throw new IllegalStateException("search rejected or interrupted", e);
+}</code></pre>
+<p><strong>常见坑：</strong>只限并发不限队列；无超时 acquire 让线程一直等；客户端重试把拒绝放大；限流只在一个 engine 实例内，不是全局租户配额；中断异常被吞掉。</p>
+<p><strong>什么时候不该用：</strong>需要按租户计费、公平配额或跨集群总闸门时，应在 API/Nebu 层做；离线批量任务也不该和在线查询抢同一组名额。</p>
+<h3>stats：解决“你到底卡在哪一层”</h3>
+<p><strong>解决什么问题：</strong>判断健康、容量、恢复进度和租户用量，避免被一个“文档总数”误导。</p>
+<p><strong>最小可验证例子：</strong>在查询前、并发中、恢复后各采一次快照，记录 docs、RTI/LSI 条数、队列、拒绝数、p99、恢复时间戳和存储字节。</p>
+<pre><code class="language-python"># Python 2.6 时代的读取示意；字段名按实际 stats 导出适配
+import json, urllib2
+
+def snapshot(base):
+    body = urllib2.urlopen(base + "/v1/indexes/demo/stats", timeout=3).read()
+    data = json.loads(body)
+    return (data.get("docs"), data.get("queue"),
+            data.get("rti_docs"), data.get("lsi_docs"))
+
+print(snapshot("http://127.0.0.1:20220"))
+# 示意：(1, 0, 0, 1)，刷写后 RTI/LSI 分布可能变化</code></pre>
+<p><strong>底层怎么做：</strong>源码快照里的 supervisor 中，DeployPingMonitor 会 ping 可写 Deploy，IndexSizeMonitor 会周期读取 <code>searcher.size()</code> 并更新 <code>current_docs_number</code>；<code>DocumentStorage</code> 通过 getStats 提供自己的计数。把这些点与队列、延迟、拒绝数拼起来，才是分层观测。采样周期和阈值属于代码配置，不是通用 SLA。</p>
+<p><strong>常见坑：</strong>只看成功请求平均延迟；把 current_docs_number 当实时值；采样周期跨故障；文档数当磁盘占用；没有恢复 lag 指标。</p>
+<p><strong>什么时候不该用：</strong>单一 docs 数不能作为 SLA、账单或容量规划的唯一依据；如果业务按租户收费，必须有租户级请求与拒绝统计。</p>
+<h2>对比与选型</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>RTI 实时索引</th>
+<th>LSI 大规模索引</th>
+<th>动态数据</th>
+<th>DocumentStorage 原文</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>解决的问题</td>
+<td>新文档立即可查</td>
+<td>承载大规模、可持久化倒排</td>
+<td>变量、boosts、categories/facets 等可更新状态</td>
+<td>摘要、重建与原文取回</td>
+</tr>
+<tr>
+<td>主要介质</td>
+<td>内存倒排，刷写时与 marked 副本合并</td>
+<td>磁盘上的 Lucene 3.x 索引</td>
+<td>内存结构，定期 dump</td>
+<td>外部存储实现，接口在 engine</td>
+</tr>
+<tr>
+<td>丢失后的直接后果</td>
+<td>近期更新查不到</td>
+<td>历史召回大幅下降</td>
+<td>分数、分面、动态排序错</td>
+<td>snippet 失败，原文无法重放</td>
+</tr>
+<tr>
+<td>恢复抓手</td>
+<td>从刷写点或增量回放重建</td>
+<td>装载目录并校验</td>
+<td>从 dump 与增量回放</td>
+<td>按 id 取回并重放</td>
+</tr>
+<tr>
+<td>关键指标</td>
+<td>条数、内存、刷写延迟</td>
+<td>段数、字节、查询耗时</td>
+<td>dump 延迟、更新失败、内存</td>
+<td>字节、读取错误、延迟</td>
+</tr>
+<tr>
+<td>不该依赖它</td>
+<td>长期唯一副本</td>
+<td>单独完成全量恢复</td>
+<td>强事务账本</td>
+<td>大对象或跨文档事务</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：热层保新鲜，冷层保规模，动态层保排序与分面，原文层保摘要与重放。</p>
+<p>单机能装下时，优先纵向扩内存、磁盘和 I/O，把恢复与备份做扎实；读流量上来后，再在 service 层增加 Deploy/Worker 并设计路由。多个 Deploy 不是免费的自动分片，也不是自动强一致复制；分流、快照、回放和结果聚合都要在 service 或业务层验证。</p>
+<p>写多而热文档集中时，先做批处理、控制更新频率和动态数据规模，再谈扩机器；否则加节点只会把回放和存储压力一起放大。</p>
+<p>若你只是几万文档的站内搜索，或需要跨文档事务、严格删除证明、复杂聚合，IndexTank 这类 2011 年旧栈通常不是首选；维护旧 Java 6/Lucene 3.x 的收益必须能覆盖迁移与安全成本。</p>
+<h2>实战排错</h2>
+<ol>
+<li><strong>先分层，不先调参：</strong>确认 API 能否路由到目标 Deploy、Deploy 是否可写、Worker 的端口与 Thrift 连接是否正常；控制面失败时，先别改搜索逻辑。</li>
+<li><strong>恢复后结果变少：</strong>分别看 docs、RTI/LSI 条数、回放时间戳和恢复模式；如果用的是 onlyDynamicData，动态状态可能回来了，但倒排候选并没有全量重建。</li>
+<li><strong>延迟升高、队列堆积：</strong>查日志中的 “Too many waiting to search” 与 “Concurrent searches queue length”，再看并发、队列上限、facet/snippet 耗时；先加有界队列、超时和拒绝，再考虑加副本。</li>
+<li><strong>能搜到但摘要为空：</strong>优先查 DocumentStorage 的 getDocument 错误、原文删除和存储延迟；倒排命中不代表原文可读，这正是分层存储的边界。</li>
+</p>
+<li><strong>分面或评分更新不生效：</strong>检查动态数据是否 dump、恢复时是否加载了正确时间点，以及 variables/categories 是否落在当前 Deploy 的索引里。</li>
+<li><strong>自动完成过时：</strong>Suggestor 使用的是独立建议数据；重建主索引不等于重建建议索引，要单独验收。</li>
+</p>
+<li><strong>统计与实况不一致：</strong>supervisor 的 searcher.size 是周期采样，current_docs_number 可能滞后；用实时抽样查询和恢复 lag 交叉验证。</li>
+</ol>
+<blockquote>
+<p>排错顺序：先证明进程活着，再证明数据在，再证明查询走到正确层，最后才调大并发。</p>
+</blockquote>
+<h2>易错点</h2>
+<ul>
+<li>把 <code>--recover</code> 当成万能开关：它只能恢复可回放的状态，源数据缺失时无法凭空补回。</li>
+</p>
+<li>只备份索引目录：动态数据、原文存储和基准时间戳同样要纳入清单。</li>
+</p>
+<li>只限并发不限队列：源码快照的默认队列上限是 <code>Integer.MAX_VALUE</code>，等待者仍可无限堆积。</li>
+<li>把文档数当容量：它不反映 RTI/LSI 分布、动态数据体积、磁盘占用和分面成本。</li>
+<li>把控制面 ping 当成查询正确：ping 只证明 Deploy 可应答，不证明恢复完成或结果完整。</li>
+<li>把旧快照常量当通用默认：并发 3、队列无界、监控周期都是代码事实，不是产品承诺。</li>
+<li>恢复期间继续高速写入：回放速度追不上写入速度时，恢复 lag 会持续扩大。</li>
+</ul>
+<h2>再深入一点</h2>
+</p>
+<p><strong>一致性快照：</strong>先记录可回放时间戳，再对 LSI、动态 dump、DocumentStorage 做同一版本的清单；恢复时先装快照，再从时间戳回放，最后做 docid 抽样和查询结果对比。只做文件复制、不记录版本关系，恢复时很难判断哪一份是同一时刻。</p>
+</p>
+<p><strong>蓝绿 Deploy：</strong>在新 Worker 上起新 Deploy，按时间戳回放，比较条数、top-k 重合、分面和摘要错误率；通过 API 小流量切换，旧 Deploy 保留为回滚点。不要在旧目录上原地试恢复，否则失败时连回滚基线都没有。</p>
+<p><strong>容量与追赶：</strong>并发与每秒查询数（QPS）、延迟不是一回事，粗算可以用“并发约等于 QPS × 平均延迟（秒）”，但要用 p99 和队列长度校准。恢复回放速度必须大于故障期间的写入速度，否则 lag 会持续增长。</p>
+<p>如果数据不可回放、删除必须可证明、系统需要强事务，或者团队无法维护 Java 6/Python 2.6 旧依赖，这些进阶手段只是在延长旧系统的寿命，不是新项目的合理选型。</p>
+<h2>一句话记住</h2>
+<blockquote>
+<p>IndexTank 运维的四本账：恢复看时间戳与回放，存储看倒排/动态/原文三层，限流看并发与队列，统计看分层而不是一个总数。</p>
+</p></blockquote>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://github.com/linkedin/indextank-engine" rel="noopener nofollow" target="_blank">indextank-engine 源码与 README</a></li>
+<li><a href="https://github.com/linkedin/indextank-service" rel="noopener nofollow" target="_blank">indextank-service 源码</a></li>
+<li><a href="https://lucene.apache.org/core/" rel="noopener nofollow" target="_blank">Apache Lucene 文档</a></li>
+<li><a href="https://www.pingquan.vip/category/%e6%90%9c%e7%b4%a2%e5%bc%95%e6%93%8e/se-materials/se-fulltext/se-indextank/" target="_blank" rel="noopener">站内 IndexTank 分类</a></li>
+</ul>
+<div class="wap-rights-decl" role="note"></div>
+<p><!--wap-refs--></p>
+<h2>参考资料</h2>
+<ul class="ref-list">
+<li><a href="https://github.com/linkedin/indextank-engine" target="_blank" rel="noopener nofollow">在 GitHub 查看</a></li>
+<li><a href="https://github.com/linkedin/indextank-service" target="_blank" rel="noopener nofollow">在 GitHub 查看</a></li>
+<li><a href="https://lucene.apache.org/core/" target="_blank" rel="noopener nofollow">在 lucene.apache.org 查看</a></li>
+</ul>
+<p><!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/indextank-suggest/" target="_blank" rel="noopener">IndexTank 搜索建议与自动补全：Suggestor、DidYouMean 与热度索引</a></li>
+<li><a href="https://www.pingquan.vip/indextank-api/" target="_blank" rel="noopener">IndexTank REST API：Launcher、/indexes 路由与 curl 快速验证</a></li>
+<li><a href="https://www.pingquan.vip/indextank-service/" target="_blank" rel="noopener">IndexTank 多租户服务化：API、Nebu、Worker 与 Deploy</a></li>
+</ul>
+</div>
+    <div class="article-footer"><blockquote class="mt-2x"><ul class="post-copyright list-unstyled">
+      <li class="post-copyright-link hidden-xs"><strong>本文链接：</strong><a href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/indextank/66807/" title="IndexTank 运维与扩缩容：恢复、限流、存储与统计">https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/indextank/66807/</a></li>
+      <li class="post-copyright-license"><strong>内容来源：</strong><a href="https://www.pingquan.vip/indextank-ops/" target="_blank" rel="external">源站原文</a></li>
+      <li class="post-copyright-license"><strong>版权声明：</strong>本文内容整理自一木科技，版权归原作者所有。</li>
+    </ul></blockquote></div>
+  </article>
+  <nav class="bar bar-footer clearfix" data-stick-bottom><div class="bar-inner"><ul class="pager pull-left"><li class="prev"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/indextank/203966/" title="IndexTank 资料索引：源码分析"><i class="icon icon-angle-left"></i><span>&nbsp;&nbsp;上一篇</span></a></li><li class="next"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/indextank/66806/" title="IndexTank 多租户服务化：API、Nebu、Worker 与 Deploy"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right"></i></a></li></ul><div class="bar-right"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/indextank/">返回分类列表</a></div></div></nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

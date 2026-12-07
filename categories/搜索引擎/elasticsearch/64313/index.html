@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>Elasticsearch 学习地图：从倒排索引到分布式集群 | 麒麟科技</title>
+  <meta name="description" content="这篇学习地图把“找到并排序海量文档”拆成可验证的小步骤：先会跑，再懂为什么，最后能选型和排障。 学完你能做什么 能用自己的话解释 Lucene、Elasticsearch 与集群运维三层各自负责什么，不再把“能搜到”当成“已持久化”。 能独立建一个带 mapping 的索引，写入样例文档，用查询 DSL 和聚合验证倒…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Elasticsearch 学习地图：从倒排索引到分布式集群">
+  <meta property="og:url" content="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/64313/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇学习地图把“找到并排序海量文档”拆成可验证的小步骤：先会跑，再懂为什么，最后能选型和排障。 学完你能做什么 能用自己的话解释 Lucene、Elasticsearch 与集群运维三层各自负责什么，不再把“能搜到”当成“已持久化”。 能独立建一个带 mapping 的索引，写入样例文档，用查询 DSL 和聚合验证倒…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/64313/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="article:published_time" content="2024-08-16T09:00:00">
+  <meta property="article:modified_time" content="2026-11-23T14:52:30">
+  <meta property="article:author" content="一木科技">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-64313" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/es-overview/" target="_blank" rel="noopener" title="源站原文">Elasticsearch 学习地图：从倒排索引到分布式集群</a></h1>
+      <div class="article-meta">
+        <span class="article-date"><i class="icon icon-calendar-check"></i><time datetime="2024-08-16T09:00:00" itemprop="datePublished">2024-08-16</time></span>
+        <span class="article-category"><i class="icon icon-folder"></i><a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/">elasticsearch</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><span class="article-tag-link-link">Elasticsearch</span> <span class="article-tag-link-link">Posting List</span> <span class="article-tag-link-link">倒排索引</span> <span class="article-tag-link-link">全文检索</span> <span class="article-tag-link-link">分布式</span> <span class="article-tag-link-link">搜索引擎</span> <span class="article-tag-link-link">选主</span> <span class="article-tag-link-link">集群管理</span></span>
+        <span class="post-comment"><i class="icon icon-link"></i><a class="article-comment-link" href="https://www.pingquan.vip/es-overview/" target="_blank" rel="noopener">源站原文</a></span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody"><p><em>这篇学习地图把“找到并排序海量文档”拆成可验证的小步骤：先会跑，再懂为什么，最后能选型和排障。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能用自己的话解释 Lucene、Elasticsearch 与集群运维三层各自负责什么，不再把“能搜到”当成“已持久化”。</li>
+<li>能独立建一个带 mapping 的索引，写入样例文档，用查询 DSL 和聚合验证倒排索引、doc values 的行为。</li>
+<li>能画出一次写入与一次查询的关键路径，说明 refresh、translog、flush、shard、replica、cluster state 的位置。</li>
+<li>能根据数据量、更新频率、一致性要求和团队运维能力，判断该不该用 Elasticsearch，以及分片和副本怎么起步。</li>
+<li>遇到 yellow/red、查不到新文档、聚合变慢、磁盘告警或快照失败时，能按层次列出排查顺序。</li>
+</ul>
+<h2>先建立直觉</h2>
+</p>
+<p>把 Elasticsearch 想成一座图书馆。读者要的是“哪本书提到某个词”，而不是逐本翻。图书馆先给每本书做一张“词到书”的索引卡，这张卡就是倒排索引。书多了要分书架，一个书架就是一个分片；同一排书架再放一份复本，就是副本。书架编号、借阅规则、哪排书架放在哪层楼，由管理员维护，这些规则不是书本身，而是集群状态。</p>
+<p>Lucene 是负责“单排书架内部怎么摆卡片”的库；Elasticsearch 在它外面加了网络接口、元数据、分片路由、副本复制和集群管理。你通过 REST（Representational State Transfer，表述性状态转移）接口发 JSON（JavaScript Object Notation）文档，Elasticsearch 把文档拆成字段，交给 Lucene 写段；查询时再把各分片的结果收回来合并。</p>
+<p>先分清三个层次，后面不容易乱：</p>
+<ul>
+<li><strong>Lucene 层</strong>：段、倒排表、doc values、分析器、删除标记、合并。它解决“单机索引和检索”。</li>
+<li><strong>Elasticsearch 层</strong>：索引、mapping、分片、副本、refresh、translog、REST API、SQL 接口。它解决“把 Lucene 包装成可用的分布式服务”。</li>
+<li><strong>集群运维层</strong>：节点角色、集群状态、选主、分片分配、快照恢复、容量与故障处理。它解决“多台机器长期稳定运行”。</li>
+</ul>
+<details>
+<summary>先想 10 秒：为什么不能直接把 Lucene 当分布式搜索服务？</summary>
+<p>因为 Lucene 是一个进程内的索引库，不是集群系统。它不负责跨机器分片、副本复制、节点发现、选主、元数据发布和 REST 接口。Elasticsearch 的价值主要在这些“外围但关键”的能力上。</p>
+</details>
+<h2>学习路线与模块边界</h2>
+<p>前置知识不多：会发 HTTP 请求、看得懂 JSON、能在 Linux 上查日志和磁盘即可。JVM（Java Virtual Machine，Java 虚拟机）内存与垃圾回收只需先知道“堆会影响缓存和聚合”，细节可以后补。关系型数据库经验有帮助，但要主动放下“表、行、事务、JOIN 一定都有”的预期。</p>
+<p>建议按下面顺序学。每一站都给出“解决什么问题、最小验证、底层抓手、常见坑、什么时候不该用”，本页只负责路线和验收，具体机制在对应模块展开。</p>
+<ol>
+<li><strong>入门与对象模型。</strong>解决“能不能跑起来、名词怎么对应”。最小验证：<code>GET /</code> 看到版本号和 <code>lucene_version</code>；建一个索引；用 <code>_cat/indices</code> 和 <code>_mapping</code> 确认设置。底层抓手：节点、集群、索引、文档、字段、mapping、分析器。常见坑：把索引当数据库表、把 type 当表、忽略 mapping。什么时候不该用：只需要几条记录的精确查询时，关系库或内存缓存更简单。</li>
+</p>
+<li><strong>检索最小闭环。</strong>解决“怎么写入、怎么查、怎么排序和聚合”。最小验证：bulk 写入三条文档；用 <code>match</code>、<code>term</code>、<code>bool</code>、<code>sort</code>、<code>terms</code> 聚合各跑一次。底层抓手：倒排表、doc values、query then fetch。常见坑：对 <code>text</code> 字段用 <code>term</code>、对分词结果想当然、深度分页。什么时候不该用：需要多表强事务和复杂 JOIN 的报表，不应把 Elasticsearch 当主库。</li>
+<li><strong>Lucene 内核。</strong>解决“为什么能搜、为什么更新是删除加新增、为什么聚合要用另一套结构”。最小验证：用 <code>_analyze</code> 看分词；对比 <code>text</code> 与 <code>keyword</code>；观察段合并前后的文档数。底层抓手：不可变段、倒排表、doc values、分析器链。常见坑：索引期和查询期分析器不一致、把 doc values 当倒排索引。什么时候不该用：只想做简单前缀匹配时，专门的 KV 或数据库索引可能更省。</li>
+<li><strong>存储与恢复。</strong>解决“数据写到哪里、崩溃后怎么恢复、怎么备份”。最小验证：写入后 refresh 再查；看 <code>translog</code> 与 <code>segments_N</code>；注册文件系统仓库并做一次快照恢复演练。底层抓手：refresh、translog、flush、Lucene commit、快照增量文件。常见坑：把 refresh 当持久化、直接删数据目录、快照仓库和主数据放同一块盘。什么时候不该用：没有独立备份空间、也不准备演练恢复时，不要把它当唯一数据源。</li>
+<li><strong>分布式与集群。</strong>解决“数据怎么分、副本怎么放、节点故障怎么办”。最小验证：单节点建一个主分片加一个副本，观察 yellow；加第二个数据节点后观察 green；用 allocation explain 看分配原因。底层抓手：shard、replica、routing、cluster state、选主与状态发布。常见坑：主分片数拍脑袋、副本放在同一故障域、把集群状态当数据。什么时候不该用：数据量和可用性要求都很低时，单机版或托管服务足够，不必自建集群。</li>
+<li><strong>排错与选型。</strong>解决“出问题先看哪一层、什么场景不该上”。最小验证：能解释一次 yellow、一次查不到新文档、一次聚合变慢。底层抓手：健康接口、分片接口、分配解释、热线程、profile、CheckIndex、快照状态。常见坑：只看日志不看层次、用 <code>-fix</code> 不备份、把默认值当定律。什么时候不该用：强事务账本、复杂关系报表、极小数据量、没有运维预算的场景。</li>
+</ol>
+<p><strong>验收清单：</strong>能画出写入与查询路径；能独立建索引并验证 mapping；能解释 refresh、flush、translog 的区别；能说明主分片与副本的职责；能根据症状选择健康接口、分片接口、分配解释或热线程；能在恢复演练后说出快照的边界。</p>
+<h2>从最小实验开始</h2>
+<p>假设本机已有一个 7.x 节点在 <code>localhost:9200</code>。先确认版本和 Lucene 版本；不要凭记忆假设版本。Linux 上如果启动报虚拟内存映射不足，按发行版文档调整 <code>vm.max_map_count</code>；生产环境不要把 <code>network.host</code> 随便设成 <code>0.0.0.0</code>。</p>
+<pre><code class="language-bash">curl -s "localhost:9200?pretty"
+# 观察点：version.number 是 Elasticsearch 版本，version.lucene_version 是底层 Lucene 版本</code></pre>
+<p>建一个只用于实验的索引。索引名必须小写；单节点实验把副本设为 0，避免一建就 yellow。同一索引里的文档不强制完全同构，但 mapping 会把字段类型固定下来，乱写会冲突。</p>
+</p>
+<pre><code class="language-bash">curl -X PUT "localhost:9200/kb_articles?pretty" \
+  -H 'Content-Type: application/json' \
+  -d '
+{
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0
+  },
+  "mappings": {
+    "properties": {
+      "title": {
+        "type": "text",
+        "fields": { "keyword": { "type": "keyword" } }
+      },
+      "tags": { "type": "keyword" },
+      "body": { "type": "text" },
+      "published_at": { "type": "date" }
+    }
+  }
+}'
+# 预期：acknowledged 为 true，shards_acknowledged 为 true</code></pre>
+<p>用 bulk 写入三条自洽的样例文档。这里加 <code>refresh=wait_for</code>，是为了让实验中的下一次搜索能看到结果；生产批量导入不应盲目逐条等待刷新。</p>
+<pre><code class="language-bash">curl -X POST "localhost:9200/kb_articles/_bulk?refresh=wait_for" \
+  -H 'Content-Type: application/json' \
+  -d '
+{"index":{"_id":"1"}}
+{"title":"Elasticsearch 入门","tags":["es","search"],"body":"倒排索引与分片","published_at":"2026-01-10"}
+{"index":{"_id":"2"}}
+{"title":"Lucene 段与倒排索引","tags":["lucene","search"],"body":"段不可变，删除用标记","published_at":"2026-02-11"}
+{"index":{"_id":"3"}}
+{"title":"集群与分片","tags":["es","cluster"],"body":"分片与副本","published_at":"2026-03-12"}
+'
+# 预期：errors 为 false，items 长度为 3</code></pre>
+<p>下面这条查询只返回聚合，不返回命中文档。它同时演示了 <code>match</code> 会分析查询词，<code>terms</code> 聚合依赖 <code>tags</code> 的 keyword/doc values。</p>
+<pre><code class="language-json">{
+  "size": 0,
+  "query": { "match": { "body": "索引" } },
+  "aggs": {
+    "by_tag": { "terms": { "field": "tags" } }
+  }
+}</code></pre>
+<p>请求：<code>POST /kb_articles/_search?pretty</code>。预期 <code>hits.total.value</code> 为 2；<code>by_tag</code> 桶中 <code>search</code> 为 2，<code>es</code> 为 1，<code>lucene</code> 为 1。若写入后立刻查不到，先执行 <code>POST /kb_articles/_refresh</code>，再判断是不是字段类型或分析器问题。</p>
+<pre><code class="language-bash">curl -s "localhost:9200/kb_articles/_analyze?pretty" \
+  -H 'Content-Type: application/json' \
+  -d '{"field":"title","text":"Elasticsearch Tutorial"}'
+# 观察点：standard 分析器会把英文转小写并切成 token；中文字段通常要另配分词器</code></pre>
+<p>自定义分析器由字符过滤器、分词器、词项过滤器组成。例如用 <code>html_strip</code> 去 HTML 标签，用 mapping 把 <code>&amp;</code> 换成 <code>and</code>，再用 stop 去停用词。改完一定用 <code>_analyze</code> 验证，不要假设 standard 分析器适合中文。</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/11/es-overview-diagram.png" alt="原理：为什么会这样（示意图）" width="2000" height="1360" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：原理：为什么会这样</figcaption></figure>
+<h2>原理：为什么会这样</h2>
+<h3>写入：先落到主分片，再复制，最后才谈“可见”</h3>
+</p>
+<p>一次写入不是“客户端把 JSON 塞进某个文件”。协调节点先根据索引名和路由值找到目标主分片，默认路由值是文档 <code>_id</code> 的哈希。主分片把文档交给 Lucene 的 <code>IndexWriter</code>，同时把操作写入 translog；然后主分片把写入复制给当前可用的副本分片，收到足够确认后返回。写请求总是先经过主分片，因为同一个分片需要一个确定的顺序。</p>
+</p>
+<p>为什么要有 translog？Lucene 的 commit 会创建新段并执行 fsync，代价高，不能每个文档都做。translog 先把操作记下来，节点崩溃后可以先恢复已提交的段，再重放 translog，减少丢失窗口。注意“写入成功”包含几个层次：主分片接受、translog 按配置落盘、副本确认、refresh 后可搜索。它们不是同一件事。</p>
+<p>版本提醒：旧资料里的 <code>consistency</code> 写一致性参数在新版本中已被 <code>wait_for_active_shards</code> 一类机制取代；不同 7.x 小版本的默认值和可用参数也可能不同。排障时以当前集群的接口和设置为准，不要照抄旧命令。</p>
+<h3>refresh 与 flush：能搜到，和已经安全落盘，是两件事</h3>
+<p>Lucene 的段一旦写出就不可变。新文档先进入内存缓冲，refresh 会生成一个新的段，并让搜索打开新的段视图，所以文档“可搜索”了；但这不意味着执行了 commit，也不意味着所有副本都已持久化。flush 才会触发 Lucene commit、fsync，并开启新的 translog 世代；后台 merge 再把小段合并、清理已删除文档。</p>
+<p>这解释了两个常见现象：写入后立刻搜索可能看不到，因为还没 refresh；搜索能看到也不代表断电绝对不丢，因为还要看 translog 的 durability 设置和副本状态。7.x 常见索引的 refresh 间隔约为 1 秒，但它受索引设置、模板和版本影响，不能当成跨版本定律。批量导入时可以先降低 refresh 频率，导入完再显式 refresh。</p>
+<details>
+<summary>先想 10 秒：为什么 refresh 后能搜到，却不等于已经安全落盘？</summary>
+<p>因为 refresh 主要解决“搜索读者能不能看到新段”，它不等于 Lucene commit，也不等于 translog 已经按最严格方式 fsync。可见性、持久性、副本一致性要分开看。</p>
+</details>
+<h3>倒排表、doc values 与段：两套索引，各干各的</h3>
+<p>倒排表回答“哪些文档包含这个词”。它把词项映射到 posting list，posting 里通常有文档编号、词频和位置。全文检索、短语匹配、相关性打分都依赖它。文本字段在写入前要经过分析器：字符过滤器、分词器、词项过滤器。查询时也要分析，索引期和查询期不一致，就会出现“明明有这个词却搜不到”。同一字段名在不同 type 里用不同分析器，查询时该选哪个分析器会产生歧义；7.x 用单 type 或独立索引隔离，字段名也可以区分。</p>
+<p>doc values 回答另一个问题：“这个文档在这个字段上的值是什么”。它是按文档编号排列的列式结构，适合排序、聚合、脚本访问和 facet 计数。倒排表擅长“词到文档”，doc values 擅长“文档到值”。<code>text</code> 字段默认不建 doc values，因为它经过分析后可能有多个词项、位置和顺序；对 <code>text</code> 做聚合会触发 fielddata，把数据加载进堆，基数高时很容易把节点压垮。需要聚合的文本，通常用 <code>keyword</code> 子字段。</p>
+<p>段是 Lucene 的不可变索引单元。更新一条文档，底层通常是“旧文档标记删除 + 新文档写入新段”，删除标记记在 live docs 一类结构里，空间要等 merge 才回收。多个段用 <code>segments_N</code> 描述，搜索会跨段合并结果。这解释了为什么频繁更新会带来更多段和 merge 压力，也解释了为什么“删除”不等于立刻释放磁盘。</p>
+</p>
+<pre><code class="language-java">// 省略 import；以 Elasticsearch 7.x 所依赖的 Lucene 8.x API 为例
+Directory dir = FSDirectory.open(Paths.get("/tmp/lucene-demo"));
+IndexWriter writer = new IndexWriter(
+    dir, new IndexWriterConfig(new StandardAnalyzer()));
+Document doc = new Document();
+doc.add(new TextField("title", "Elasticsearch 入门", Field.Store.YES));
+writer.addDocument(doc);
+writer.commit();
+
+DirectoryReader reader = DirectoryReader.open(dir);
+IndexSearcher searcher = new IndexSearcher(reader);
+TopDocs hits = searcher.search(
+    new TermQuery(new Term("title", "elasticsearch")), 10);
+// 观察点：commit 生成新段；reader 看到的是打开时的段视图
+// TermQuery 不分析查询词，依赖索引期已产生 elasticsearch 这个 token
+</code></pre>
+<p>这段代码故意停在 Lucene 层：Elasticsearch 的 refresh 本质上也是让搜索看到新的段视图，只是它把 reader 管理、分片路由和副本复制都封装掉了。读者打开后如果又 commit 了新段，旧 reader 不会自动看到；需要重新打开或使用带变更检测的 reader。</p>
+<h3>集群状态：主节点管规则，数据节点管段</h3>
+<p>集群状态是“索引有哪些、mapping 和 settings 是什么、每个分片应该放在哪个节点、哪些分片在主/副本状态”等元数据。它由主节点维护并发布给其他节点。集群状态不是文档数据；文档在数据节点的 Lucene 段里。主节点不负责逐条写文档，数据节点也不负责决定全局分片布局；角色可以合并，但大集群常把 master 与 data 分离，避免元数据操作和数据写入互相拖累。</p>
+<p>为什么要有主节点？因为分布式系统需要一个地方对元数据变更排序，避免两个节点各自为政。7.x 使用新的集群协调机制，选主需要多数派；<code>cluster.initial_master_nodes</code> 只用于第一次形成集群，形成后应移除，日常发现用 <code>discovery.seed_hosts</code>。旧版本的 <code>discovery.zen.minimum_master_nodes</code> 等配置不能直接照搬到 7.x。把启动引导配置长期留在生产环境，可能带来意外的选主行为。</p>
+<p>为什么主分片数不能随便改？主分片数决定索引的初始并行度和路由空间，7.x 里通常在建索引时固定；后续可以用 split、shrink 等 API 复制重建，但那是重操作，不是改一个设置就完事。副本数可以调整，副本越多读吞吐和可用性通常越好，但写入要复制更多份，磁盘和恢复成本也更高。</p>
+<h3>存储目录与快照：文件视角看“数据在哪里”</h3>
+<p><code>path.data</code> 下的布局随版本变化，但有几类东西稳定可认：节点级锁文件防止两个进程共用同一数据目录；节点级状态文件保存集群元数据；索引目录下有索引状态、mapping 和 settings；每个分片目录下有 Lucene 的 <code>index</code> 文件和 <code>translog</code>。分片目录里还有分片状态，记录主/副本和版本信息。Lucene 的 <code>index</code> 目录通常由 Lucene 自己写，Elasticsearch 不会让你像操作普通文件那样随意改。二进制状态文件不要用十六进制编辑器改，排障时也不要直接删分片目录。</p>
+<p>常见文件可以这样认：<code>node.lock</code>、<code>_state/global-N.st</code>、<code>indices/{index}/_state/state-N.st</code>、分片下的 <code>index/</code> 与 <code>translog/</code>、Lucene 的 <code>segments_N</code> 和 <code>.liv</code> 删除标记；更老的资料里可能还有 <code>.del</code> 和 <code>segments.gen</code>。较新版本把校验和放进 Lucene 文件页脚，不再只依赖旧的单独校验文件。具体目录名和文件名要以实际版本为准，不要拿旧文章当文件格式规范。</p>
+<p>快照解决“备份、迁移、恢复”。先注册仓库，例如文件系统仓库要所有候选节点都能访问同一个挂载点，并在配置里声明 <code>path.repo</code>；仓库可以设只读、压缩元数据、分块和限速。多个集群共用同一个仓库时，最好只让一个集群写，其他集群设 <code>readonly</code>。创建快照时可以选择索引、是否包含全局状态、是否忽略不存在的索引。快照对不可变段做增量复制，所以第二次快照通常不会重复搬已有段；恢复时把段和元数据放回去，再补 translog 或重放。</p>
+<p>版本边界要说清：快照不是跨任意版本都可用。通常不能把新版本快照恢复到旧版本；跨大版本迁移更稳妥的路线是 reindex 或按官方兼容矩阵验证。快照仓库也不要和主数据放在同一块故障盘上，且必须做恢复演练。删掉仓库注册信息不等于删掉仓库里的快照文件，这一点在清理时容易误判。</p>
+<pre><code class="language-json">{
+  "type": "fs",
+  "settings": {
+    "location": "/mnt/my_backup",
+    "readonly": false
+  }
+}</code></pre>
+<p>请求：<code>PUT /_snapshot/my_backup</code>。前提是所有候选节点都能访问该路径，并在配置中声明 <code>path.repo</code>。预期返回 <code>acknowledged</code> 为 true。</p>
+<h2>对比与选型</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>Lucene 层</th>
+<th>Elasticsearch 层</th>
+<th>集群运维策略</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>解决什么问题</td>
+<td>单机索引、检索、打分</td>
+<td>分布式 API、元数据、分片与副本</td>
+<td>容量、可用性、恢复与变更</td>
+</tr>
+<tr>
+<td>数据单位</td>
+<td>文档、字段、段、倒排表、doc values</td>
+<td>索引、分片、副本、mapping</td>
+<td>节点、机架、区域、仓库</td>
+</tr>
+<tr>
+<td>写入可见性</td>
+<td>IndexWriter 缓冲，reader 重开后才看到新段</td>
+<td>refresh 后搜索可见</td>
+<td>监控 refresh、merge、translog</td>
+</tr>
+<tr>
+<td>持久化与恢复</td>
+<td>commit、fsync、段文件</td>
+<td>translog、flush、副本</td>
+<td>快照、恢复演练、故障域</td>
+</tr>
+<tr>
+<td>查询执行</td>
+<td>倒排表检索，doc values 排序聚合</td>
+<td>query then fetch，协调节点归并</td>
+<td>路由、分片数、缓存与热点</td>
+</tr>
+<tr>
+<td>扩展方式</td>
+<td>单进程内加资源、优化段</td>
+<td>增加分片、副本、节点</td>
+<td>水平扩容、分配过滤、ILM</td>
+</tr>
+<tr>
+<td>故障处理</td>
+<td>CheckIndex、重建索引</td>
+<td>分片恢复、重新分配</td>
+<td>快照恢复、节点替换、选主</td>
+</tr>
+</tbody>
+</table>
+<p><strong>口诀：</strong>Lucene 管段，ES 管片，集群管副本与状态；先看层，再定位，别把默认值当定律。</p>
+<p>选型时先问“主数据是谁”。需要事务、约束、唯一性、复杂 JOIN 的系统，主数据放关系库；Elasticsearch 做搜索副本，通过 CDC 或 outbox 同步，保证幂等和删除。把 Elasticsearch 当唯一账本，又不做快照和恢复演练，是常见事故源。</p>
+<ul>
+<li><strong>字段类型：</strong>要分词搜索用 <code>text</code>；要精确匹配、排序、聚合用 <code>keyword</code>；两者都要就多字段。</li>
+<li><strong>分片起步：</strong>先按数据量和增长估算，宁少勿多；用 rollover/ILM 管时间序列；监控每分片大小、段数、merge 和恢复时间。</li>
+<li><strong>刷新权衡：</strong>要新鲜就缩短 refresh，但会增加段和 merge；批量导入先关闭或拉长 refresh，导入后显式 refresh。</li>
+<li><strong>备份与迁移：</strong>快照用于备份和同兼容范围恢复；mapping 大改、跨大版本迁移优先 reindex。</li>
+<li><strong>SQL 入口：</strong>7.x 提供 SQL 接口，受发行版和许可证影响；它把 SQL 翻译成查询 DSL，适合熟悉 SQL 的分析人员，不是事务引擎。</li>
+</ul>
+<pre><code class="language-json">{
+  "query": "SELECT title, published_at FROM \"kb_articles\" WHERE tags = 'es' ORDER BY published_at DESC"
+}</code></pre>
+<p>请求：<code>POST /_sql?format=txt</code>。预期两行：<code>集群与分片</code>在前，<code>Elasticsearch 入门</code>在后。想知道它翻译成什么 DSL，用 <code>POST /_sql/translate</code>。复杂 JOIN、强一致写入和约束仍应交给关系库。</p>
+<p><strong>什么时候不该用：</strong>数据只有几万条且查询简单；需要跨多表强事务；需要严格唯一约束和复杂 ad-hoc JOIN；团队没有备份、监控和容量规划能力；把 ES 当唯一账本又不做快照演练。这些场景用关系库、KV 存储或托管搜索服务更合适。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>对象</th>
+<th>先看什么</th>
+<th>常用接口</th>
+<th>判读要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>集群健康</td>
+<td>cluster</td>
+<td>status、unassigned_shards</td>
+<td><code>GET /_cluster/health</code></td>
+<td>red 先查主分片；yellow 查副本和节点数</td>
+</tr>
+<tr>
+<td>分片分配</td>
+<td>shard</td>
+<td>未分配原因、节点过滤、磁盘水位</td>
+<td><code>GET /_cat/shards</code>、<code>GET /_cluster/allocation/explain</code></td>
+<td>不要为了让状态变绿而删副本或删索引</td>
+</tr>
+<tr>
+<td>搜索可见性</td>
+<td>refresh</td>
+<td>refresh_interval、最近一次 refresh</td>
+<td><code>GET /index/_settings</code>、<code>POST /index/_refresh</code></td>
+<td>能搜到不等于已 commit，也不等于副本已持久化</td>
+</tr>
+<tr>
+<td>查询性能</td>
+<td>query / agg</td>
+<td>热点线程、profile、fielddata、段数</td>
+<td><code>GET /_nodes/hot_threads</code>、<code>GET /index/_stats</code></td>
+<td>text 聚合、深分页、高基数 terms 是常见放大器</td>
+</tr>
+<tr>
+<td>磁盘与恢复</td>
+<td>path.data / snapshot</td>
+<td>使用率、水位、仓库权限、版本兼容</td>
+<td><code>GET /_cat/allocation</code>、<code>GET /_snapshot/_all</code></td>
+<td>先归档或扩容，不要手删 Lucene 文件</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：先健康，再分片，再查询，后资源，最后才碰文件。</p>
+<h2>实战排错</h2>
+<p>排错顺序：先集群健康，再分片分配，再索引与查询，再节点资源，最后才碰文件。顺序反了，容易在错误层次上浪费时间。</p>
+<h3>集群 yellow 或 red</h3>
+<pre><code class="language-bash">curl -s "localhost:9200/_cluster/health?pretty"
+curl -s "localhost:9200/_cat/shards?v"
+curl -s "localhost:9200/_cluster/allocation/explain?pretty"
+# 判读：red 通常有主分片未分配；yellow 是副本未分配；explain 会给出原因</code></pre>
+<p>黄色不一定是故障：单节点却设置副本，副本无处安放，就会 yellow。红色要优先找主分片，常见原因包括节点离线、磁盘水位、分配过滤、索引状态异常。不要为了让状态变绿就随手删副本或删索引。</p>
+<h3>新文档查不到</h3>
+<pre><code class="language-bash">curl -s "localhost:9200/kb_articles/_settings?pretty"
+curl -X POST "localhost:9200/kb_articles/_refresh"
+# 再看 translog durability、副本状态、查询字段是否 analyzed
+</code></pre>
+<p>先排除 refresh 可见性，再检查查询字段是不是 <code>text</code> 却用了 <code>term</code>，或者索引期与查询期分析器不一致。还要确认文档是否写到了你查询的索引，以及路由是否让你以为它在另一个分片。</p>
+<h3>排序或聚合变慢</h3>
+<pre><code class="language-bash">curl -s "localhost:9200/_nodes/hot_threads"
+curl -s "localhost:9200/kb_articles/_stats?pretty"
+# 观察点：热点线程、段数、merge、fielddata、查询缓存
+</code></pre>
+<p>用 profile 看时间花在查询还是聚合：</p>
+<pre><code class="language-json">{
+  "profile": true,
+  "query": { "match": { "body": "索引" } },
+  "aggs": { "by_tag": { "terms": { "field": "tags" } } }
+}</code></pre>
+<p>如果聚合字段是 <code>text</code>，很可能触发了 fielddata；应改成 <code>keyword</code> 子字段。高基数 terms 聚合、脚本、前缀通配符和深度分页也会放大开销。</p>
+<h3>磁盘告警或分片分配失败</h3>
+<pre><code class="language-bash">curl -s "localhost:9200/_cat/allocation?v"
+# 观察点：磁盘使用率、分片数、节点水位
+</code></pre>
+<p>先看 <code>path.data</code> 所在磁盘和水位，再考虑清理旧索引、快照归档、扩容或调整保留策略。不要直接删 <code>index/</code> 或 <code>translog/</code> 文件；那会把可恢复问题变成不可恢复问题。</p>
+<h3>主节点不稳定</h3>
+<pre><code class="language-bash">curl -s "localhost:9200/_cat/master?v"
+curl -s "localhost:9200/_cluster/state?pretty"
+# 观察点：当前 master、节点列表、集群状态版本、未分配分片
+</code></pre>
+<p>查节点日志、GC、网络延迟和选主配置。确认没有两套互不相见的 master 候选；确认 <code>cluster.initial_master_nodes</code> 没有在集群形成后继续保留；确认数据目录没有被两个节点共用。</p>
+<h3>分片疑似损坏</h3>
+<pre><code class="language-bash"># 路径以实际 path.data 为准；先停写或复制分片目录再检查
+java -cp "lib/*" org.apache.lucene.index.CheckIndex \
+  /var/lib/elasticsearch/nodes/0/indices/kb_articles/0/index
+# 观察点：坏段、校验和、删除文件；-fix 是最后手段，必须先备份
+</code></pre>
+<p>优先从快照恢复或从源数据 reindex。CheckIndex 适合离线诊断，不建议在生产分片上直接反复跑；加 <code>-fix</code> 前必须确认备份可用。</p>
+<h3>快照失败</h3>
+<pre><code class="language-bash">curl -s "localhost:9200/_snapshot/_all?pretty"
+curl -s "localhost:9200/_snapshot/my_backup/snapshot_1/_status?pretty"
+# 观察点：仓库是否注册、路径权限、只读设置、版本兼容、并发写入
+</code></pre>
+<p>检查所有候选节点的 <code>path.repo</code> 和挂载权限；检查仓库是否被其他集群同时写；检查快照与目标版本的兼容性。恢复前先确认目标索引名、是否覆盖、需要多少空间。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>对象</th>
+<th>7.x 常见表现</th>
+<th>注意</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>类型模型</td>
+<td>mapping type</td>
+<td>6.x 起一个索引一个 type，7.x 用 <code>_doc</code> 过渡</td>
+<td>8.x 移除；新设计按索引隔离，不要继续自定义 type</td>
+</tr>
+<tr>
+<td>集群协调</td>
+<td>master 选举</td>
+<td>7.x 使用新的协调机制，选主需要多数派</td>
+<td><code>cluster.initial_master_nodes</code> 只用于首次形成，形成后移除</td>
+</tr>
+<tr>
+<td>写一致性</td>
+<td>active shard 确认</td>
+<td>旧 <code>consistency</code> 参数不再适用</td>
+<td>用 <code>wait_for_active_shards</code> 一类机制，按当前版本接口为准</td>
+</tr>
+<tr>
+<td>默认值</td>
+<td>refresh / 分片数</td>
+<td>不同版本、模板、索引设置会变化</td>
+<td>排障先看 <code>_settings</code>，不要把某个默认值当通用结论</td>
+</tr>
+<tr>
+<td>备份迁移</td>
+<td>snapshot / reindex</td>
+<td>快照有版本兼容边界，跨大版本不保证直接恢复</td>
+<td>先演练恢复；mapping 大改或跨大版本优先 reindex</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：版本会变，接口会变，先看当前设置再下结论。</p>
+<h2>易错点</h2>
+<ul>
+<li>把 <code>text</code> 当 <code>keyword</code>：对分词字段用 <code>term</code> 或直接聚合，结果不符合预期。</li>
+<li>把 refresh 当持久化：能搜到不等于已经 commit，也不等于副本和 translog 都已按最严格方式落盘。</li>
+<li>以为副本越多写越快：副本增加写放大、磁盘和恢复成本，读吞吐和可用性才可能受益。</li>
+<li>主分片数拍脑袋：分片过多会增加集群状态、文件句柄、堆和 merge 开销；过少又限制并行度。</li>
+</p>
+<li>在 7.x 继续设计自定义 type：6.x 起一个索引只允许一个 type，7.x 用 <code>_doc</code> 过渡，8.x 移除；新设计应按索引隔离。</li>
+<li>直接改二进制状态文件或删分片目录：会把可恢复问题变成数据丢失。</li>
+</p>
+<li>快照仓库和主数据放同一块盘：磁盘故障时两者一起丢；也不做恢复演练。</li>
+<li>把 <code>cluster.initial_master_nodes</code> 长期留在生产配置：集群形成后应移除，日常发现用种子节点。</li>
+<li>把某个版本的默认 refresh、默认分片数当成通用结论：先看 <code>_settings</code> 和官方文档。</li>
+<li>用 <code>CheckIndex -fix</code> 不备份：修复工具不是日常运维按钮。</li>
+</ul>
+<h2>再深入一点</h2>
+</p>
+<p>facet 搜索在电商和内容站很常见，底层是“按类目统计命中”。它至少有四种用法：facet counting 统计每个类目的命中数，对应 terms 聚合；facet associations 描述文档属于某类目的程度，可用 filter 聚合加子聚合或评分表达；multiple facet requests 在一次请求里要多个分布，协调节点分别归并；facet labels at search time 在查询时再决定类目标签或过滤条件，避免为每种组合预建索引。</p>
+<p>Lucene 的 facet 模块会用 taxonomy 给类目路径分配序号，常见组件包括 <code>DirectoryTaxonomyWriter</code>、<code>FacetField</code>、<code>FacetsCollector</code>、<code>FastTaxonomyFacetCounts</code>、<code>DrillDownQuery</code> 和 <code>DrillSideways</code>。taxonomy 通常写在独立目录，facet 计数依赖 doc values 和序号映射。Elasticsearch 把这套能力包装成聚合：keyword 字段的 terms 聚合就是最常见的 facet counting；多个聚合可以一次返回多个 facet；高基数类目要注意内存和全局序号开销。</p>
+<p>doc values 的格式由 codec 决定。Lucene 8.x 通过 SPI 注册 <code>DocValuesFormat</code>，例如 8.5.1 源码里能看到 <code>Lucene80DocValuesFormat</code> 和 <code>META-INF/services/org.apache.lucene.codecs.DocValuesFormat</code>。但具体补丁版本可能有差异，不要把文件名或格式当成稳定 API；排障时看 mapping、字段类型和段统计，比猜文件布局可靠。</p>
+<p>快照的增量来自 Lucene 段不可变：已有段文件不重写，新快照主要复制新增段和元数据。恢复时先恢复段，再按需要重放 translog；快照可以包含全局状态和模板，是否带走取决于参数。跨版本迁移不要只赌快照兼容，先在测试集群演练，必要时 reindex。</p>
+<p>查询路径通常是 query then fetch：协调节点把查询发给各分片，各分片返回候选文档编号和分数，协调节点归并出 Top-K，再去对应分片取 <code>_source</code>。这解释了为什么 <code>from</code> 很深、<code>size</code> 很大、聚合桶很多时会变慢；也解释了为什么分片数、路由和字段类型会直接影响延迟。</p>
+<h2>一句话记住</h2>
+<p>Lucene 管不可变段，Elasticsearch 管分片与元数据，集群管副本与状态；写入先看 refresh/translog，查询先看倒排/doc values，排障先看层再下结论。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://www.pingquan.vip/category/se-fulltext/se-es/" target="_blank" rel="noopener">站内 Elasticsearch 分类</a></li>
+<li><a href="https://www.elastic.co/guide/en/elasticsearch/reference/7.17/index.html" rel="noopener nofollow" target="_blank">Elasticsearch 7.17 Reference</a></li>
+<li><a href="https://www.elastic.co/guide/en/elasticsearch/guide/current/index.html" rel="noopener nofollow" target="_blank">Elasticsearch: The Definitive Guide</a></li>
+<li><a href="https://lucene.apache.org/core/" rel="noopener nofollow" target="_blank">Apache Lucene Core</a></li>
+<li><a href="https://lucene.apache.org/core/8_11_0/core/org/apache/lucene/index/package-summary.html" rel="noopener nofollow" target="_blank">Lucene 8.11 index package</a></li>
+</ul>
+<div class="wap-rights-decl" role="note"></div>
+<p><!--wap-refs--></p>
+<h2>参考资料</h2>
+<ul class="ref-list">
+<li><a href="https://www.elastic.co/guide/en/elasticsearch/reference/7.17/index.html" target="_blank" rel="noopener nofollow">在 elastic.co 查看</a></li>
+<li><a href="https://www.elastic.co/guide/en/elasticsearch/guide/current/index.html" target="_blank" rel="noopener nofollow">在 elastic.co 查看</a></li>
+<li><a href="https://lucene.apache.org/core/" target="_blank" rel="noopener nofollow">在 lucene.apache.org 查看</a></li>
+<li><a href="https://lucene.apache.org/core/8_11_0/core/org/apache/lucene/index/package-summary.html" target="_blank" rel="noopener nofollow">在 lucene.apache.org 查看</a></li>
+</ul>
+<p><!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/es-query-dsl/" target="_blank" rel="noopener">Elasticsearch 查询 DSL 与聚合：bool 查询、filter 上下文与 bucketing</a></li>
+<li><a href="https://www.pingquan.vip/es-index-template-ilm/" target="_blank" rel="noopener">Elasticsearch 索引模板与生命周期：composable template、ILM 与 rollover</a></li>
+<li><a href="https://www.pingquan.vip/es-security/" target="_blank" rel="noopener">Elasticsearch 安全与权限：认证、TLS、RBAC 与文档级安全</a></li>
+</ul>
+</div>
+    <div class="article-footer"><blockquote class="mt-2x"><ul class="post-copyright list-unstyled">
+      <li class="post-copyright-link hidden-xs"><strong>本文链接：</strong><a href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/64313/" title="Elasticsearch 学习地图：从倒排索引到分布式集群">https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/64313/</a></li>
+      <li class="post-copyright-license"><strong>内容来源：</strong><a href="https://www.pingquan.vip/es-overview/" target="_blank" rel="external">源站原文</a></li>
+      <li class="post-copyright-license"><strong>版权声明：</strong>本文内容整理自一木科技，版权归原作者所有。</li>
+    </ul></blockquote></div>
+  </article>
+  <nav class="bar bar-footer clearfix" data-stick-bottom><div class="bar-inner"><ul class="pager pull-left"><li class="prev"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/204010/" title="Elasticsearch 资料索引（4）：综合与其他"><i class="icon icon-angle-left"></i><span>&nbsp;&nbsp;上一篇</span></a></li><li class="next"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/64327/" title="Elasticsearch 分布式：shard、replica、routing 与 allocation"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right"></i></a></li></ul><div class="bar-right"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/">返回分类列表</a></div></div></nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

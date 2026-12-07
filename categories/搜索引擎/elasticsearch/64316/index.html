@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>Elasticsearch 核心数据结构：FST、跳表与 posting list | 麒麟科技</title>
+  <meta name="description" content="Elasticsearch 的检索速度，往往不是“CPU 更快”，而是词典、倒排表和跳表把“找词”与“找文档”拆成了两条短路径。 学完你能做什么 能说清词典、有限状态转换器（FST）、倒排列表（posting list）、跳表（skip list）、前缀树（trie）、文档值（doc values）各自解决什么问题，…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Elasticsearch 核心数据结构：FST、跳表与 posting list">
+  <meta property="og:url" content="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/64316/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="Elasticsearch 的检索速度，往往不是“CPU 更快”，而是词典、倒排表和跳表把“找词”与“找文档”拆成了两条短路径。 学完你能做什么 能说清词典、有限状态转换器（FST）、倒排列表（posting list）、跳表（skip list）、前缀树（trie）、文档值（doc values）各自解决什么问题，…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/64316/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="article:published_time" content="2022-10-13T09:00:00">
+  <meta property="article:modified_time" content="2026-11-23T14:52:31">
+  <meta property="article:author" content="一木科技">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-64316" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/es-data-structures/" target="_blank" rel="noopener" title="源站原文">Elasticsearch 核心数据结构：FST、跳表与 posting list</a></h1>
+      <div class="article-meta">
+        <span class="article-date"><i class="icon icon-calendar-check"></i><time datetime="2022-10-13T09:00:00" itemprop="datePublished">2022-10-13</time></span>
+        <span class="article-category"><i class="icon icon-folder"></i><a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/">elasticsearch</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><span class="article-tag-link-link">Elasticsearch</span> <span class="article-tag-link-link">fst</span> <span class="article-tag-link-link">全文检索</span> <span class="article-tag-link-link">搜索引擎</span> <span class="article-tag-link-link">数据结构</span> <span class="article-tag-link-link">跳表</span></span>
+        <span class="post-comment"><i class="icon icon-link"></i><a class="article-comment-link" href="https://www.pingquan.vip/es-data-structures/" target="_blank" rel="noopener">源站原文</a></span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody"><p><em>Elasticsearch 的检索速度，往往不是“CPU 更快”，而是词典、倒排表和跳表把“找词”与“找文档”拆成了两条短路径。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能说清词典、有限状态转换器（FST）、倒排列表（posting list）、跳表（skip list）、前缀树（trie）、文档值（doc values）各自解决什么问题，以及它们不属于哪一层。</li>
+<li>能用 <code>_analyze</code>、<code>term</code>/<code>match</code>、<code>profile</code> 和 <code>_segments</code> 做最小实验，验证“查不到”是分析问题、词典问题还是段/分片问题。</li>
+<li>能解释 Elasticsearch 7.x（ES 7.x）中 Lucene 段、refresh、translog、merge、shard/replica 与 cluster state 的边界，不把默认值当成永久结论。</li>
+</p>
+<li>能为全文检索、精确过滤、排序聚合、前缀补全选择 text、keyword、doc values 或 completion suggester。</li>
+</p>
+<li>能给出排错顺序：先看 mapping 和分析器，再看段与分片，最后才怀疑分布式协调。</li>
+</ul>
+<h2>先建立直觉</h2>
+<p>把一本书想成索引。书末的“词条 → 页码”表，词条是词典，页码列表是倒排列表（posting list）。你要找“跳表”，先翻词典找到这个词，再沿着页码去正文。FST 像是这本词典的压缩目录：它不把每个词完整抄一遍，而是用公共前缀和后缀把路径折叠起来，告诉你该去哪个词条块继续找。</p>
+<p>跳表（skip list）则像页码列表上的“隔几页跳一下”的书签：文档号按升序排好，查两个词的共同文档时，不必一页一页对齐，可以整块跳过不可能匹配的区间。前缀树（trie）是更朴素的想法：每个字符一层，公共前缀共用一条路径；FST 是更紧凑的有限状态转换器（finite state transducer，FST），可以携带“走到这里对应哪个块”的输出。</p>
+<p>关键前提：这些结构不是全集群共用一份。每个 shard 是一个 Lucene 索引，每个索引由多个不可变的段（segment）组成；每个段都有自己的词典、FST、倒排表和文档值（doc values）。所以“词在哪里”先要问“文档路由到哪个 shard”，再问“哪个段”。</p>
+<details>
+<summary>先想 10 秒：为什么同一个词在不同 shard 上可能一个有结果、一个没有？</summary>
+<p>因为文档按路由落到不同 shard，而每个 shard 是独立 Lucene 索引；某个词只出现在写入该 shard 的段里。查询会分发到相关 shard 再合并，不是先有一份全局词典。</p>
+</details>
+<h2>从最小实验开始</h2>
+<p>先建一个单分片、零副本的索引，排除分布式干扰，只观察段内结构。下面用 Kibana Console 形式表示请求。</p>
+<pre><code class="language-json">PUT /papers
+{
+  "settings": { "number_of_shards": 1, "number_of_replicas": 0 },
+  "mappings": {
+    "properties": {
+      "title":  { "type": "text" },
+      "author": { "type": "keyword" },
+      "year":   { "type": "integer" }
+    }
+  }
+}
+
+PUT /papers/_doc/1?refresh=true
+{ "title": "Running FSTs", "author": "Ada", "year": 2024 }
+
+PUT /papers/_doc/2?refresh=true
+{ "title": "Skip lists in postings", "author": "Lin", "year": 2023 }
+
+PUT /papers/_doc/3?refresh=true
+{ "title": "Trie and dictionary", "author": "Ada", "year": 2022 }
+</code></pre>
+<p>先看分析结果，而不是直接猜查询为什么空。</p>
+<pre><code class="language-json">POST /papers/_analyze
+{
+  "analyzer": "standard",
+  "text": "Running FSTs"
+}
+</code></pre>
+<p>观察点：标准分析器会做小写化，得到 <code>running</code> 和 <code>fsts</code>，但不会做英文词干还原。因此词典里存的是小写形式，不是原始大写字符串。</p>
+<pre><code class="language-json">GET /papers/_search
+{
+  "query": { "term": { "title": "Running" } }
+}
+</code></pre>
+<p>预期是 0 命中：<code>term</code> 查询不经过查询分析，直接拿 <code>Running</code> 去词典里找；而写入时已经变成 <code>running</code>。把它换成 <code>match</code>，或者对 <code>keyword</code> 字段做精确匹配，结果才会符合直觉。</p>
+<pre><code class="language-json">GET /papers/_search
+{
+  "query": { "match": { "title": "Running" } }
+}
+</code></pre>
+<p>预期命中文档 1。再看排序：<code>year</code> 的升序不是靠倒排表完成的。</p>
+<pre><code class="language-json">GET /papers/_search
+{
+  "sort": [ { "year": "asc" } ],
+  "size": 1
+}
+</code></pre>
+<p>预期第一条是 2022 年的文档 3；排序读取的是数值字段的列式文档值。最后观察段：</p>
+<pre><code class="language-bash">curl -s 'http://localhost:9200/papers/_segments?pretty'
+# 观察点：每个 shard 下有一个或多个 segment；
+# refresh 后段数可能增加，merge 后段数下降。
+</code></pre>
+<p>Java 侧也能验证同一个差异。下面只保留关键片段，假设使用 7.x 的 High Level REST Client：</p>
+<pre><code class="language-java">RestHighLevelClient client = new RestHighLevelClient(
+    RestClient.builder(new HttpHost("localhost", 9200, "http")));
+
+SearchSourceBuilder term = new SearchSourceBuilder()
+    .query(QueryBuilders.termQuery("title", "Running"));   // 预期 0 命中
+SearchSourceBuilder match = new SearchSourceBuilder()
+    .query(QueryBuilders.matchQuery("title", "Running"));  // 预期 1 命中
+// 观察点：term 不分析查询词；match 会使用 title 的 search_analyzer。
+</code></pre>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/11/es-data-structures-diagram.png" alt="原理：为什么会这样（示意图）" width="2000" height="1240" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：原理：为什么会这样</figcaption></figure>
+<h2>原理：为什么会这样</h2>
+<h3>先划清三层边界</h3>
+<p>排错时先问“这是哪一层的问题”，比背结构名更有用。Lucene 层负责段、词典、FST、倒排表、跳表、doc values 和 BKD 树；Elasticsearch 层负责 shard、mapping、分析器、refresh、translog、merge 和路由；集群层负责副本分配、节点状态和 cluster state。HTTP 请求由协调节点接收，节点间通过 transport 通信，但通信层只负责把请求送到目标 shard，不会生成一份全局词典。</p>
+<h3>段：不可变的最小存储单元</h3>
+</p>
+<p>一次写入不会立刻改旧文件。文档先进入内存缓冲和 translog，refresh 时形成新的段并让新 searcher 可见；更新本质上是“旧文档标记删除 + 新文档写入”，删除则先在删除文件里做标记。为什么这样设计？因为段不可变，读请求可以无锁地访问已有文件，缓存也稳定；代价是删除空间和旧词条要等到段合并才真正消失。</p>
+<p>这解释了两个常见现象：一是同一个词可能分布在多个段的词典里，查询要对各段结果做并集；二是 <code>_segments</code> 里段很多时，词典查找和打分要做更多次。段合并会重写存活文档、丢掉已删除文档，但合并是重 I/O 操作，不该在持续写入的主索引上随意强制合并。</p>
+<h3>词典、FST 与 trie：从词到倒排表</h3>
+<p>要解决的问题是：词典可能有几百万甚至更多词条，不能每次查询都把整本词典读一遍。Lucene 把词条按字典序分块存放，块内保存词条和对应的倒排表位置；再用一层词条索引把“词条前缀”映射到候选块。ES 7.x 所依赖的 Lucene 8.x 文件格式中，词条块和词条索引分别落在常见的 <code>.tim</code>、<code>.tip</code> 文件里；具体文件格式属于 Lucene 内部契约，不应被业务代码依赖。</p>
+<p>FST 就在这层索引里工作：它把公共路径压缩成状态图，弧上可以带输出（例如块地址），查询时从根状态按字节走前缀，走到候选块后再在块内解码具体词条。它不是“所有词条原文的内存副本”，也不是简单的 trie。trie 只共享公共前缀；FST 通过最小化状态，还能共享公共后缀和公共子结构，因此更省空间。</p>
+<p>前缀查询能利用这条路径：先走到前缀末尾，再枚举其下的词条并合并倒排表。但前置通配符没有可走的前缀，只能枚举大量词条逐个检查，成本会随词典规模上升。补全建议器（completion suggester）也会用 FST，但那是为补全单独构建的结构，和普通字段的 term dictionary 不是同一份东西。</p>
+<details>
+<summary>先想 10 秒：FST 能按前缀找词，为什么 *running* 仍然可能很慢？</summary>
+<p>因为通配符在最前面，FST 没有已知前缀可走，只能扩大候选词条范围；它优化的是“有前缀的词典导航”，不是任意子串匹配。</p>
+</details>
+<p>边界：如果字段只用于展示、不参与检索，不要为它建倒排词典；如果只用于排序聚合，优先考虑 doc values 而不是让全文词典膨胀。高基数字段（例如海量唯一 ID）即使使用 keyword，也会带来可观的词典和 FST 开销，应按查询需求决定是否 <code>index: false</code>。</p>
+<h3>Posting list 与跳表：从词到文档集合</h3>
+<p>倒排表（posting list）解决“哪些文档含有这个词”。它按文档号升序排列，每个倒排项通常包含文档号、词频，以及在需要时包含位置和偏移量。升序带来两个好处：文档号差值可以做压缩；多个词的倒排表可以用类似归并的方式求交、求并。词频用于相关性算分，位置用于短语查询，偏移量用于高亮；如果字段没有索引位置或偏移，相应功能就不能凭空恢复。</p>
+<p>当词很常见，倒排表会很长。Lucene 把文档号按块压缩，并在块边界建立跳表（skip list）：高层指针让你一次跨过多个块，低层再细找。求交时，如果当前文档号已经大于另一个表的块上界，就整块跳过；这样高词频词的交集不必逐条扫描。跳表不是“把倒排表排序”的替代品，倒排表本身已经有序；它只是加速块间跳转。</p>
+<p>最小验证可以这样做：对 <code>running</code> 和 <code>fsts</code> 做 <code>bool.must</code> 查询，预期只命中文档 1；再打开 <code>profile</code>，观察两个词条查询如何推进文档号。高频词和低频词的耗时差异，通常能让你看到跳表与块解码的影响。块大小、跳表层级是 Lucene 文件格式细节，不同版本可能调整，不能写进业务假设。</p>
+<p>边界：低频词本来就短，跳表收益有限；如果业务需要任意子串搜索，不要指望倒排表加跳表自动解决，应该评估 n-gram、前缀查询或专门的补全结构。短语查询前先确认位置已索引，否则查不到不是“跳表坏了”。</p>
+<h3>Doc values 与 BKD：排序、聚合、范围查询的另一条路</h3>
+<p>倒排表回答“词 → 文档”，但排序和聚合要回答“每个文档的这个字段值是什么”。如果每次排序都去倒排表反查，代价很高。doc values 是面向列式读取的正排结构，按文档顺序存放字段值，适合排序、聚合和脚本取值；数值与日期的范围查询还会使用块级 K-D 树（BKD tree）来缩小候选范围。</p>
+<p>在 ES 7.x 的常见 mapping 中，keyword 字段通常开启 doc values，text 字段通常不开启；对 text 排序会要求 fielddata，而 fielddata 会把词条加载进堆内存，基数和并发一高就容易出问题。正确做法通常是加一个 keyword 子字段，或者让字段只保留 doc values 而不建倒排索引。反过来说，doc values 不负责全文检索：它不能替代 posting list 做“包含某个词”的查找。</p>
+<p>最小验证就是前面的 <code>year</code> 升序查询：结果顺序来自列值，不来自“年份”这个词的倒排表。边界：只需要精确过滤和排序的字段，不要建成 text；只需要展示的字段，不要建索引；需要全文相关性的字段，才交给 text 和分析器。选型不是“哪个结构高级”，而是“查询要回答哪类问题”。</p>
+<h3>refresh、translog、merge：可见性与持久性不是一回事</h3>
+<p>refresh 解决“新文档什么时候能被搜到”：它把内存中的变更生成新段并打开新 searcher，所以是近实时（near real-time，NRT），不是写入即全局可见。translog 解决“节点崩溃后能不能恢复”：写入先记录事务日志，具体持久化策略取决于 <code>index.translog.durability</code> 等设置；不要把它和 refresh 混为一谈。flush/commit 则把段状态提交到 Lucene 的提交点并推进 translog 的安全边界。</p>
+<p>merge 解决“段太多、删除太多”的问题：它把多个段重写成更少的段，只保留存活文档，旧段随后删除。于是“删除后磁盘没立刻变小”是正常现象，不是删除失败。7.x 中 refresh 间隔常见默认值是 1 秒，但它是索引设置，不是语言保证；批量导入时常见做法是临时调大间隔、导入后手动 refresh，但要根据集群压力和可见性要求验证。</p>
+<p>最小验证：同一文档写入时带 <code>?refresh=true</code>，紧接着搜索应能看到；不带 refresh 时，搜索可能暂时看不到，直到下一次 refresh。边界：不要把 refresh 当持久化，也不要在活跃写入索引上频繁强制合并。</p>
+<h3>shard、replica 与 cluster state：结构放在哪里</h3>
+<p>shard 是 Elasticsearch 的分布单位，但每个 shard 内部仍是一个 Lucene 索引；replica 不是“共享同一份段”，而是独立维护自己的段和结构。写入先在主分片执行，再复制到副本；查询会分发到相关 shard，由协调节点合并结果。因此 FST、词典和倒排表都是“每段、每 shard”本地的，集群里没有一份全局词典。</p>
+<p>cluster state 保存的是集群级元数据，例如节点、索引设置、mapping 和路由表；它不保存每个段的词条和倒排文件。段信息是各 shard 本地状态，通过统计接口观察。默认的相关性算分在分片内使用本地词频和逆文档频率（inverse document frequency，IDF），需要全局统计时可以用 <code>dfs_query_then_fetch</code>，但会多一轮开销。分片数通常创建后不能随意改变，分片过多会带来更多小词典、更多段和更多协调成本；分片过少又限制并行度，没有放之四海皆准的数字。</p>
+<p>最小验证：运行 <code>GET /_cat/shards/papers?v</code> 看分片和副本；如果增加副本，副本会各自建立自己的 Lucene 索引与段，而不是共享主分片的 FST。边界：副本提高可用性和查询并行度，但不是备份；备份应使用快照。</p>
+<h3>SQL 层：只是换了一种表达</h3>
+</p>
+<p>结构化查询语言（Structured Query Language，SQL）接口会把 SQL 翻译成查询领域特定语言（Query DSL），最终仍然落到同样的 posting list、doc values 和 shard 上。它不会把 <code>LIKE '%x%'</code> 变成 FST 前缀查找，也不会提供关系数据库的事务、外键和约束语义。把 Elasticsearch SQL 当作查询入口可以，把它当作事务主库通常不合适。</p>
+<h2>对比与选型</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>posting list</th>
+<th>term dictionary + FST</th>
+<th>skip list</th>
+<th>doc values</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>解决什么</td>
+<td>词对应哪些文档</td>
+<td>怎样快速找到词条块</td>
+<td>怎样跳过无关文档号</td>
+<td>每个文档的字段值是什么</td>
+</tr>
+<tr>
+<td>方向</td>
+<td>词 → 文档号</td>
+<td>词前缀 → 块地址</td>
+<td>文档号块 → 下一块</td>
+<td>文档 → 列值</td>
+</tr>
+<tr>
+<td>典型操作</td>
+<td>term、match、短语</td>
+<td>前缀、范围、词典导航</td>
+<td>多表求交、求并</td>
+<td>排序、聚合、脚本</td>
+</tr>
+<tr>
+<td>不负责</td>
+<td>排序和聚合</td>
+<td>保存原文或位置</td>
+<td>替代倒排表排序</td>
+<td>全文相关性检索</td>
+</tr>
+<tr>
+<td>常见误用</td>
+<td>给 text 直接做 term</td>
+<td>以为所有词都在内存</td>
+<td>以为低频词也一定更快</td>
+<td>给 text 开 fielddata 排序</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：倒排找文档，FST 找词块，跳表跳文档号，doc values 供排序聚合。</p>
+</p>
+<p>选型时先写查询，再选字段：全文相关性用 <code>text</code> 加 <code>match</code>；精确过滤、排序、聚合用 <code>keyword</code>；数值和日期范围用数值类型与 BKD；输入补全用 completion suggester，但要评估内存；只存不查的字段不要建倒排索引。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>对象/信号</th>
+<th>怎么验证</th>
+<th>处理方向</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>查不到词</td>
+<td>mapping 与分析器</td>
+<td><code>_mapping</code>、<code>_analyze</code></td>
+<td><code>term</code> 不改写查询；改用 <code>match</code> 或 <code>keyword</code></td>
+</tr>
+<tr>
+<td>排序/聚合报错</td>
+<td>doc values / fielddata</td>
+<td>报错关键字与 mapping</td>
+<td>用 keyword 或 doc values，别给 text 开 fielddata</td>
+</tr>
+<tr>
+<td>短语/高亮异常</td>
+<td>positions / offsets</td>
+<td>检查 <code>index_options</code></td>
+<td>缺位置或偏移时重建索引，不能靠查询补救</td>
+</tr>
+<tr>
+<td>查询慢</td>
+<td>profile 与段</td>
+<td><code>profile</code>、<code>_segments</code></td>
+<td>查前置通配符、高频词、过多小段或分片</td>
+</tr>
+<tr>
+<td>删除不释放磁盘</td>
+<td>merge</td>
+<td><code>_cat/segments</code></td>
+<td>等待合并；只读索引才考虑 <code>_forcemerge</code></td>
+</tr>
+<tr>
+<td>主副本不一致</td>
+<td>refresh / translog</td>
+<td><code>_cat/shards</code>、<code>_stats</code></td>
+<td>先看写入压力和可见性设置，不是 cluster state</td>
+</tr>
+</tbody>
+</table>
+<h2>实战排错</h2>
+<p>按“字段与分析器 → 段 → 分片与协调”的顺序查，通常比一上来调集群参数更快。</p>
+</p>
+<ol>
+<li>先看 mapping：<code>GET /papers/_mapping</code>，确认字段是 text 还是 keyword，是否开启 doc values，是否索引位置。</li>
+<li>再验分析：对写入文本和查询文本分别跑 <code>_analyze</code>，比较 token 是否一致；term 查询不做查询分析，match 才做。</li>
+<li>看查询计划：用 <code>profile: true</code> 观察是 term 查询、布尔查询还是通配符扩展，定位耗时在词典枚举还是倒排求交。</li>
+<li>看段与分片：用 <code>_segments</code>、<code>_cat/shards</code> 判断是小段太多、副本落后，还是分片分布不均。</li>
+<li>最后才看 cluster state、节点负载和网络；cluster state 正常不代表某个段的词典一定健康。</li>
+</ol>
+<pre><code class="language-json">GET /papers/_search
+{
+  "profile": true,
+  "query": { "term": { "title": "running" } }
+}
+</code></pre>
+<p>观察点：profile 里应看到直接的词条查询；如果看到大量通配符展开或词典枚举，就要回到查询写法，而不是先加内存。</p>
+<h2>易错点</h2>
+</p>
+<ul>
+<li><strong>把 FST 当成完整词典。</strong> FST 主要是词条块索引；具体词条仍在块里解码，原文在 <code>_source</code>，位置和偏移在倒排项里。</li>
+</p>
+<li><strong>把 trie 和 FST 画等号。</strong> trie 是前缀树直觉；FST 是带输出的最小化有限状态转换器，能共享更多公共结构。</li>
+<li><strong>用 term 查 text。</strong> term 不分析查询词；要么改用 match，要么对 keyword 子字段做精确匹配。</li>
+<li><strong>用 text 排序聚合。</strong> 这通常会要求 fielddata，内存风险高；应使用 keyword 或 doc values。</li>
+<li><strong>把 refresh 当持久化。</strong> refresh 只让新段可见；持久性还涉及 translog 和提交策略。</li>
+</p>
+<li><strong>把段当分片。</strong> 一个 shard 可有多个 segment；段合并不会改变分片数，副本也有自己的段。</li>
+<li><strong>混淆两种“词典”。</strong> Hunspell 的 <code>.dic</code>/<code>.aff</code> 是词干和拼写规则词典，不是 Lucene 的 term dictionary；它们的规模和用途不能互相推断。</li>
+</ul>
+<h2>再深入一点</h2>
+<p>FST 的关键不只是“压缩”，而是“带输出的路径导航”。同一个前缀可能走到一个状态，弧上的输出告诉查询器去读哪个词条块；块内再按字典序解码，找到精确词条后拿到倒排偏移。这样内存里保留的是索引骨架，磁盘上保留的是主体数据，二者配合才有“词典很大但查询仍快”的效果。</p>
+</p>
+<p>倒排表的块压缩利用了文档号升序：相邻文档号的差值通常较小，编码更省空间；跳表则在块边界记录可跳转的位置。高频词的交集更像“带跳跃的归并”，低频词则接近顺序扫描。理解这一点，就能判断为什么某些查询慢在“词太常见”，而不是“分片太少”。</p>
+<p>补全建议器的 FST 和普通 term dictionary 的 FST 要分开看：前者为“输入前缀 → 候选词和权重”构建，可能常驻内存；后者服务于普通词条查找。两者都叫 FST，但生命周期、内存账和适用查询不同。</p>
+<p>不该用的场景也要明确：需要事务、唯一约束、复杂多表连接的系统，优先关系数据库；只需要按主键取整条记录的缓存场景，未必要上 Elasticsearch；活跃写入索引不要频繁强制合并；核心搜索不要依赖前置通配符。把结构用在对的问题上，比记住更多参数更重要。</p>
+<h2>一句话记住</h2>
+<blockquote>
+<p>倒排表回答“哪些文档含有这个词”，FST 回答“词在哪个块”，跳表回答“怎样跳过无关文档号”，doc values 回答“每个文档的值是什么”。</p>
+</blockquote>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://www.elastic.co/guide/en/elasticsearch/reference/7.17/index.html" rel="noopener nofollow" target="_blank">Elasticsearch 7.17 参考文档</a></li>
+<li><a href="https://lucene.apache.org/core/8_11_1/core/org/apache/lucene/util/fst/FST.html" rel="noopener nofollow" target="_blank">Lucene FST API 文档</a></li>
+<li><a href="https://lucene.apache.org/core/8_11_1/core/org/apache/lucene/codecs/lucene80/package-summary.html" rel="noopener nofollow" target="_blank">Lucene 8.0 编解码器文档</a></li>
+<li><a href="https://www.pingquan.vip/category/se-fulltext/se-es/" target="_blank" rel="noopener">站内 Elasticsearch 分类</a></li>
+</ul>
+<p><!--wap-refs--></p>
+<h2>参考资料</h2>
+<ul class="ref-list">
+<li><a href="https://www.elastic.co/guide/en/elasticsearch/reference/7.17/index.html" target="_blank" rel="noopener nofollow">在 elastic.co 查看</a></li>
+<li><a href="https://lucene.apache.org/core/8_11_1/core/org/apache/lucene/util/fst/FST.html" target="_blank" rel="noopener nofollow">在 lucene.apache.org 查看</a></li>
+<li><a href="https://lucene.apache.org/core/8_11_1/core/org/apache/lucene/codecs/lucene80/package-summary.html" target="_blank" rel="noopener nofollow">在 lucene.apache.org 查看</a></li>
+</ul>
+<p><!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/es-query-dsl/" target="_blank" rel="noopener">Elasticsearch 查询 DSL 与聚合：bool 查询、filter 上下文与 bucketing</a></li>
+<li><a href="https://www.pingquan.vip/es-index-template-ilm/" target="_blank" rel="noopener">Elasticsearch 索引模板与生命周期：composable template、ILM 与 rollover</a></li>
+<li><a href="https://www.pingquan.vip/es-security/" target="_blank" rel="noopener">Elasticsearch 安全与权限：认证、TLS、RBAC 与文档级安全</a></li>
+</ul>
+</div>
+    <div class="article-footer"><blockquote class="mt-2x"><ul class="post-copyright list-unstyled">
+      <li class="post-copyright-link hidden-xs"><strong>本文链接：</strong><a href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/64316/" title="Elasticsearch 核心数据结构：FST、跳表与 posting list">https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/64316/</a></li>
+      <li class="post-copyright-license"><strong>内容来源：</strong><a href="https://www.pingquan.vip/es-data-structures/" target="_blank" rel="external">源站原文</a></li>
+      <li class="post-copyright-license"><strong>版权声明：</strong>本文内容整理自一木科技，版权归原作者所有。</li>
+    </ul></blockquote></div>
+  </article>
+  <nav class="bar bar-footer clearfix" data-stick-bottom><div class="bar-inner"><ul class="pager pull-left"><li class="prev"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/204024/" title="Elasticsearch 资料索引（3）：架构与原理"><i class="icon icon-angle-left"></i><span>&nbsp;&nbsp;上一篇</span></a></li></ul><div class="bar-right"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/">返回分类列表</a></div></div></nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

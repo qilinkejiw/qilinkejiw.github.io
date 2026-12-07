@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>Elasticsearch 分布式：shard、replica、routing 与 allocation | 麒麟科技</title>
+  <meta name="description" content="这篇写给会敲命令行、但没系统学过 Elasticsearch 分布式的自学者：先弄清“数据放在哪”，再学会“怎样放才合理”，建议按小节顺序读，每段示例都自己敲一遍。 学完你能做什么 用一句话分别说清 shard、replica、routing、allocation 各自解决什么问题 给一个索引算出它的总分片份数，以及…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Elasticsearch 分布式：shard、replica、routing 与 allocation">
+  <meta property="og:url" content="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/64327/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇写给会敲命令行、但没系统学过 Elasticsearch 分布式的自学者：先弄清“数据放在哪”，再学会“怎样放才合理”，建议按小节顺序读，每段示例都自己敲一遍。 学完你能做什么 用一句话分别说清 shard、replica、routing、allocation 各自解决什么问题 给一个索引算出它的总分片份数，以及…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/64327/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="article:published_time" content="2024-01-08T09:00:00">
+  <meta property="article:modified_time" content="2026-11-23T14:52:28">
+  <meta property="article:author" content="一木科技">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-64327" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/es-distributed/" target="_blank" rel="noopener" title="源站原文">Elasticsearch 分布式：shard、replica、routing 与 allocation</a></h1>
+      <div class="article-meta">
+        <span class="article-date"><i class="icon icon-calendar-check"></i><time datetime="2024-01-08T09:00:00" itemprop="datePublished">2024-01-08</time></span>
+        <span class="article-category"><i class="icon icon-folder"></i><a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/">elasticsearch</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><span class="article-tag-link-link">Elasticsearch</span> <span class="article-tag-link-link">Replica</span> <span class="article-tag-link-link">Shard</span> <span class="article-tag-link-link">全文检索</span> <span class="article-tag-link-link">分布式</span> <span class="article-tag-link-link">搜索引擎</span></span>
+        <span class="post-comment"><i class="icon icon-link"></i><a class="article-comment-link" href="https://www.pingquan.vip/es-distributed/" target="_blank" rel="noopener">源站原文</a></span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody"><p><em>这篇写给会敲命令行、但没系统学过 Elasticsearch 分布式的自学者：先弄清“数据放在哪”，再学会“怎样放才合理”，建议按小节顺序读，每段示例都自己敲一遍。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>用一句话分别说清 shard、replica、routing、allocation 各自解决什么问题</li>
+<li>给一个索引算出它的总分片份数，以及最多能铺满几个节点</li>
+<li>用 <code>?routing=</code> 把同一类文档收进同一个分片，并在查询时指定它</li>
+<li>为一份数据定出分片数，并说出过度分片要付什么代价</li>
+<li>解释集群为什么显示 Yellow，以及什么操作会触发分片分配</li>
+</ul>
+<h2>先建立直觉：一桶水分成几杯</h2>
+<p>数据量大到一台机器装不下，就把一个索引切成若干份，分别存；请求量大到一台机器扛不住，就给每份再复制几份，分开扛。这就是分布式搜索引擎的全部出发点。</p>
+<ul>
+<li><strong>集群 cluster</strong>：多个节点组成，用 <code>cluster.name</code> 区分；同一网段下同名实例会自动发现彼此并组队，这叫集群发现（cluster discovery）。</li>
+<li><strong>节点 node</strong>：一个 Elasticsearch 进程实例。一台物理机可以跑多个 node，所以“机器数”不等于“节点数”。</li>
+<li><strong>索引 index</strong>：一批文档（document）的集合。</li>
+<li><strong>分片 shard</strong>：索引被切成的若干份。每份都是独立的 Lucene 索引，能单独建索引、单独处理请求；对外仍表现成一个完整索引，复杂性被隐藏了。</li>
+</p>
+<li><strong>副本 replica</strong>：每个分片的冗余拷贝。写着“主分片 primary”，副本在查询时被当成主分片一样使用。</li>
+</p>
+<li><strong>路由 routing</strong>：一条文档该进哪个分片，靠哈希算出来。</li>
+<li><strong>分配 allocation</strong>：这些分片与副本具体摆到哪个节点上。</li>
+</ul>
+<p>一句话串起来：分片切数据，副本保命兼扛读，路由决定文档归属，分配决定落地位置。</p>
+<details>
+<summary>先想 10 秒：既然副本也能处理查询，为什么不能靠不断加副本提升写入能力？</summary>
+<p>因为写请求只由主分片受理，副本只是同步复制一份；写入吞吐的上限由主分片数量决定，副本加再多也不会多出一条写入通道。</p>
+</details>
+<h2>从最简单的用法开始</h2>
+<p>下面建一个有 3 个主分片、1 个副本的索引，并写入一条带路由键的文档（这里用 HTTP 接口演示，效果与 Kibana 控制台一致）。</p>
+<pre><code>PUT /documents
+{
+  "settings": {
+    "number_of_shards": 3,
+    "number_of_replicas": 1
+  }
+}
+
+PUT /documents/_doc/1?routing=A&amp;refresh=true
+{ "title": "Document" }</code></pre>
+<p>预期输出：建索引返回 <code>{"acknowledged": true}</code>；写文档返回 <code>"result": "created"</code>，且 <code>_shards</code> 为 <code>total 2, successful 2, failed 0</code>——一份写主分片，一份同步给副本。</p>
+<p>把 <code>id=2</code>、<code>id=3</code> 也用同样方式带 <code>routing=A</code> 写入，再查一次：</p>
+<pre><code>GET /documents/_search?routing=A&amp;pretty=true</code></pre>
+<p>返回的每条命中里都带 <code>_routing: "A"</code>，而且只在携带 <code>A</code> 的那一个分片（及其副本）上搜索，不必惊动另外两个分片。</p>
+</p>
+<figure class="wp-block-image"><img src="https://www.pingquan.vip/wp-content/uploads/2026/11/es-distributed-diagram.png" alt="Elasticsearch 分布式：shard、replica 与 routing 示意" width="1000" height="640" / loading="lazy" decoding="async"></figure>
+<h2>再往下看：写入、搜索与分片分配</h2>
+<p>文档落到哪个分片，公式只有一行：</p>
+<pre><code>shard_num = hash(_routing) % number_of_primary_shards</code></pre>
+<p><code>_routing</code> 默认取文档的 <code>_id</code>（老版本的父子文档场景取 <code>_parent</code>）。取哈希后再对主分片数取余，余数落在 0 到“主分片数减 1”之间，就是目标分片。默认按 id 哈希，数据会近似平均地散开，不需要额外的负载均衡算法。</p>
+<p>搜索则是另一种走法：请求先到某个节点，该节点把查询广播给这个索引的每个分片（主或副本都行），各分片本地执行并返回局部结果，最后由接收请求的节点（协调节点）合并、排序、返回给客户端。100 个分片，就意味着 100 份局部结果要汇总一次。</p>
+</p>
+<p>这正是 routing 存在的理由：只按 id 路由时，你无从知道数据在哪，只能查全部分片，既浪费，又可能因为个别分片变慢甚至失败而导致结果不全、不准。给一类文档指定相同的路由键，查询时带上同一个键，就只打那一个分片。</p>
+</p>
+<p>分片不是随便摆的，<strong>allocation</strong> 负责这件事。触发时机有四种：创建或删除索引、节点加入或离开、手动执行 reroute、修改副本数。决策由一组 AllocationDecider 投票完成，返回值可能是 YES、NO 或 THROTTLE（ALWAYS 相当于强制 YES）；每个策略可以选择实现“能否分配（canAllocate）”“能否留下（canRemain）”“能否再平衡（canRebalance）”三个钩子，不实现就默认放行。常见的 8 个策略如下：</p>
+</p>
+<table>
+<thead>
+<tr>
+<th>策略</th>
+<th>管什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MaxRetryAllocationDecider</td>
+<td>同一分片分配失败累计到 <code>index.allocation.max_retries</code>（默认 5）就停手；可加 <code>?retry_failed</code> 手动重试</td>
+</tr>
+<tr>
+<td>ReplicaAfterPrimaryActiveAllocationDecider</td>
+<td>主分片不是 Active，就不给它的副本找位置</td>
+</tr>
+<tr>
+<td>RebalanceOnlyWhenActiveAllocationDecider</td>
+<td>主副本全部 Active 才允许再平衡</td>
+</tr>
+<tr>
+<td>ClusterRebalanceAllocationDecider</td>
+<td>读 <code>cluster.routing.allocation.allow_rebalance</code>：always / indices_primaries_active / indices_all_active（默认，要求 green）</td>
+</tr>
+<tr>
+<td>ConcurrentRebalanceAllocationDecider</td>
+<td>同时搬迁的分片数受 <code>cluster_concurrent_rebalance</code> 限制，默认 2</td>
+</tr>
+<tr>
+<td>EnableAllocationDecider</td>
+<td><code>allocation.enable</code> 取 all/primaries/new_primaries/none；<code>rebalance.enable</code> 取 all/primaries/replicas/none；索引级配置覆盖集群级</td>
+</tr>
+<tr>
+<td>NodeVersionAllocationDecider</td>
+<td>按节点版本筛选，滚动升级时避免分片落到版本不合适的节点</td>
+</tr>
+</tbody>
+</table>
+<p>这份清单在原实现中共有 14 种，其余多为磁盘水位、同节点冲突、感知机架一类的约束，思想一致：各管一个维度，任一否决即不分配。</p>
+<details>
+<summary>先想 10 秒：为什么主分片和它的副本不能待在同一台机器上？</summary>
+<p>因为那样一台机器宕机就同时带走了主和副本，容灾等于没有；分配策略会主动把副本错开到别的节点。</p>
+</details>
+<h2>对比</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>分片 shard</th>
+<th>副本 replica</th>
+<th>路由 routing</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>解决什么</td>
+<td>单机装不下、并行处理</td>
+<td>读扩容与容灾</td>
+<td>文档该进哪个分片</td>
+</tr>
+<tr>
+<td>数量能否改</td>
+<td>建索引时定死，只能重建</td>
+<td>随时增减</td>
+<td>写时给键，查询须一致</td>
+</tr>
+<tr>
+<td>读写角色</td>
+<td>读写都承担</td>
+<td>只读（写由主分片同步）</td>
+<td>不存数据，只算位置</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：分片定切几份，副本定存几份，路由定进哪份，分配定放哪台。</p>
+<h2>实战：一个索引到底开几个分片</h2>
+<ul>
+<li>默认是 5 个主分片、每片 1 个副本（<code>index.number_of_shards: 5</code>、<code>index.number_of_replicas: 1</code>），生产环境最好显式写明。注意这个参数只作用于当前索引，不是整个集群。</li>
+<li>总份数 = 主分片数 ×（副本数 + 1）；一份副本就能铺满的节点上限 = 分片数 ×（副本数 + 1）。10 主 1 副共 20 份，最多 20 个节点各拿一份。</li>
+</p>
+<li>单分片控制在 30GB 以内（对应 JVM 堆 30～32GB 的上限）。200GB 数据，7～8 个分片就够。</li>
+<li>起步按节点数的 1.5～3 倍取分片数，3 个节点最多 9 个分片；数据涨了先加节点，集群会自动 rebalance，节点减少时数据也会自动迁走。</li>
+<li>日志类按天建索引、几乎不查的场景，1 主 1 副足够。默认 5 分片乘 180 天约 890 个分片，没有 15 个以上节点会非常吃力；内存至少 4GB，建议 8GB。</li>
+<li>扩容优先水平加机器，便宜且自动均衡；垂直加配置贵得多。3 主 3 副铺满 6 台后想用满 9 台，只能把副本改成 2（3 主 + 6 副 = 9），因为主分片数动不了。</li>
+<li>只有一个节点时，5 个副本无处安放，集群变 Yellow；补到节点数够用即转 Green。</li>
+</ul>
+<p>别忘了每片都有成本：每片是一个 Lucene 索引，要占文件句柄、内存和 CPU；每次搜索都要打到每个分片再合并；分片多而数据少，词频统计被切碎，相关性打分也会变差。早期官方确实鼓励过多分配，如今态度已明显保守——稍有富余可以，过度分配是错。</p>
+<h2>易错点</h2>
+<ul>
+<li>错：以后改一下 <code>number_of_shards</code> 就能扩分片。对：只能新建索引再 reindex，像给硬盘重新分区，得先备份、重建、回灌。</li>
+<li>错：<code>GET /idx/_doc/1</code> 一定拿得到。对：写入时带了路由键，读取、更新、删除都必须带同一个路由键，否则算出的分片不同，直接查不到。</li>
+<li>错：同一个 <code>_id</code> 全局唯一。对：唯一性只在单个分片内成立；同一 id 配两个落到不同分片的路由键，会出现两条同 id 文档。</li>
+<li>错：副本越多写得越快。对：写只走主分片，副本是同步复制，加副本只提升读与容灾。</li>
+<li>错：分片越多越快。对：查询要打全部分片再合并，片小而多反而更慢。</li>
+</ul>
+<h2>再深入一点</h2>
+<ul>
+<li>每个分片就是一个 Lucene 索引，因此单分片文档上限是 <code>Integer.MAX_VALUE - 128</code>，即 2,147,483,519 条。</li>
+<li>搜索分两阶段：查询阶段各分片返回候选和打分，协调节点归并；取回阶段再按文档 id 把正文拉回来。</li>
+<li>集群状态：Green 全部分配完成，Yellow 主分片齐全但副本缺失，Red 有主分片没分配上。</li>
+<li>主节点 master 只管集群元数据——建删索引、跟踪节点成员、决定分片给谁；读写请求不经过它。节点彼此对等，任何节点都能接请求、转发给有数据的节点、再收集响应。</li>
+<li>老版本常用 Paramedic 插件直观查看分片分布（<code>bin/plugin install karmi/elasticsearch-paramedic</code>），现在用 <code>GET /_cat/shards/索引名?v</code> 或 Kibana 就够。</li>
+</ul>
+<h2>一句话记住</h2>
+<p>主分片定写入上限，副本定容灾与读能力，路由定文档归属，分配定落点；分片数一次定终身，副本数随时可调。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://www.elastic.co/guide/en/elasticsearch/reference/current/index-modules.html" rel="noopener nofollow" target="_blank">Index modules：分片与副本设置</a></li>
+<li><a href="https://www.elastic.co/guide/en/elasticsearch/reference/current/cluster-allocation-explain.html" rel="noopener nofollow" target="_blank">Cluster allocation explain API</a></li>
+<li><a href="https://cloud.tencent.com/developer/article/1361266" rel="noopener nofollow" target="_blank">Elasticsearch 底层系列之 Shard Allocation 机制</a></li>
+<li><a href="https://niyanchun.com/routing-in-es.html" rel="noopener nofollow" target="_blank">详解 Elasticsearch 中的路由（_routing）机制</a></li>
+<li><a href="https://juejin.im/post/6844903862067789838" rel="noopener nofollow" target="_blank">Elasticsearch 分片和副本策略</a></li>
+<li><a href="https://blog.csdn.net/tjcyjd/article/details/82902756" rel="noopener nofollow" target="_blank">优化 Elasticsearch 之合理分配索引分片</a></li>
+<li><a href="https://github.com/looly/elasticsearch-definitive-guide-cn" rel="noopener nofollow" target="_blank">Elasticsearch 权威指南（中文版）</a></li>
+</ul>
+<div class="wap-rights-decl" role="note"></div>
+<p><br />
+<!--wap-refs--></p>
+<h2>参考资料</h2>
+<ul class="ref-list">
+<li><a href="https://www.elastic.co/guide/en/elasticsearch/reference/current/index-modules.html" target="_blank" rel="noopener nofollow">在 elastic.co 查看</a></li>
+<li><a href="https://www.elastic.co/guide/en/elasticsearch/reference/current/cluster-allocation-explain.html" target="_blank" rel="noopener nofollow">在 elastic.co 查看</a></li>
+<li><a href="https://cloud.tencent.com/developer/article/1361266" target="_blank" rel="noopener nofollow">在 cloud.tencent.com 查看</a></li>
+<li><a href="https://niyanchun.com/routing-in-es.html" target="_blank" rel="noopener nofollow">在 niyanchun.com 查看</a></li>
+<li><a href="https://juejin.im/post/6844903862067789838" target="_blank" rel="noopener nofollow">在 juejin.im 查看</a></li>
+<li><a href="https://blog.csdn.net/tjcyjd/article/details/82902756" target="_blank" rel="noopener nofollow">在 blog.csdn.net 查看</a></li>
+<li><a href="https://github.com/looly/elasticsearch-definitive-guide-cn" target="_blank" rel="noopener nofollow">在 GitHub 查看</a></li>
+</ul>
+<p><!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/es-query-dsl/" target="_blank" rel="noopener">Elasticsearch 查询 DSL 与聚合：bool 查询、filter 上下文与 bucketing</a></li>
+<li><a href="https://www.pingquan.vip/es-index-template-ilm/" target="_blank" rel="noopener">Elasticsearch 索引模板与生命周期：composable template、ILM 与 rollover</a></li>
+<li><a href="https://www.pingquan.vip/es-security/" target="_blank" rel="noopener">Elasticsearch 安全与权限：认证、TLS、RBAC 与文档级安全</a></li>
+</ul>
+</div>
+    <div class="article-footer"><blockquote class="mt-2x"><ul class="post-copyright list-unstyled">
+      <li class="post-copyright-link hidden-xs"><strong>本文链接：</strong><a href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/64327/" title="Elasticsearch 分布式：shard、replica、routing 与 allocation">https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/64327/</a></li>
+      <li class="post-copyright-license"><strong>内容来源：</strong><a href="https://www.pingquan.vip/es-distributed/" target="_blank" rel="external">源站原文</a></li>
+      <li class="post-copyright-license"><strong>版权声明：</strong>本文内容整理自一木科技，版权归原作者所有。</li>
+    </ul></blockquote></div>
+  </article>
+  <nav class="bar bar-footer clearfix" data-stick-bottom><div class="bar-inner"><ul class="pager pull-left"><li class="prev"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/64313/" title="Elasticsearch 学习地图：从倒排索引到分布式集群"><i class="icon icon-angle-left"></i><span>&nbsp;&nbsp;上一篇</span></a></li><li class="next"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/64320/" title="Elasticsearch 词项与 WordID：词典、term id 与 docID"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right"></i></a></li></ul><div class="bar-right"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/">返回分类列表</a></div></div></nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

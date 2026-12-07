@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>IndexTank 多租户服务化：API、Nebu、Worker 与 Deploy | 麒麟科技</title>
+  <meta name="description" content="IndexTank 的服务层像一套搜索机房物业：引擎负责查得准，service 负责给每个租户发钥匙、分房间、安排搬迁并回收资源。 学完你能做什么 能说清账户、API、Nebu、Worker、Deploy 与 Engine 各自解决什么问题。 能把一次索引写入或搜索请求，从 REST JSON 追踪到 RTI、LSI…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="IndexTank 多租户服务化：API、Nebu、Worker 与 Deploy">
+  <meta property="og:url" content="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/indextank/66806/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="IndexTank 的服务层像一套搜索机房物业：引擎负责查得准，service 负责给每个租户发钥匙、分房间、安排搬迁并回收资源。 学完你能做什么 能说清账户、API、Nebu、Worker、Deploy 与 Engine 各自解决什么问题。 能把一次索引写入或搜索请求，从 REST JSON 追踪到 RTI、LSI…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/indextank/66806/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="article:published_time" content="2021-08-17T09:00:00">
+  <meta property="article:modified_time" content="2026-11-23T14:52:17">
+  <meta property="article:author" content="一木科技">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-66806" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/indextank-service/" target="_blank" rel="noopener" title="源站原文">IndexTank 多租户服务化：API、Nebu、Worker 与 Deploy</a></h1>
+      <div class="article-meta">
+        <span class="article-date"><i class="icon icon-calendar-check"></i><time datetime="2021-08-17T09:00:00" itemprop="datePublished">2021-08-17</time></span>
+        <span class="article-category"><i class="icon icon-folder"></i><a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/indextank/">indextank</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><span class="article-tag-link-link">IndexTank</span> <span class="article-tag-link-link">Nebu</span> <span class="article-tag-link-link">REST API</span> <span class="article-tag-link-link">Worker</span> <span class="article-tag-link-link">多租户</span> <span class="article-tag-link-link">实时搜索</span> <span class="article-tag-link-link">接口</span> <span class="article-tag-link-link">搜索引擎</span></span>
+        <span class="post-comment"><i class="icon icon-link"></i><a class="article-comment-link" href="https://www.pingquan.vip/indextank-service/" target="_blank" rel="noopener">源站原文</a></span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody"><p><em>IndexTank 的服务层像一套搜索机房物业：引擎负责查得准，service 负责给每个租户发钥匙、分房间、安排搬迁并回收资源。</em></p>
+<h2>学完你能做什么</h2>
+</p>
+<ul>
+<li>能说清账户、API、Nebu、Worker、Deploy 与 Engine 各自解决什么问题。</li>
+</p>
+<li>能把一次索引写入或搜索请求，从 REST JSON 追踪到 RTI、LSI 与打分模块。</li>
+<li>能解释 Nebu 如何选择机器、何时扩容，以及搬迁索引为何要双写和等待恢复。</li>
+<li>能按“身份、资源、索引、引擎”四层定位常见故障。</li>
+<li>能判断什么时候值得引入多租户搜索服务，什么时候直接嵌入 Lucene 更合适。</li>
+</ul>
+<h2>先建立直觉</h2>
+<p>先把 IndexTank 想成一栋可出租的搜索办公楼。搜索即服务（Search-as-a-Service）的关键，不只是提供查询接口，还要替很多用户管理彼此独立的索引。</p>
+<p><strong>账户（Account）</strong>是租约和门禁卡；<strong>API</strong> 是前台，接收 REST 请求并核对钥匙；<strong>Deploy</strong> 是一间已经装修好的索引房间；<strong>Worker</strong> 是楼里的一台服务器，可以容纳一间或多间房间；<strong>Nebu</strong> 是物业调度员，负责找机器、开房间和搬家；<strong>Engine</strong> 才是房间里真正做检索、打分、分面和摘要的引擎。</p>
+<p>这里必须分清两个仓库。engine 是搜索内核，service 是围绕它做账户、实例、机器与接口管理的平台。用户看到的应用程序接口（Application Programming Interface，API）是表述性状态转移（Representational State Transfer，REST）加 JSON；service 内部组件之间则大量使用 Thrift 跨语言调用。搜索分数不是 Django 算出来的，Django 主要记录“谁拥有什么、应该去哪里找它”。</p>
+</p>
+<p>这套实现带有明显的时代印记：Java 6、Lucene 3.x、Python 2.6、Django 1.2.x。它们适合用来理解设计，并不意味着今天的默认值、安全策略或部署方式仍应照搬。</p>
+</p>
+<h2>从最小实验开始</h2>
+<p>下面用占位域名展示一条最小链路：创建索引、写入文档、查询并观察分面。实际路由、认证头和参数名应以你部署的 API 为准；重点看每一步让哪一层发生了变化。</p>
+<pre><code class="language-bash">export IT_BASE="https://search.example.test"
+export IT_API_KEY="demo-tenant-key"
+
+curl -sS -X PUT "$IT_BASE/v1/indexes/demo_books" \
+  -u "$IT_API_KEY:" \
+  -H 'Content-Type: application/json' \
+  -d '{}'
+
+curl -sS -X PUT "$IT_BASE/v1/indexes/demo_books/docs/101" \
+  -u "$IT_API_KEY:" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "docid": "101",
+    "fields": {
+      "title": "实时搜索",
+      "body": "IndexTank 用 RTI 承接新写入，用 LSI 保存历史语料。"
+    },
+    "variables": {"0": 39.0, "1": 1.5},
+    "categories": {"genre": "技术", "lang": "zh"}
+  }'
+
+curl -sS -G "$IT_BASE/v1/indexes/demo_books/search" \
+  -u "$IT_API_KEY:" \
+  --data-urlencode "q=title:实时" \
+  --data-urlencode "fetch=title" \
+  --data-urlencode "snippet=body" \
+  --data-urlencode "facet=genre"</code></pre>
+<p>示意响应如下。字段名和响应包装可能随部署变化，但你应该观察到同一文档被命中、摘要中带有关键词，并且分面统计为一条。</p>
+</p>
+<pre><code class="language-json">{
+  "results": [
+    {
+      "docid": "101",
+      "fields": {"title": "实时搜索"},
+      "snippet": "IndexTank 用 RTI 承接新写入……"
+    }
+  ],
+  "facets": {
+    "genre": [{"value": "技术", "count": 1}]
+  }
+}</code></pre>
+<p>这里 <code>variables</code> 是给数值打分配置的槽位。示例把 0 当作价格、1 当作置顶权重；真实含义由查询参数和打分公式约定，不能把槽位编号误当业务字段名。用同一个 <code>docid</code> 再写入一次，语义应是更新而不是复制。</p>
+</p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/11/indextank-service-diagram.png" alt="原理：为什么会这样（示意图）" width="2000" height="1300" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：原理：为什么会这样</figcaption></figure>
+<h2>原理：为什么会这样</h2>
+<p>下面按请求面、控制面和引擎面拆开。这样的分层能避免把“接口报错”“实例没启动”“查询没命中”混成同一个问题。</p>
+<h3>REST 到 Thrift：服务层只做路由与治理</h3>
+<p>API 收到 JSON 后，先用密钥找到账户，再检查账户和索引是否处于可服务状态，随后定位该账户的 Deploy，通过 Thrift 调用具体的索引实例。Thrift 在这里的价值是跨语言契约：service 主要由 Python 与 Django 编写，engine 是 Java 程序，二进制接口比手写 HTTP 转换更稳定。</p>
+<p>service 仓库包含四类 Django 应用：API 提供索引管理和查询入口；Backoffice 用于人工运维；Storefront 负责注册、账户与套餐入口；Nebu 负责索引、Deploy 和 Worker 管理。账户模型里能看到 API 密钥、状态、套餐、配置和分析器等信息。源码中的状态包括运营中、创建中和已关闭；这些状态必须先通过，请求才应该落到查询实例。</p>
+<p>为什么不能让 API 直接扫描所有 Worker？因为服务要回答的是“某个租户的索引此刻在哪台机器、哪个实例上”。把资源目录、生命周期和请求路由集中起来，才能做配额、迁移和故障隔离。</p>
+<h3>Nebu：控制面的调度员</h3>
+<p>InfoQ 的旧资料把多租户框架称为 Nebulizer，service 源码中的组件名是 Nebu；可以把它理解成 WorkerManager 与 DeployManager 的管理层。WorkerManager 负责创建机器、更新机器状态和维护容量；DeployManager 负责给索引实例找落脚点。</p>
+<p>索引源码里的 DeployManager 先排除正在退役、濒死或已死的 Worker，再检查可用内存是否满足 Deploy 的需求。它会优先选择处于可控制状态的机器，以减少启动和恢复等待；在都满足条件时，倾向选择“剩余内存较少但仍足够”的机器，让负载更紧凑。若没有机器满足条件，它请求 WorkerManager 新建机器，而新机器需要异步创建并再次进入调度循环。</p>
+<p>老代码直接调用云计算 API，并按实例规格维护内存估算表；具体规格和镜像都属于历史实现，不是通用容量公式。这个例子的设计教训更重要：资源放置必须同时考虑容量、健康状态、调度延迟和碎片。过度紧凑可能提高利用率，却也会让多个租户争抢同一台 Worker 的 CPU、内存和磁盘输入输出，形成“噪声邻居”。</p>
+<h3>Worker 与 Deploy：管理记录不等于健康进程</h3>
+<p>一个 Worker 可以承载一个或多个 Deploy，所以“有机器”不等于“索引已经可用”。Deploy 要完成进程启动、数据恢复或接入，才能真正回答查询。数据库里的 Deploy 行只是控制面记录；判断是否可搜，还要看心跳、恢复状态和实际进程。</p>
+<p>搬迁 Deploy 的源码注释给出了一个可靠思路：旧实例先刷盘并生成快照，再通过硬链接和 rsync 把快照复制到新机器；新实例开始恢复，同时旧、新实例都接收写入；直到新实例恢复完成，才把查询和后续写入切过去，最后停掉旧实例。</p>
+<p>为什么要双写？因为复制完成不代表新实例已经追平。如果恢复期间只写旧实例，切换瞬间就会丢掉这段时间的新文档；如果先停写再复制，又会让搜索服务不可用。硬链接快照则提供一个相对一致的时点，减少重复复制。代价是复制逻辑、失败回滚和双写一致性都更复杂。</p>
+<details>
+<summary>先想 10 秒：Worker 还有足够内存，为什么 Deploy 仍可能创建失败甚至不可查询？</summary>
+<p>机器可能处于不可控制、正在更新或已失联状态；进程还可能卡在启动、数据恢复或端口监听阶段。容量够只是放置条件之一，健康状态和恢复进度同样要通过。</p>
+</details>
+<h3>Engine：RTI 与 LSI 在查询时汇合</h3>
+<p>真正的检索发生在 Deploy 背后的 IndexTank Engine。它用实时索引（Real-Time Index，RTI）承接新写入文档，用基于 Lucene 的大索引（Large Index，LSI）保存已经整理过的大批语料。新文档先获得较低的查询延迟，之后再由后台流程沉淀到 LSI。这样做兼顾了“写入后很快可搜”和“大规模历史语料不必全部压在内存里”。</p>
+<p>查询进入 Engine 后，Lucene QueryParser 把用户查询和字段限定解析成查询树；TermMatcher 取出匹配文档，merger 负责把 RTI 与 LSI 两路候选汇合，处理重复文档和时间顺序；Scorer 再结合 Boosts 与 ScoreFormula 计算排序。自定义变量、置顶权重和打分公式都在这一层生效，而不是在 API 层生效。</p>
+<p>结果形成后，Faceter 按类别统计分面，SnippetSearcher 从正文中截取命中片段，Suggestor 根据词项给出补全建议。它们共享同一次查询上下文，但目的不同：一个负责聚合，一个负责解释命中，一个负责预测用户输入。Lucene 3.x 的解析器、默认相似度与各参数上限不能直接套到其他版本；排障时应确认实际配置。</p>
+</p>
+<h3>多租户隔离：共享资源，分层设边界</h3>
+<p>IndexTank 的多租户不是“每个租户一台独立机器”这么简单。账户密钥界定身份，索引名和账户共同界定数据范围，Deploy 界定一个逻辑索引实例，Worker 才是物理资源池。API 必须把索引查找绑定到账户，不能让两个租户仅凭同名索引互相看见。</p>
+<p>共享 Worker 提高利用率，但也要求更清楚的隔离：密钥不可进入日志，查询不能越权，单个租户不能无限挤压内存或连接数，迁移与回收要清理旧实例。Django 保存账户、配置、Worker 和 Deploy 的关系，MySQL 是控制面的账本；账本与真实进程之间还需要对账任务，不能只相信状态字段。</p>
+<h2>对比与选型</h2>
+</p>
+<p>如果只运行一个应用、语料静态且写入很少，直接把 Lucene 嵌入应用通常更简单。需要多账户、实时写入、实例生命周期管理、分面、摘要、建议和可配置打分时，service 层才有明显价值。选型时先判断你缺的是搜索内核，还是一套控制面。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>API 与 Account</th>
+<th>Nebu</th>
+<th>Worker</th>
+<th>Deploy 与 Engine</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>解决的问题</td>
+<td>租户身份、接口、账户策略与请求路由</td>
+<td>机器与索引实例的调度、扩容和搬迁</td>
+<td>提供 CPU、内存、磁盘和网络</td>
+<td>保存一个索引并执行查询、打分与结果加工</td>
+</tr>
+<tr>
+<td>状态来源</td>
+<td>Django 账户与密钥记录</td>
+<td>Worker 与 Deploy 管理记录、调度结果</td>
+<td>机器状态、心跳、资源占用</td>
+<td>引擎进程、RTI、LSI 与恢复进度</td>
+</tr>
+<tr>
+<td>主要协议</td>
+<td>对外 REST/JSON，对内 Thrift</td>
+<td>Thrift 管理调用</td>
+<td>启动、监控与实例管理</td>
+<td>Thrift 写入与查询，内部执行 Lucene 和混合检索</td>
+</tr>
+<tr>
+<td>扩展方式</td>
+<td>增加 API 进程与账户配额</td>
+<td>增加机器、调整放置策略</td>
+<td>横向增加 Worker</td>
+<td>增加 Deploy，或扩大单实例容量</td>
+</tr>
+<tr>
+<td>典型故障</td>
+<td>密钥错误、账户关闭、索引越权或路由错误</td>
+<td>容量不足、机器失联、迁移卡住</td>
+<td>内存不足、磁盘满、进程崩溃</td>
+<td>候选未合并、查询解析失败、恢复未完成</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>API 管租户，Nebu 管调度，Worker 管算力，Deploy 管索引，Engine 管命中。</strong></p>
+<h3>什么时候不该用</h3>
+<ul>
+<li>只有一个应用、索引可以离线构建，直接使用 Lucene 或托管搜索更省运维成本。</li>
+<li>需要跨多个索引的强事务一致性；搜索服务通常擅长最终可搜和近实时写入，不是事务数据库。</li>
+<li>团队无法维护控制面、故障转移、资源回收和监控，却仍选择自建多租户平台。</li>
+<li>合规要求物理隔离或长期安全维护，而历史依赖已经停止更新时，不应把旧架构直接用于新生产系统。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>排障维度</th>
+<th>API 与 Account</th>
+<th>Nebu 与 Worker</th>
+<th>Deploy 与 Engine</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>先查什么</td>
+<td>密钥是否有效、账户是否可用、索引是否属于该租户</td>
+<td>Worker 状态、容量是否足够、真实机器是否与记录一致</td>
+<td>Deploy 是否存活、是否完成恢复、RTI 与 LSI 是否正常合并</td>
+</tr>
+<tr>
+<td>典型症状</td>
+<td>认证失败、索引越权、请求被路由到错误实例</td>
+<td>创建一直等待、机器失联、迁移卡在复制或恢复阶段</td>
+<td>搜不到、结果重复、摘要异常、查询变慢</td>
+</tr>
+<tr>
+<td>首要证据</td>
+<td>账户状态、密钥来源、请求作用域</td>
+<td>Worker 心跳、资源占用、Deploy 放置记录</td>
+<td>引擎日志、查询解析结果、候选合并与恢复进度</td>
+</tr>
+<tr>
+<td>不要先做</td>
+<td>反复重建索引掩盖身份问题</td>
+<td>直接重启全部 Worker 或盲目扩大容量</td>
+<td>先修改打分公式或默认分词器</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：先验身份，再看床位，最后确认索引是否真的在服务。</p>
+<h2>实战排错</h2>
+<p>排障顺序应从最外层向内收，不要一看到“搜不到”就去改打分公式。</p>
+<ul>
+<li><strong>身份层：</strong>先确认 API 密钥属于目标账户、账户未关闭、密钥没有轮换或泄露。认证失败时，不要反复重建索引。</li>
+<li><strong>路由层：</strong>核对请求中的账户与索引是否属于同一租户，服务端解析到的 Deploy 是否和预期一致。同名索引最容易暴露作用域问题。</li>
+<li><strong>控制层：</strong>创建后一直不可用时，检查 Worker 是否可控制、是否有足够余量、新机器是否创建完成，以及 Deploy 是否仍停在恢复中。</li>
+<li><strong>查询层：</strong>字段名、分析器、查询语法、分面字段和摘要字段是否匹配；RTI 与 LSI 的候选是否被正确合并，重复文档和时间顺序是否异常。</li>
+<li><strong>性能层：</strong>高基数分面、过多摘要、自动补全和复杂公式会放大延迟；同时检查 Worker 内存、磁盘和 Java 进程回收情况。</li>
+<li><strong>迁移层：</strong>出现切换后丢文档或新旧结果不一致时，检查快照、rsync、恢复完成信号、双写窗口和切换顺序，而不是只重启新实例。</li>
+</ul>
+<h2>易错点</h2>
+<ul>
+<li>把 service 当成搜索算法层。实际上 API 负责认证、解析账户和转发，Parser、Matcher、Scorer 在 Engine 里。</li>
+<li>把 Worker 当成 Deploy，或把 Deploy 当成一定健康的进程。三者分别是物理机、逻辑索引实例和运行状态。</li>
+<li>以为一台 Worker 上多租户共享就自然获得了强隔离。共享资源需要配额、限流和容量预留。</li>
+<li>只看数据库状态，不核对真实机器与端口。控制面记录可能领先、落后或残留。</li>
+<li>把历史源码中的实例规格、内存表、Lucene 默认相似度当成今天仍成立的结论。</li>
+<li>为了追求紧凑放置而忽略余量，结果一次流量高峰就让相邻租户一起变慢。</li>
+</ul>
+<h2>再深入一点</h2>
+<p>可以把这套服务理解成一个持续运行的资源状态机。账户创建、索引创建、机器分配、进程启动、恢复完成和回收，每一步都可能失败，因此需要幂等接口、重试上限、对账任务和人工可观测的控制台。写入接口用固定 <code>docid</code> 保证重放安全；管理接口也要能识别重复创建。</p>
+<p>迁移策略还揭示了两个通用原则：第一，切换流量前必须验证新副本已经追平；第二，旧副本在切换前不能提前删除，否则缺少回滚路径。生产上还应补充每租户的查询量、延迟、错误率和资源占用指标，否则只能看到“平台慢”，看不到究竟是哪台 Worker 或哪个 Deploy 在拖累别人。</p>
+<h2>一句话记住</h2>
+<blockquote>
+<p>IndexTank 的 service 不负责“算分”，它负责把租户的索引安全地放到某个 Worker 的某个 Deploy 上，并保证请求始终找到正在服务的引擎。</p>
+</blockquote>
+</p>
+<h2>延伸阅读</h2>
+</p>
+<ul>
+<li><a href="https://www.pingquan.vip/category/%e6%90%9c%e7%b4%a2%e5%bc%95%e6%93%8e/se-materials/se-fulltext/se-indextank/" target="_blank" rel="noopener">IndexTank 分类</a></li>
+<li>IndexTank Service 与 Engine 的 README、源码，以及 engine 仓库中的 <code>thrift/document.thrift</code>。</li>
+<li>Lucene 3.x 文档中的 QueryParser、IndexSearcher、评分解释与索引合并章节。</li>
+<li>Django 1.2 的模型、Admin 文档，以及 Thrift 的接口定义与跨语言调用教程。</li>
+</ul>
+<p><!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/indextank-suggest/" target="_blank" rel="noopener">IndexTank 搜索建议与自动补全：Suggestor、DidYouMean 与热度索引</a></li>
+<li><a href="https://www.pingquan.vip/indextank-api/" target="_blank" rel="noopener">IndexTank REST API：Launcher、/indexes 路由与 curl 快速验证</a></li>
+<li><a href="https://www.pingquan.vip/indextank-faceting/" target="_blank" rel="noopener">IndexTank 分面与分类：Faceter、CategoryMask 与动态分面</a></li>
+</ul>
+</div>
+    <div class="article-footer"><blockquote class="mt-2x"><ul class="post-copyright list-unstyled">
+      <li class="post-copyright-link hidden-xs"><strong>本文链接：</strong><a href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/indextank/66806/" title="IndexTank 多租户服务化：API、Nebu、Worker 与 Deploy">https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/indextank/66806/</a></li>
+      <li class="post-copyright-license"><strong>内容来源：</strong><a href="https://www.pingquan.vip/indextank-service/" target="_blank" rel="external">源站原文</a></li>
+      <li class="post-copyright-license"><strong>版权声明：</strong>本文内容整理自一木科技，版权归原作者所有。</li>
+    </ul></blockquote></div>
+  </article>
+  <nav class="bar bar-footer clearfix" data-stick-bottom><div class="bar-inner"><ul class="pager pull-left"><li class="prev"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/indextank/66807/" title="IndexTank 运维与扩缩容：恢复、限流、存储与统计"><i class="icon icon-angle-left"></i><span>&nbsp;&nbsp;上一篇</span></a></li><li class="next"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/indextank/66805/" title="IndexTank REST API：Launcher、/indexes 路由与 curl 快速验证"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right"></i></a></li></ul><div class="bar-right"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/indextank/">返回分类列表</a></div></div></nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

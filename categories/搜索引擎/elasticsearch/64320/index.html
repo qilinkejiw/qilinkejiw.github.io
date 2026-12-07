@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>Elasticsearch 词项与 WordID：词典、term id 与 docID | 麒麟科技</title>
+  <meta name="description" content="Elasticsearch 里最容易被混用的三个“编号”，是业务文档的 _id 、Lucene 段内的 docID ，以及词项在段内词典里的 ordinal ；把它们的边界分清，查询、缓存和排错才不会南辕北辙。 学完你能做什么 能用 _analyze 解释一个查询词为什么命中或不命中。 能区分 _id 、 docID…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Elasticsearch 词项与 WordID：词典、term id 与 docID">
+  <meta property="og:url" content="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/64320/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="Elasticsearch 里最容易被混用的三个“编号”，是业务文档的 _id 、Lucene 段内的 docID ，以及词项在段内词典里的 ordinal ；把它们的边界分清，查询、缓存和排错才不会南辕北辙。 学完你能做什么 能用 _analyze 解释一个查询词为什么命中或不命中。 能区分 _id 、 docID…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/64320/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="article:published_time" content="2023-06-13T09:00:00">
+  <meta property="article:modified_time" content="2026-11-23T14:52:29">
+  <meta property="article:author" content="一木科技">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-64320" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/es-wordid/" target="_blank" rel="noopener" title="源站原文">Elasticsearch 词项与 WordID：词典、term id 与 docID</a></h1>
+      <div class="article-meta">
+        <span class="article-date"><i class="icon icon-calendar-check"></i><time datetime="2023-06-13T09:00:00" itemprop="datePublished">2023-06-13</time></span>
+        <span class="article-category"><i class="icon icon-folder"></i><a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/">elasticsearch</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><span class="article-tag-link-link">Elasticsearch</span> <span class="article-tag-link-link">Term Dictionary</span> <span class="article-tag-link-link">wordid</span> <span class="article-tag-link-link">全文检索</span> <span class="article-tag-link-link">分词</span> <span class="article-tag-link-link">搜索引擎</span></span>
+        <span class="post-comment"><i class="icon icon-link"></i><a class="article-comment-link" href="https://www.pingquan.vip/es-wordid/" target="_blank" rel="noopener">源站原文</a></span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody"><p><em>Elasticsearch 里最容易被混用的三个“编号”，是业务文档的 <code>_id</code>、Lucene 段内的 <code>docID</code>，以及词项在段内词典里的 <code>ordinal</code>；把它们的边界分清，查询、缓存和排错才不会南辕北辙。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能用 <code>_analyze</code> 解释一个查询词为什么命中或不命中。</li>
+<li>能区分 <code>_id</code>、<code>docID</code>、term <code>ordinal</code>，并说明哪些编号不能跨刷新或合并使用。</li>
+<li>能读懂 7.x 的 mapping，判断什么时候用 <code>text</code>、<code>keyword</code> 和 doc values。</li>
+<li>能定位 <code>term</code> 查不到、排序报错、按 id 取不到文档、缓存命中错乱等常见问题。</li>
+<li>能判断何时不该依赖 Elasticsearch 内部编号，甚至何时不该用 Elasticsearch 解决当前问题。</li>
+</ul>
+<h2>先建立直觉</h2>
+<p>把索引想成一座图书馆。<code>_id</code> 是借书证号，读者和业务系统认它；<code>docID</code> 像某排书架上的第几本，只在这一排有效；term <code>ordinal</code> 像书后索引卡片在该册索引里的第几张，按字排序，换一册就可能重排。</p>
+<p>书名目录是“文档到内容”的正排索引；书后索引是“词到文档”的倒排索引。Lucene 真正维护的是倒排结构：每个字段有自己的 term dictionary，也就是词项词典；词典里的每个 term 指向一条 posting list，记录哪些文档包含它。</p>
+<p>这里还要区分两种“词典”。分析词典，比如停用词、同义词、Hunspell 词典，是分词阶段使用的规则数据；term dictionary 是 Lucene 段内的索引结构。前者决定文本怎么切，后者记录切完之后有哪些词项。两者不是同一份东西。</p>
+<details>
+<summary>先想 10 秒：同一个词在两次查询里，term ordinal 会变吗？</summary>
+<p>会。ordinal 是当前段、当前字段词典里的排序位置。refresh 会产生新段，merge 会合并旧段并重建词典；座位重排后，同一个词的 ordinal 就可能变化。它只能做段内优化，不能当跨时间的主键。</p>
+</details>
+<h2>从最小实验开始</h2>
+<p>下面以 7.x 为主线。7.x 已把多 type 收敛为单 type 兼容层，底层依赖 Lucene 8 系列；不同小版本的参数默认值可能调整，所以本文讲结构和机制，不把某个默认值当成永恒结论。</p>
+<p>先建一个索引，并给同一份标题建两个视图：<code>title</code> 负责分词检索，<code>title_kw</code> 负责精确匹配。主分片数在创建后不能直接修改，除非重建索引或使用拆缩容工具。</p>
+<pre><code class="language-json">{
+  "settings": {
+    "number_of_shards": 2,
+    "number_of_replicas": 1
+  },
+  "mappings": {
+    "properties": {
+      "sku": { "type": "keyword" },
+      "title": { "type": "text", "analyzer": "standard" },
+      "title_kw": { "type": "keyword" }
+    }
+  }
+}</code></pre>
+<p>写入两份文档。实验里加 <code>refresh=true</code> 是为了立刻可搜；生产环境不要对每个写请求都这样做。</p>
+<pre><code class="language-bash">curl -X PUT 'http://localhost:9200/catalog-v1/_doc/A-100?refresh=true' \
+  -H 'Content-Type: application/json' \
+  -d '{"sku":"A-100","title":"Red fox jumps","title_kw":"Red fox jumps"}'
+
+curl -X PUT 'http://localhost:9200/catalog-v1/_doc/A-101?refresh=true' \
+  -H 'Content-Type: application/json' \
+  -d '{"sku":"A-101","title":"Fox red","title_kw":"Fox red"}'</code></pre>
+<p>向 <code>/catalog-v1/_analyze</code> 发送下面的请求，观察 <code>standard</code> 分词器如何切词：</p>
+</p>
+<pre><code class="language-json">{
+  "analyzer": "standard",
+  "text": "Red fox jumps"
+}</code></pre>
+<p>预期观察点是：得到 <code>red</code>、<code>fox</code>、<code>jumps</code> 三个 token，位置依次为 0、1、2，偏移量大约是 0–3、4–7、8–13；<code>Red</code> 被转成了小写。索引里存的是这些小写 term，不是原始字符串 <code>Red</code>。</p>
+<p>这时执行下面的 <code>term</code> 查询，结果会是 0 条：</p>
+<pre><code class="language-json">{
+  "query": {
+    "term": {
+      "title": "Red"
+    }
+  }
+}</code></pre>
+<p>把查询词改成小写 <code>red</code>，两份文档都会命中。原因不是“Elasticsearch 区分大小写”这么简单，而是 <code>term</code> 查询直接把输入当成一个 term 去词典里找，它不会再次调用分词器；而写入时 <code>standard</code> 已经把 <code>Red</code> 转成了 <code>red</code>。</p>
+<p><code>match</code> 会分析查询文本，所以更宽容；<code>match_phrase</code> 还要求词项位置连续。下面的短语查询只会命中 <code>A-100</code>，因为 <code>A-101</code> 里 <code>fox</code> 在 <code>red</code> 前面：</p>
+<pre><code class="language-json">{
+  "query": {
+    "match_phrase": {
+      "title": {
+        "query": "red fox"
+      }
+    }
+  }
+}</code></pre>
+<p>如果要对原始标题做精确匹配，就用 <code>title_kw</code>。下面的查询只命中 <code>A-100</code>，而且大小写、空格都必须完全一致；把 <code>Red</code> 写成 <code>red</code> 就不会命中，除非给 keyword 配了 normalizer。</p>
+<pre><code class="language-json">{
+  "query": {
+    "term": {
+      "title_kw": "Red fox jumps"
+    }
+  }
+}</code></pre>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/11/es-wordid-diagram.png" alt="原理：为什么会这样（示意图）" width="2000" height="1240" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：原理：为什么会这样</figcaption></figure>
+<h2>原理：为什么会这样</h2>
+<p>把问题分成三层会更清楚。Lucene 层决定词项怎么存、文档号怎么编；Elasticsearch 层决定字段怎么分析、文档进哪个分片、何时对搜索可见；集群运维层决定刷新、合并、副本和故障恢复策略。排错时先判断问题落在哪一层，比盲目改参数有效。</p>
+<h3>一次写入会经过什么</h3>
+<p>写请求先进入 translog 和内存缓冲。translog 是预写日志，用于节点异常后恢复尚未提交的数据；它本身不是可搜索的倒排索引。执行 <code>refresh</code> 后，内存中的文档被组织成一个新的 Lucene 段，并打开新的 searcher，文档才对搜索可见。执行 <code>flush</code> 则推进 Lucene 提交并滚动 translog，让恢复点前移。</p>
+</p>
+<p>段是不可变的。更新一份文档，在 Lucene 看来通常是“旧文档标记删除，再写一份新文档”；删除也只是打标记，空间要等段合并时回收。合并会把多个小段合成大段，重新分配 <code>docID</code>，重建 term dictionary 和 postings。这就是内部编号不稳定的根源。</p>
+<p>每个段都有自己的 term dictionary、posting list 和文档号空间。一个 shard 就是一个 Lucene 索引，由若干段组成；一个 replica 又是这个 shard 的另一份独立 Lucene 索引。搜索会在每个分片组的一个副本上执行，再合并结果，所以不要把某次查询日志里的 <code>docID</code> 当成全局身份。</p>
+<h3>词典为什么排序，ordinal 为什么不稳定</h3>
+<p>term dictionary 里的词项按字节序排序。排序不是为了好看，而是为了范围查询、前缀查询和压缩：有序词典可以用二分、块索引或 FST 快速定位，相邻词项也更容易紧凑存储。Lucene 的 terms index 常用 FST，也就是有限状态转换器，做前缀索引，指向词典块；它是索引，不是把全部词项塞进一个哈希表。</p>
+<p>term 的 <code>ordinal</code> 就是它在当前段、当前字段词典里的排序座号。新增一个词项，可能让排在它后面的所有词项座号后移；合并两个段时，词典要重新合并排序，座号更会整体变化。所以 ordinal 适合段内定位或临时缓存，不适合写进业务库。</p>
+<p>中文资料里的 <code>wordid</code>、<code>term id</code>、<code>termid</code> 并不是 Lucene 公开 API 中一个跨段稳定的主键。多数语境下，它要么指分析后得到的 term，要么指 term dictionary 中的 ordinal；也可能只是某个业务字段的编号。看到这个词，先问：它是哪个段、哪个字段、哪次合并之后的编号？</p>
+<p>keyword 字段的 doc values 也会给值建字典和序号，用于排序、聚合和脚本取值；这套结构和倒排 term dictionary 是两套东西，但同样不要把序号持久化。doc values 是列存，不是倒排索引。</p>
+<h3>postings 里到底存什么</h3>
+<p>一条 posting 至少关联文档号和词频。文档号用于回到段内文档；词频用于相关性算分；位置用于短语查询和邻近查询；偏移量用于高亮定位。但是否真的存位置和偏移，取决于字段的 <code>index_options</code> 和 mapping，不要假设每个 posting 都包含全部信息。</p>
+<p><code>term</code> 查询只做一次精确的词典查找，所以它不会把 <code>Red</code> 变成 <code>red</code>；<code>match</code> 会先分析查询文本，再把多个 term 组成布尔查询；<code>match_phrase</code> 还会利用位置检查词项是否连续，<code>slop</code> 则允许一定距离的错位。理解这条链路，就能解释大多数“为什么搜不到”的问题。</p>
+<h3>为什么同一文档在主副本上 docID 也可能不同</h3>
+<p>主分片和副本分片各自维护 Lucene 段，合并时机和段布局不保证完全一致。同一份文档在主分片上可能是 <code>docID 7</code>，在副本上可能是 <code>docID 12</code>；一次搜索命中副本，另一次命中主分片，日志里看到的编号自然不同。能够稳定标识这份文档的，是索引层的 <code>_id</code>，不是段内 <code>docID</code>。</p>
+<pre><code class="language-bash">curl -s 'http://localhost:9200/_cat/shards/catalog-v1?v'
+# 观察：primary 和 replica 是各自独立的 Lucene 索引；不要假设两边 docID 相同</code></pre>
+<h3>shard、routing 与 cluster state</h3>
+<p>文档进入哪个主分片，由路由决定：<code>shard = hash(routing) % primary_shards</code>。不指定 routing 时，默认用文档 <code>_id</code> 参与计算。自定义 routing 能减少跨分片查询，但也会带来约束：按 id 取文档时通常要带上同样的 routing；同一 <code>_id</code> 配不同 routing 时，可能落到不同分片，业务层必须保证路由稳定，不能把 <code>_id</code> 当成跨路由的绝对唯一约束。</p>
+<p>cluster state 保存的是集群元数据，比如索引设置、mapping、别名、路由表、分片分配和节点成员关系；它不保存 term dictionary，也不保存文档内容。集群状态是绿色，只说明分片分配满足要求，不等于某个查询的词项一定正确。排查“索引存在但搜不到”时，既要看 cluster state，也要看 mapping、分析器和分片上的真实数据。</p>
+<table>
+<thead>
+<tr>
+<th>对象</th>
+<th>作用域</th>
+<th>稳定性</th>
+<th>能否当业务主键</th>
+<th>观察点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>_id</code></td>
+<td>索引逻辑层</td>
+<td>跨 refresh、merge 稳定，除非重建或改写</td>
+<td>可以，但自建业务键更可控</td>
+<td>GET 文档接口</td>
+</tr>
+<tr>
+<td>Lucene docID</td>
+<td>单个 segment</td>
+<td>删除、合并、副本切换后可变</td>
+<td>不可以</td>
+<td>段内调试或 Lucene API</td>
+</tr>
+<tr>
+<td>term</td>
+<td>segment + field</td>
+<td>同一分析规则下词项本身稳定</td>
+<td>不宜直接当主键</td>
+<td><code>_analyze</code>、term 查询</td>
+</tr>
+<tr>
+<td>term ordinal</td>
+<td>segment + field</td>
+<td>词典排序位置，合并后可能变化</td>
+<td>不可以</td>
+<td>Lucene <code>TermsEnum.ord()</code></td>
+</tr>
+<tr>
+<td>keyword doc values ordinal</td>
+<td>segment + field</td>
+<td>列存字典序号，段内有效</td>
+<td>不可以</td>
+<td>排序、聚合行为</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：对外认 <code>_id</code>，段内认 docID，查词看 term，序号只做段内优化。</p>
+<h2>对比与选型</h2>
+<p>把 SQL 类比放在心里即可：<code>_id</code> 像主键，<code>docID</code> 像物理行号，term 像索引键，posting list 像索引键到行号的映射。但 SQL 的 <code>=</code> 比较原始列值，<code>term</code> 比较分析后的词项，这个差别是排错的第一性问题。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>text 倒排索引</th>
+<th>keyword 倒排索引</th>
+<th>keyword doc values</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>解决的问题</td>
+<td>全文相关性检索</td>
+<td>精确值过滤</td>
+<td>排序、聚合、脚本取值</td>
+</tr>
+<tr>
+<td>写入时</td>
+<td>分词成多个 term</td>
+<td>整值作为一个 term</td>
+<td>按列存原值及其序号</td>
+</tr>
+<tr>
+<td>查询入口</td>
+<td><code>match</code>、<code>match_phrase</code></td>
+<td><code>term</code>、<code>terms</code></td>
+<td>不直接查询</td>
+</tr>
+<tr>
+<td>典型坑</td>
+<td><code>term</code> 不分词，大小写或词形对不上</td>
+<td>原值必须完全一致，必要时用 normalizer</td>
+<td>关闭后排序聚合会报错</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：搜索走 text，精确与聚合走 keyword，doc values 是列存不是倒排。</p>
+<p>什么时候不该用这些机制？需要强事务、多表 join、频繁原地更新时，关系库更合适；数据只有几千条、用数据库自带全文索引就够时，不必引入 Elasticsearch；必须持久化一个稳定数字主键时，应该自建业务键，而不是保存 <code>docID</code> 或 term ordinal；需要精确大小写匹配时，优先 keyword 加 normalizer，或回到关系库处理。</p>
+<p>Elasticsearch SQL 只是把 SQL 语句翻译成 Query DSL，并不会改变底层的 term、词典和 docID 模型。文本字段上的条件仍受分析器影响，不能把 SQL 的等值语义直接套到 <code>text</code> 字段上。</p>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>先查层</th>
+<th>观察点</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>term</code> 查 Red 无结果</td>
+<td>分析器 / mapping</td>
+<td><code>_analyze</code> 输出是否变成小写</td>
+<td>改用小写 term，或改用 <code>match</code></td>
+</tr>
+<tr>
+<td>排序或聚合报 fielddata 错误</td>
+<td>mapping / doc values</td>
+<td>字段是否为 <code>text</code></td>
+<td>增加 keyword 子字段</td>
+</tr>
+<tr>
+<td>写入后立刻搜不到</td>
+<td>refresh</td>
+<td><code>refresh_interval</code> 是否等待中</td>
+<td>等待刷新；实验可手动 <code>_refresh</code></td>
+</tr>
+<tr>
+<td>按 id GET 不到文档</td>
+<td>routing</td>
+<td>文档是否带自定义 <code>_routing</code></td>
+<td>GET 带同样 routing；重设路由</td>
+</tr>
+<tr>
+<td>缓存命中了错误文档</td>
+<td>内部编号</td>
+<td>是否把 docID 或 ordinal 当键</td>
+<td>改用 <code>_id</code> 或业务键</td>
+</tr>
+<tr>
+<td>同一 <code>_id</code> 出现两份</td>
+<td>routing</td>
+<td>同一 id 是否用了不同 routing</td>
+<td>固定路由并清理重复文档</td>
+</tr>
+</tbody>
+</table>
+<h2>实战排错</h2>
+<p>先看 mapping，确认字段是 <code>text</code> 还是 <code>keyword</code>，用了哪个 analyzer。再用 <code>_analyze</code> 对比“查询词被切成什么”和“索引时被切成什么”；这两边不一致，<code>term</code> 和短语查询就会出问题。</p>
+<p>如果刚写入就搜不到，先确认 refresh 是否发生，而不是立刻怀疑数据丢失。实验环境可以手动 <code>_refresh</code> 或使用 <code>refresh=true</code>；生产环境应看 <code>refresh_interval</code> 和写入模式，避免每个请求强制刷新。若按 id 取不到文档，检查是否使用了自定义 routing，并在 GET 请求中带上同样的 routing。</p>
+<p>排序或聚合报 fielddata 相关错误时，通常是拿 <code>text</code> 字段做了需要列存的操作；增加 keyword 子字段并开启 doc values。若缓存或日志出现“同一个 docID 指向不同文档”，说明缓存键用错了层，应改用 <code>_id</code> 或业务键。若同一个 <code>_id</code> 出现两份，优先检查自定义 routing 是否稳定。</p>
+<p>最后再看集群层：<code>_cluster/health</code> 看分配，<code>_cat/shards</code> 看主副本状态，<code>_cluster/state</code> 看元数据。它们能告诉你“分片在不在、配置是什么”，但不能替代 <code>_analyze</code> 和真实查询验证。</p>
+<h2>易错点</h2>
+<ul>
+<li>对 <code>text</code> 字段用 <code>term</code> 查大写原文，误以为查询区分大小写；实际是 term 不再分词。</li>
+</p>
+<li>以为 <code>keyword</code> 会自动忽略大小写；它只是不分词，必要时仍需 normalizer。</li>
+<li>把 <code>docID</code> 或 term ordinal 写进缓存键、日志关联键或业务表；刷新、合并、副本切换后就会错位。</li>
+<li>对每条写入都加 <code>refresh=true</code>；这会让段和 searcher 频繁创建，写入与查询成本都上升。</li>
+<li>用了自定义 routing，却按默认 routing 去 GET 文档；结果可能找不到，或在别处分片产生重复文档。</li>
+<li>对 <code>text</code> 字段排序聚合，触发 fielddata 内存问题；应使用 keyword 子字段和 doc values。</li>
+</p>
+<li>关闭 <code>_source</code> 或 doc values 后才发现需要重建、排序或聚合；这些设置要在建模时想清楚。</li>
+</ul>
+<h2>再深入一点</h2>
+<p>Lucene 的 terms index 常用 FST 压缩词项前缀，词典块仍保存词项和 postings 指针；postings 中的文档号通常升序存储并做块压缩，便于顺序扫描。段合并策略则在“段数量、写放大、查询延迟”之间取舍。更大的段通常查询更省，但合并本身会消耗磁盘 I/O 和 CPU。</p>
+</p>
+<p>keyword 的 doc values 也使用字典和序号来支持排序聚合；terms 聚合会在分片内先建立序号映射，再合并结果。这个序号同样不是跨段、跨合并稳定的业务 ID。版本差异也要注意：6.x 还保留多 type，7.x 收敛为单 type 兼容层，8.x 进一步移除；refresh、translog 的默认值和 API 细节也可能随版本调整，部署时应核对对应版本文档。</p>
+<h2>一句话记住</h2>
+</p>
+<blockquote>
+<p>对外只认 <code>_id</code>，段内才有 <code>docID</code>，词典里的 <code>ordinal</code> 只是排序座号；查词先问分词器把词切成了什么。</p>
+</blockquote>
+<h2>延伸阅读</h2>
+</p>
+<ul>
+<li><a href="https://www.pingquan.vip/category/se-fulltext/se-es/" target="_blank" rel="noopener">站内 Elasticsearch 分类</a></li>
+<li><a href="https://www.elastic.co/guide/en/elasticsearch/reference/7.17/analysis.html" rel="noopener nofollow" target="_blank">Elasticsearch 7.17 Analysis 文档</a></li>
+<li><a href="https://www.elastic.co/guide/en/elasticsearch/reference/7.17/indices-refresh.html" rel="noopener nofollow" target="_blank">Elasticsearch 7.17 Refresh API</a></li>
+</p>
+<li><a href="https://lucene.apache.org/core/" rel="noopener nofollow" target="_blank">Apache Lucene 官方 core 文档</a></li>
+</ul>
+<p><br />
+<br />
+<!--wap-refs--></p>
+<h2>参考资料</h2>
+<ul class="ref-list">
+<li><a href="https://www.elastic.co/guide/en/elasticsearch/reference/7.17/analysis.html" target="_blank" rel="noopener nofollow">在 elastic.co 查看</a></li>
+<li><a href="https://www.elastic.co/guide/en/elasticsearch/reference/7.17/indices-refresh.html" target="_blank" rel="noopener nofollow">在 elastic.co 查看</a></li>
+<li><a href="https://lucene.apache.org/core/" target="_blank" rel="noopener nofollow">在 lucene.apache.org 查看</a></li>
+</ul>
+<p><!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/es-query-dsl/" target="_blank" rel="noopener">Elasticsearch 查询 DSL 与聚合：bool 查询、filter 上下文与 bucketing</a></li>
+<li><a href="https://www.pingquan.vip/es-index-template-ilm/" target="_blank" rel="noopener">Elasticsearch 索引模板与生命周期：composable template、ILM 与 rollover</a></li>
+<li><a href="https://www.pingquan.vip/es-security/" target="_blank" rel="noopener">Elasticsearch 安全与权限：认证、TLS、RBAC 与文档级安全</a></li>
+</ul>
+</div>
+    <div class="article-footer"><blockquote class="mt-2x"><ul class="post-copyright list-unstyled">
+      <li class="post-copyright-link hidden-xs"><strong>本文链接：</strong><a href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/64320/" title="Elasticsearch 词项与 WordID：词典、term id 与 docID">https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/64320/</a></li>
+      <li class="post-copyright-license"><strong>内容来源：</strong><a href="https://www.pingquan.vip/es-wordid/" target="_blank" rel="external">源站原文</a></li>
+      <li class="post-copyright-license"><strong>版权声明：</strong>本文内容整理自一木科技，版权归原作者所有。</li>
+    </ul></blockquote></div>
+  </article>
+  <nav class="bar bar-footer clearfix" data-stick-bottom><div class="bar-inner"><ul class="pager pull-left"><li class="prev"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/64327/" title="Elasticsearch 分布式：shard、replica、routing 与 allocation"><i class="icon icon-angle-left"></i><span>&nbsp;&nbsp;上一篇</span></a></li><li class="next"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/204024/" title="Elasticsearch 资料索引（3）：架构与原理"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right"></i></a></li></ul><div class="bar-right"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/">返回分类列表</a></div></div></nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>

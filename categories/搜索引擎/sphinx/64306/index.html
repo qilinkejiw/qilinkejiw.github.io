@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>配置参数速查：source、index 与 searchd | 麒麟科技</title>
+  <meta name="description" content="面向谁、怎么读：面向会 SQL、懂一点 C++，准备维护 Sphinx 2.0.5 或 Coreseek 分支的工程师。先看三段分工与最小配置，再读原理，最后把三张速查表当字典用。 学完你能做什么 能说清 source、index、searchd 各自在索引期还是查询期生效。 能写出一份包含 SQL 源、索引路径和…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="配置参数速查：source、index 与 searchd">
+  <meta property="og:url" content="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/64306/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="面向谁、怎么读：面向会 SQL、懂一点 C++，准备维护 Sphinx 2.0.5 或 Coreseek 分支的工程师。先看三段分工与最小配置，再读原理，最后把三张速查表当字典用。 学完你能做什么 能说清 source、index、searchd 各自在索引期还是查询期生效。 能写出一份包含 SQL 源、索引路径和…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/64306/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="article:published_time" content="2025-07-12T09:00:00">
+  <meta property="article:modified_time" content="2026-11-23T14:52:32">
+  <meta property="article:author" content="一木科技">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-64306" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/sphinx-config-cheatsheet/" target="_blank" rel="noopener" title="源站原文">配置参数速查：source、index 与 searchd</a></h1>
+      <div class="article-meta">
+        <span class="article-date"><i class="icon icon-calendar-check"></i><time datetime="2025-07-12T09:00:00" itemprop="datePublished">2025-07-12</time></span>
+        <span class="article-category"><i class="icon icon-folder"></i><a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/">sphinx</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><span class="article-tag-link-link">searchd</span> <span class="article-tag-link-link">sphinx</span> <span class="article-tag-link-link">参数</span> <span class="article-tag-link-link">速查</span> <span class="article-tag-link-link">配置</span></span>
+        <span class="post-comment"><i class="icon icon-link"></i><a class="article-comment-link" href="https://www.pingquan.vip/sphinx-config-cheatsheet/" target="_blank" rel="noopener">源站原文</a></span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody"><p><em>面向谁、怎么读：面向会 SQL、懂一点 C++，准备维护 Sphinx 2.0.5 或 Coreseek 分支的工程师。先看三段分工与最小配置，再读原理，最后把三张速查表当字典用。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能说清 source、index、searchd 各自在索引期还是查询期生效。</li>
+<li>能写出一份包含 SQL 源、索引路径和 SphinxQL（MySQL 协议入口）监听的最小 sphinx.conf。</li>
+<li>能判断一个列该做字段、属性还是 sql_field_string，并解释原因。</li>
+<li>能按中文或英文场景调整 charset_table、ngram_len、ngram_chars 与 morphology。</li>
+<li>能定位 max_matches、mlock、seamless_rotate 这类参数的内存与可用性代价。</li>
+</ul>
+<h2>先建立直觉：三段各管一件事</h2>
+</p>
+<p>把 Sphinx 想成一家检索工厂。source 是采购员，按 SQL 把原始行取回来；index 是编目员，决定哪些列进倒排、哪些列存属性、文件落到哪里；searchd 是前台，常驻内存，加载索引并回答查询。</p>
+<p>倒排索引就是“词到文档”的映射；docid 是每篇文档的唯一整数编号。字段（field）进入倒排，能被 MATCH 搜到；属性（attribute）不进入倒排，主要用于过滤、排序和返回。这条分界线贯穿全文。</p>
+<figure class="wp-block-image size-full"><img src="https://www.pingquan.vip/wp-content/uploads/2026/11/sphinx-config-cheatsheet.png" alt="图：sphinx.conf 的 source、index、searchd 三段与关键参数" width="1200" height="720" loading="lazy" decoding="async" /><figcaption>图：sphinx.conf 的 source、index、searchd 三段与关键参数</figcaption></figure>
+<h2>最小配置：先让一条链路跑通</h2>
+<p>下面这份配置只保留主线。真实项目还要加权限、端口和日志轮转。</p>
+<pre><code>source src_posts
+{
+    type = mysql
+    sql_host = 127.0.0.1
+    sql_user = sphinx
+    sql_pass = change_me
+    sql_db = blog
+    sql_query_pre = SET NAMES utf8
+    sql_query_range = SELECT MIN(id), MAX(id) FROM posts
+    sql_range_step = 5000
+    sql_query = SELECT id, title, body, category_id, UNIX_TIMESTAMP(created_at) AS created_ts FROM posts WHERE id &gt;= $start AND id &lt;= $end
+    sql_field_string = title
+    sql_attr_uint = category_id
+    sql_attr_timestamp = created_ts
+    sql_joined_field = comments from query; SELECT post_id, comment_text FROM comments ORDER BY post_id ASC
+}
+index idx_posts
+{
+    source = src_posts
+    path = /var/lib/sphinx/data/posts
+    docinfo = extern
+    morphology = stem_en
+    min_word_len = 1
+    charset_table = 0..9, A..Z-&gt;a..z, a..z
+    html_strip = 1
+    stopwords = /etc/sphinx/stopwords.txt
+    wordforms = /etc/sphinx/wordforms.txt
+}
+searchd
+{
+    listen = 127.0.0.1:9312
+    listen = 127.0.0.1:9306:mysql41
+    log = /var/log/sphinx/searchd.log
+    query_log = /var/log/sphinx/query.log
+    pid_file = /var/run/sphinx/searchd.pid
+    max_matches = 1000
+    max_children = 8
+    read_timeout = 10
+    client_timeout = 300
+    seamless_rotate = 1
+    preopen_indexes = 1
+    unlink_old = 1
+    binlog_path = /var/lib/sphinx/data
+}
+</code></pre>
+<p>注意第一列 id：它是 docid，必须唯一；范围查询的 $start、$end 由 Sphinx 替换。sql_joined_field 会按 docid 再查一次评论，拼成字段。</p>
+<p>示例里的 stopwords、wordforms 路径要按机器实际文件调整；文件不存在会让建索引或启动失败。</p>
+<h2>原理：三段在什么时候生效</h2>
+</p>
+<p>建索引时，indexer 读取 source，执行 sql_query，把行拆成字段和属性，按 index 的规则写入 path。查询时，searchd 不再连数据库，只加载磁盘上的索引；数据库端的过滤条件也不会自动变成 Sphinx 过滤。</p>
+</p>
+<p>所以 source 里的 sql_attr_* 虽然写在 source 段，实际描述的是 index 的 schema（字段与属性的结构声明）；index 通过 source 继承这份声明。sql_field_string 同时做两件事：进倒排，且把原文存成字符串属性。sql_attr_string 只存不搜，这是搜不到正文的常见原因。</p>
+</p>
+<p>index 的参数分为“建库时决定”和“查询时使用”。morphology、min_word_len、charset_table、ngram（把连续字符切成定长片段）、stopwords、wordforms、html_strip 都会改变写入磁盘的词项，改完必须重建；docinfo、mlock 主要影响 searchd 的加载与访问方式。searchd 的参数则围绕监听、日志、并发、超时和轮转。</p>
+<h2>source 段速查</h2>
+<blockquote>
+<p>下表“常用值”是经验起点，不是默认值。2.0.5、Coreseek 分支和发行版打包配置可能不同，默认值也会随版本变化；默认值、上限与语法细节以对应版本的官方文档为准。</p>
+</p></blockquote>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>作用</th>
+<th>常用值</th>
+<th>调优方向</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>type</code></td>
+<td>数据源类型</td>
+<td><code>mysql</code>；XML 用 <code>xmlpipe2</code></td>
+<td>优先原生驱动；Coreseek 仍走 SQL 源模型</td>
+</tr>
+<tr>
+<td><code>sql_host</code></td>
+<td>数据库地址</td>
+<td><code>127.0.0.1</code> 或内网地址</td>
+<td>避免跨公网；连接延迟会放大到全量建索引</td>
+</tr>
+<tr>
+<td><code>sql_user</code></td>
+<td>专用只读账号</td>
+<td><code>sphinx_ro</code></td>
+<td>只授 SELECT，别用 root</td>
+</tr>
+<tr>
+<td><code>sql_pass</code></td>
+<td>密码</td>
+<td>配置文件权限 0600</td>
+<td>不进版本库；靠文件权限保护</td>
+</tr>
+<tr>
+<td><code>sql_db</code></td>
+<td>库名</td>
+<td>业务库</td>
+<td>一个 source 对一个库；跨库先在 SQL 解决</td>
+</tr>
+<tr>
+<td><code>sql_query</code></td>
+<td>主查询</td>
+<td><code>SELECT id, title, body ...</code></td>
+<td>第一列唯一 docid；只取必要列，避免 SELECT *</td>
+</tr>
+<tr>
+<td><code>sql_query_range</code></td>
+<td>分批边界查询</td>
+<td><code>SELECT MIN(id), MAX(id)</code></td>
+<td>范围列有索引，边界覆盖全量</td>
+</tr>
+<tr>
+<td><code>sql_range_step</code></td>
+<td>每批宽度</td>
+<td>1000–100000</td>
+<td>太小往返多；太大内存和事务重</td>
+</tr>
+<tr>
+<td><code>sql_attr_uint</code></td>
+<td>无符号整数属性</td>
+<td>分类、状态、计数</td>
+<td>32 位够用就别上 bigint；可加位宽</td>
+</tr>
+<tr>
+<td><code>sql_attr_bigint</code></td>
+<td>64 位整数属性</td>
+<td>大 ID、金额分</td>
+<td>只在确实超过 32 位时用</td>
+</tr>
+<tr>
+<td><code>sql_attr_float</code></td>
+<td>浮点属性</td>
+<td>评分、经纬度</td>
+<td>金额别用 float；注意精度误差</td>
+</tr>
+<tr>
+<td><code>sql_attr_bool</code></td>
+<td>0/1 属性</td>
+<td>是否删除、是否置顶</td>
+<td>适合低基数标记，不要替代所有枚举</td>
+</tr>
+<tr>
+<td><code>sql_attr_timestamp</code></td>
+<td>32 位 Unix 秒</td>
+<td>发布时间</td>
+<td>SQL 里用 UNIX_TIMESTAMP()；注意 2038</td>
+</tr>
+<tr>
+<td><code>sql_attr_string</code></td>
+<td>字符串属性</td>
+<td>URL、作者名</td>
+<td>只存不搜；要全文检索用字段</td>
+</tr>
+<tr>
+<td><code>sql_field_string</code></td>
+<td>字段加字符串属性</td>
+<td>标题</td>
+<td>既要 MATCH 又要原样返回；超长正文慎用</td>
+</tr>
+<tr>
+<td><code>sql_joined_field</code></td>
+<td>关联字段</td>
+<td>标签、评论正文</td>
+<td>按 docid 二次查询并升序返回，第一列是 docid；一对多会放大索引</td>
+</tr>
+</tbody>
+</table>
+<h2>index 段速查</h2>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>作用</th>
+<th>常用值</th>
+<th>调优方向</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>source</code></td>
+<td>引用数据源</td>
+<td>source 名</td>
+<td>多源合并时 docid 要全局唯一</td>
+</tr>
+<tr>
+<td><code>path</code></td>
+<td>索引文件前缀</td>
+<td><code>/var/lib/sphinx/data/posts</code></td>
+<td>放本地 SSD；别放 NFS，也别让两个 indexer 同写</td>
+</tr>
+<tr>
+<td><code>docinfo</code></td>
+<td>文档信息存储</td>
+<td><code>extern</code>、<code>inline</code>、<code>none</code></td>
+<td>按属性访问与文件数量实测；改后重建</td>
+</tr>
+<tr>
+<td><code>mlock</code></td>
+<td>锁定索引内存</td>
+<td><code>0</code> 或 <code>1</code></td>
+<td>热索引且内存足可开；锁住不可换出，慎防内存耗尽</td>
+</tr>
+<tr>
+<td><code>morphology</code></td>
+<td>词形处理</td>
+<td><code>none</code>、<code>stem_en</code>、<code>stem_ru</code></td>
+<td>中文别用英文词干；改后重建</td>
+</tr>
+<tr>
+<td><code>min_word_len</code></td>
+<td>最短索引词长</td>
+<td><code>1</code></td>
+<td>英文可调 2–3 降膨胀；中文 ngram 常留 1</td>
+</tr>
+<tr>
+<td><code>charset_table</code></td>
+<td>字符映射表</td>
+<td>数字、字母、下划线、Unicode 区间</td>
+<td>未列字符作分隔符；中英混排要加中文区间</td>
+</tr>
+<tr>
+<td><code>ngram_len</code></td>
+<td>n-gram 切片长度</td>
+<td><code>0</code> 关闭，<code>1</code> 开启单字</td>
+<td>2.0.5 常用 0 或 1；中文开 1 会膨胀，不是任意 N</td>
+</tr>
+<tr>
+<td><code>ngram_chars</code></td>
+<td>做 n-gram 的字符</td>
+<td><code>U+4E00..U+9FFF</code></td>
+<td>只圈无空格语言，且要同时写进 charset_table</td>
+</tr>
+<tr>
+<td><code>stopwords</code></td>
+<td>停用词文件</td>
+<td><code>/etc/sphinx/stopwords.txt</code></td>
+<td>每行一词；indexer 和 searchd 都要能读，过度停用伤召回</td>
+</tr>
+<tr>
+<td><code>wordforms</code></td>
+<td>词形映射文件</td>
+<td><code>/etc/sphinx/wordforms.txt</code></td>
+<td><code>walks &gt; walk</code>；索引与查询都读，大词表增加加载时间</td>
+</tr>
+<tr>
+<td><code>html_strip</code></td>
+<td>剥离 HTML</td>
+<td><code>0</code> 或 <code>1</code></td>
+<td>正文来自 HTML 时开；不负责安全过滤；改后重建</td>
+</tr>
+</tbody>
+</table>
+<h2>searchd 段速查</h2>
+</p>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>作用</th>
+<th>常用值</th>
+<th>调优方向</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>listen</code></td>
+<td>监听地址与协议；9312 为 SphinxAPI（二进制协议），9306:mysql41 为 SphinxQL（MySQL 协议入口）</td>
+<td><code>127.0.0.1:9312</code>；<code>127.0.0.1:9306:mysql41</code></td>
+<td>只开所需协议，别暴露公网；多实例错开端口</td>
+</tr>
+<tr>
+<td><code>log</code></td>
+<td>服务日志</td>
+<td><code>/var/log/sphinx/searchd.log</code></td>
+<td>确保可写并轮转；启动失败先看它</td>
+</tr>
+<tr>
+<td><code>query_log</code></td>
+<td>查询日志</td>
+<td><code>/var/log/sphinx/query.log</code></td>
+<td>排障时开；量大注意磁盘与隐私</td>
+</tr>
+<tr>
+<td><code>pid_file</code></td>
+<td>进程号文件</td>
+<td><code>/var/run/sphinx/searchd.pid</code></td>
+<td>目录可写；重启脚本依赖它</td>
+</tr>
+<tr>
+<td><code>max_matches</code></td>
+<td>单查询保留匹配数</td>
+<td><code>1000</code></td>
+<td>影响分页与分组内存；调大前先看分页需求</td>
+</tr>
+<tr>
+<td><code>max_children</code></td>
+<td>最大子进程数</td>
+<td>8–64</td>
+<td>按 CPU 和内存调；太小排队，太大争内存</td>
+</tr>
+<tr>
+<td><code>read_timeout</code></td>
+<td>读请求超时</td>
+<td>5–30 秒</td>
+<td>防慢客户端占连接；不是查询执行硬上限</td>
+</tr>
+<tr>
+<td><code>client_timeout</code></td>
+<td>客户端连接与发送超时</td>
+<td>300 秒</td>
+<td>大结果或慢网络可放宽，但会占住子进程</td>
+</tr>
+<tr>
+<td><code>seamless_rotate</code></td>
+<td>平滑轮转</td>
+<td><code>1</code></td>
+<td>避免重建期不可用；新旧索引短期共存，留足内存和磁盘</td>
+</tr>
+<tr>
+<td><code>preopen_indexes</code></td>
+<td>启动预打开索引</td>
+<td><code>1</code></td>
+<td>索引多且启动慢可设 0；开 1 能更早暴露文件错误</td>
+</tr>
+<tr>
+<td><code>unlink_old</code></td>
+<td>轮转后删旧索引</td>
+<td><code>1</code></td>
+<td>要保留回滚就设 0，但得自己清理磁盘</td>
+</tr>
+<tr>
+<td><code>binlog_path</code></td>
+<td>二进制日志目录；RT（实时）索引恢复依赖它，静态索引不靠它</td>
+<td><code>/var/lib/sphinx/data</code></td>
+<td>独立可写，别多实例共用</td>
+</tr>
+</tbody>
+</table>
+<h2>边界与易错点</h2>
+</p>
+<ul>
+<li><strong>字段与属性混用：</strong>把正文写成 sql_attr_string，MATCH 永远搜不到；反过来，把所有列都声明成字段，索引会明显膨胀。先问“要不要搜”，再问“要不要筛、排、回传”。</li>
+<li><strong>docid 与范围：</strong>sql_query 第一列必须是唯一 docid；sql_query_range 返回 min/max，sql_query 里用 $start、$end。范围列无索引或边界漏行，会表现为条数不对。</li>
+<li><strong>中文链路：</strong>中文 ngram 要 charset_table 含中文区间、ngram_len=1、ngram_chars 圈定中文；min_word_len=2 会丢掉单字查询。Coreseek 常用 mmseg 词典分词，另配 charset_type 与 charset_dictpath，别和 ngram 混用；morphology=stem_en 对中文没有帮助。</li>
+<li><strong>改词项就要重建：</strong>charset_table、ngram_*、stopwords、wordforms、html_strip、min_word_len 都影响落盘词项；只改配置不重建，searchd 看到的还是旧索引。</li>
+</p>
+<li><strong>内存与可用性：</strong>max_matches 调大、mlock=1、seamless_rotate=1 都会增加内存压力；preopen_indexes=1 会增加启动时间；unlink_old=0 会留旧文件占盘。</li>
+<li><strong>超时不是执行上限：</strong>read_timeout 管读请求，client_timeout 管客户端连接和发送；慢查询的执行限制要另找对应参数，别把网络超时当查询超时。</li>
+</p>
+<li><strong>默认值会变：</strong>2.0.5、Coreseek 分支和发行版配置的默认值不尽相同；上线前用目标版本核对，不要拿博客里的数字当契约。</li>
+</ul>
+<details>
+<summary>先想 10 秒：为什么把 body 声明成 sql_attr_string 后，MATCH(&#8216;Sphinx&#8217;) 搜不到？</summary>
+<p>因为属性不进入倒排索引。sql_attr_string 只保存原值，不进入倒排；要让正文可搜，应声明为字段，既要搜又要原样返回则用 sql_field_string。</p>
+</details>
+<h2>一句话记住</h2>
+</p>
+<p>source 取行，index 定词项与存储，searchd 管服务；字段负责搜，属性负责筛排取，改词项就重建。</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://sphinxsearch.com/docs/2.0.5/" rel="noopener nofollow" target="_blank">Sphinx 2.0.5 官方文档</a>：source、index、searchd 三章，以及各版本的默认值说明。</li>
+<li><a href="https://www.pingquan.vip/?cat=6319" target="_blank" rel="noopener">本站 Sphinx 归档</a>：按配置、索引与运维主题继续查。</li>
+</ul>
+<p><!--wap-refs--></p>
+<h2>参考资料</h2>
+<ul class="ref-list">
+<li><a href="https://sphinxsearch.com/docs/2.0.5/" target="_blank" rel="noopener nofollow">在 sphinxsearch.com 查看</a></li>
+</ul>
+<p><!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/sphinx-migration-chinese/" target="_blank" rel="noopener">版本迁移与中文搜索：从 0.9.9/Coreseek 到 2.x</a></li>
+<li><a href="https://www.pingquan.vip/sphinx-deploy-monitor/" target="_blank" rel="noopener">生产部署与监控：进程、端口、日志与容量</a></li>
+<li><a href="https://www.pingquan.vip/sphinx-indexer-searchd-chain/" target="_blank" rel="noopener">indexer 与 searchd 主线调用链</a></li>
+</ul>
+</div>
+    <div class="article-footer"><blockquote class="mt-2x"><ul class="post-copyright list-unstyled">
+      <li class="post-copyright-link hidden-xs"><strong>本文链接：</strong><a href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/64306/" title="配置参数速查：source、index 与 searchd">https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/64306/</a></li>
+      <li class="post-copyright-license"><strong>内容来源：</strong><a href="https://www.pingquan.vip/sphinx-config-cheatsheet/" target="_blank" rel="external">源站原文</a></li>
+      <li class="post-copyright-license"><strong>版权声明：</strong>本文内容整理自一木科技，版权归原作者所有。</li>
+    </ul></blockquote></div>
+  </article>
+  <nav class="bar bar-footer clearfix" data-stick-bottom><div class="bar-inner"><ul class="pager pull-left"><li class="prev"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/64308/" title="版本差异表：0.9.9、2.0.5、2.1/2.2、3.x 与 Manticore"><i class="icon icon-angle-left"></i><span>&nbsp;&nbsp;上一篇</span></a></li><li class="next"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/62067/" title="1.15 参考资料地图：79 篇原始文档怎么读"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right"></i></a></li></ul><div class="bar-right"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/">返回分类列表</a></div></div></nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
+</body>
+</html>
