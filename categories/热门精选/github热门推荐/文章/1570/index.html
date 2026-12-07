@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>别再瞎写 Skill！Anthropic 官方 + 团队踩坑总结的黄金规范 | 麒麟科技</title>
+  <meta name="description" content="你是否遇过这种崩溃场景：明明给 AI 写了一套完整工作流程，可它十次调用有八次跑偏 —— 该触发的技能视而不见，不该用的工具疯狂乱调用，输出结果完全偏离业务预期。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="别再瞎写 Skill！Anthropic 官方 + 团队踩坑总结的黄金规范">
+  <meta property="og:url" content="https://www.pingquan.vip/2023/11/03/%e5%88%ab%e5%86%8d%e7%9e%8e%e5%86%99-skill%ef%bc%81anthropic-%e5%ae%98%e6%96%b9-%e5%9b%a2%e9%98%9f%e8%b8%a9%e5%9d%91%e6%80%bb%e7%bb%93%e7%9a%84%e9%bb%84%e9%87%91%e8%a7%84%e8%8c%83/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="你是否遇过这种崩溃场景：明明给 AI 写了一套完整工作流程，可它十次调用有八次跑偏 —— 该触发的技能视而不见，不该用的工具疯狂乱调用，输出结果完全偏离业务预期。">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/2023/11/03/%e5%88%ab%e5%86%8d%e7%9e%8e%e5%86%99-skill%ef%bc%81anthropic-%e5%ae%98%e6%96%b9-%e5%9b%a2%e9%98%9f%e8%b8%a9%e5%9d%91%e6%80%bb%e7%bb%93%e7%9a%84%e9%bb%84%e9%87%91%e8%a7%84%e8%8c%83/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { margin: 0 -1%; }
+    .gh-grid:after { content: ""; display: table; clear: both; }
+    .gh-card {
+      float: left; width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 150px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt { flex: 1; margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.75; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-pager { margin-top: 28px; }
+    .gh-pager .bar-right { color: #8b9a96; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { float: none; width: auto; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { width: 48%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/08/549068774a6540b8891ece399dc5abf2.jpg">
+  <meta property="article:published_time" content="2023-11-03T09:00:00">
+  <meta property="article:modified_time" content="2026-09-28T09:55:39">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="Agent 与工具">
+  <meta property="article:tag" content="AI">
+  <meta property="article:tag" content="github热门推荐">
+  <meta property="article:tag" content="Skill">
+  <meta property="article:tag" content="函数调用与 Skills">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/08/549068774a6540b8891ece399dc5abf2.jpg">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://github.com/cofess" target="_blank">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm">昵称</h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md">Web Developer &amp; Designer</h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><i class="icon icon-map-marker"></i> beijing, China</small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-1570" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name">别再瞎写 Skill！Anthropic 官方 + 团队踩坑总结的黄金规范</h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/2023/11/03/%e5%88%ab%e5%86%8d%e7%9e%8e%e5%86%99-skill%ef%bc%81anthropic-%e5%ae%98%e6%96%b9-%e5%9b%a2%e9%98%9f%e8%b8%a9%e5%9d%91%e6%80%bb%e7%bb%93%e7%9a%84%e9%bb%84%e9%87%91%e8%a7%84%e8%8c%83/" target="_blank">
+            <time datetime="2023-11-03T09:00:00" itemprop="datePublished">2023-11-03</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e6%8e%a8%e8%8d%90/" target="_blank">热门精选</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e6%8e%a8%e8%8d%90/github%e7%83%ad%e9%97%a8%e6%8e%a8%e8%8d%90/" target="_blank">github热门推荐</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e6%8e%a8%e8%8d%90/github%e7%83%ad%e9%97%a8%e6%8e%a8%e8%8d%90/wenzhang/" target="_blank">文章</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/agent-%e4%b8%8e%e5%b7%a5%e5%85%b7/" rel="tag" target="_blank">Agent 与工具</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/ai/" rel="tag" target="_blank">AI</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/github%e7%83%ad%e9%97%a8%e6%8e%a8%e8%8d%90/" rel="tag" target="_blank">github热门推荐</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/skill/" rel="tag" target="_blank">Skill</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%87%bd%e6%95%b0%e8%b0%83%e7%94%a8%e4%b8%8e-skills/" rel="tag" target="_blank">函数调用与 Skills</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/2023/11/03/%e5%88%ab%e5%86%8d%e7%9e%8e%e5%86%99-skill%ef%bc%81anthropic-%e5%ae%98%e6%96%b9-%e5%9b%a2%e9%98%9f%e8%b8%a9%e5%9d%91%e6%80%bb%e7%bb%93%e7%9a%84%e9%bb%84%e9%87%91%e8%a7%84%e8%8c%83/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/2023/11/03/%e5%88%ab%e5%86%8d%e7%9e%8e%e5%86%99-skill%ef%bc%81anthropic-%e5%ae%98%e6%96%b9-%e5%9b%a2%e9%98%9f%e8%b8%a9%e5%9d%91%e6%80%bb%e7%bb%93%e7%9a%84%e9%bb%84%e9%87%91%e8%a7%84%e8%8c%83/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/2023/11/03/%e5%88%ab%e5%86%8d%e7%9e%8e%e5%86%99-skill%ef%bc%81anthropic-%e5%ae%98%e6%96%b9-%e5%9b%a2%e9%98%9f%e8%b8%a9%e5%9d%91%e6%80%bb%e7%bb%93%e7%9a%84%e9%bb%84%e9%87%91%e8%a7%84%e8%8c%83/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p data-pm-slice="0 0 []"><span leaf="">你是否遇过这种崩溃场景：明明给 AI 写了一套完整工作流程，可它十次调用有八次跑偏 —— 该触发的技能视而不见，不该用的工具疯狂乱调用，输出结果完全偏离业务预期。</span></p>
+<p><span leaf="">我们团队半年内迭代了上百个开发类 Skill，踩遍触发失效、上下文超限、逻辑断裂的各类深坑，再结合 Anthropic 官方内部白皮书的标准实践，整理出这份不分编程语言、拿来就能用的实战手册。读完你会明白：Skill 不是简单的提示词堆砌，而是一套面向大模型的轻量化工程系统，掌握底层逻辑，就能把团队沉淀的专业知识稳定 “投喂” 给 AI。</span></p>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">一、先搞懂底层逻辑：Skill 到底是什么？</span></h2>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">1.1 通俗定义</span></h3>
+<p><span leaf="">Skill 是 AI Agent 的</span><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">专项能力工具箱</span></strong><span leaf="">，把单一领域的流程、约束、规范、工具权限打包封装。类比理解：</span></p>
+<ul style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">系统提示词 = 公司通用员工守则</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">Skill = 专项岗位操作说明书（如 “写 PR 描述”“Go 接口开发”）</span></section>
+</li>
+</ul>
+<section><span leaf=""><img alt="image" class="rich_pages wxw-img" data-ratio="0.75" data-type="other" data-w="512" data-imgfileid="100001107" data-aistatus="1" style="height: auto !important;" data-src="https://www.pingquan.vip/wp-content/uploads/2026/09/640.jpg"   src="https://www.pingquan.vip/wp-content/uploads/2026/09/640.jpg" / loading="lazy" decoding="async"></span></section>
+<section><span leaf=""><br  /></span></section>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" data-pm-slice="0 0 []"><span leaf="">1.2 核心运行机制（绝大多数人踩坑的根源）</span></h3>
+<p><span leaf="">Skill 分为两层加载逻辑，顺序决定成败：</span></p>
+<ol style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">元数据 description（前置加载）</span></strong><br />
+<section><span leaf="">AI 在思考 “要不要调用这个技能” 时，只会读取这一段。如果触发场景写在这里，AI 才能精准识别使用时机；很多人把使用规则塞进正文，导致 AI 决策阶段完全看不见，直接触发失灵。</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">正文指令 body（触发后加载）</span></strong><br />
+<section><span leaf="">只有 AI 判定需要使用该 Skill，才会读取完整流程、示例、约束，不占用基础上下文。</span></section>
+</li>
+</ol>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">1.3 阅读路径按需速查</span></h3>
+<p><span leaf="">针对不同基础开发者，直接跳读节省时间：</span></p>
+<table>
+<thead>
+<tr>
+<th>
+<section><span leaf="">你的现状</span></section>
+</th>
+<th>
+<section><span leaf="">推荐阅读顺序</span></section>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<section><span leaf="">零基础，从未写过 Skill，快速上手</span></section>
+</td>
+<td>
+<section><span leaf="">一 → 二（基础搭建）→ 八（完整模板）</span></section>
+</td>
+</tr>
+<tr>
+<td>
+<section><span leaf="">写过但频繁失效，提升稳定性</span></section>
+</td>
+<td>
+<section><span leaf="">三（避坑清单）→ 五（优化原则）→ 八（自检清单）</span></section>
+</td>
+</tr>
+<tr>
+<td>
+<section><span leaf="">团队规模化维护 Skill，标准化落地</span></section>
+</td>
+<td>
+<section><span leaf="">四（工程目录）→ 六（迭代测试）→ 七（多语言适配）</span></section>
+</td>
+</tr>
+</tbody>
+</table>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" data-pm-slice="0 0 []"><span leaf="">二、零基础快速上手：Skill 标准搭建流程</span></h2>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">2.1 第一步：原子化拆分，一个 Skill 只干一件事</span></h3>
+<p><span leaf="">Anthropic 官方强制规范：拒绝 “万能全能 Skill”。❌ 反面案例：大杂烩 “后端开发 Skill”，包含写接口、单元测试、日志排查、上线脚本✅ 正确拆分：</span></p>
+<ul style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">go-api-write：仅负责 Go 接口代码生成</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">pr-description：仅生成合并请求描述</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">unit-test-gen：仅产出单元测试用例</span></section>
+</li>
+</ul>
+<p><span leaf="">原因：技能职责越模糊，AI 越难判断何时启用；单一职责能大幅提升触发准确率，同时降低维护成本。</span></p>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">2.2 第二步：写好决定生死的 Description（元数据）</span></h3>
+<p><span leaf="">Description 必须回答两个核心问题：</span></p>
+<ol style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">这个技能能解决什么任务？</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">哪些对话场景下必须启用它？</span></section>
+</li>
+</ol>
+<p><span leaf="">对比示例：❌ 劣质描述：用于写代码✅ 标准描述：生成 Go 语言 RESTful 后端接口，包含参数校验、异常捕获、数据库 CRUD 逻辑。用户提出新增 / 修改业务接口需求时，必须启用本技能。</span></p>
+<p><span leaf="">关键细节：所有触发条件、适用场景</span><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">只能写在元数据</span></strong><span leaf="">，正文里写再多都无法辅助 AI 做调用判断。</span></p>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">2.3 第三步：正文指令 3 个写作规范</span></h3>
+<ol style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">全部使用祈使句式，直接下达约束，不用模糊建议❌ 你可以尽量简洁输出✅ 强制精简代码，去除冗余注释，仅保留核心业务逻辑</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">少讲道理，多给正反示例AI 对抽象描述理解存在偏差，“简洁”“规范” 这类词汇必须配套案例</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">遵循渐进式披露：核心流程前置，复杂细节引用外部文件长文档不要全部塞进 SKILL.md，通过 references 目录挂载参考资料，避免上下文超限扣费。</span></section>
+</li>
+</ol>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">2.4 标准最简目录结构（通用所有语言）</span></h3>
+<section>
+<section class="code-snippet__fix code-snippet__js">
+<ul class="code-snippet__line-index code-snippet__js">
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+</ul>
+<pre class="code-snippet__js" data-lang="bash"><code><span leaf="">skill-demo/</span></code><code><span leaf="">├── SKILL.md &nbsp; &nbsp; &nbsp; &nbsp;<span class="code-snippet__comment"># 核心文件：元数据+主流程指令</span></span></code><code><span leaf="">├── references/ &nbsp; &nbsp;&nbsp;<span class="code-snippet__comment"># 参考文档、团队规范、代码模板</span></span></code><code><span leaf="">├── scripts/ &nbsp; &nbsp; &nbsp; &nbsp;<span class="code-snippet__comment"># 可执行脚本（Go/Python/Shell工具）</span></span></code><code><span leaf="">└── assets/ &nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__comment"># 输出模板、格式样例</span></span></code></pre>
+</section>
+</section>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" data-pm-slice="0 0 []"><span leaf="">三、高频踩坑清单：90% 开发者都会犯的 7 个错误</span></h2>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">坑 1：把触发规则写进正文，元数据敷衍了事</span></h3>
+<p><span leaf="">现象：AI 永远不主动调用技能，需要手动提醒才生效解决方案：先写完完整 description，再填充正文，颠倒写作顺序。</span></p>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">坑 2：技能内容无限堆砌，无视上下文窗口成本</span></h3>
+<p><span leaf="">现象：AI 响应变慢、频繁截断内容、调用费用暴涨底层逻辑：所有加载的 Skill 都会占用 token，每一句无关描述都会持续消耗资源自检标准：SKILL.md 主体控制在 500 行以内，通用常识（什么是 JSON、HTTP 接口）全部删除，只保留团队独有规范。</span></p>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">坑 3：不做参数校验与容错设计，执行直接崩溃</span></h3>
+<p><span leaf="">现象：调用工具时入参非法，AI 抛出异常中断流程修复方案：在指令中强制要求 AI 先校验输入合法性，异常场景给出备选处理方案。</span></p>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">坑 4：技能之间流程割裂，数据无法流转</span></h3>
+<p><span leaf="">现象：前一个 Skill 输出的结果，下一个技能完全无法复用解决：统一输出数据格式，在每个技能开头明确 “承接上游产出字段” 的规则，打通链路。</span></p>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">坑 5：缺少正反示例，主观描述歧义严重</span></h3>
+<p><span leaf="">现象：你想要极简代码，AI 输出长篇注释；你要求详细文档，AI 只给三行文字修复：每条约束配套 1 个正向样例 + 1 个禁止样例，消除语义偏差。</span></p>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">坑 6：硬编码环境路径、魔法变量，兼容性极差</span></h3>
+<p><span leaf="">现象：换机器、换项目后 Skill 直接失效官方建议：用通用项目规范替代绝对路径，避免写死环境专属参数。</span></p>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">坑 7：无迭代测试机制，上线后无人维护</span></h3>
+<p><span leaf="">现象：依赖库更新、业务规则调整后，Skill 输出持续出错却无人发现解决方案：建立标准化测试用例库，每次更新后批量跑任务验证效果。</span></p>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">四、高质量 Skill 的 5 条黄金优化原则（Anthropic 官方总结）</span></h2>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">原则 1：精简优先，每个 Token 都要有价值</span></h3>
+<p><span leaf="">自检三问，每段文字都要过一遍：</span></p>
+<ol style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">AI 不知道这条信息吗？</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">删除这段会不会影响最终输出质量？</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">这是通用知识，还是团队独有的业务规范？只要任一答案为 “否”，直接删除段落。</span></section>
+</li>
+</ol>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">原则 2：单一职责，拒绝功能耦合</span></h3>
+<p><span leaf="">一个 Skill 只对应一类用户需求，不要混合多个独立任务。好处：触发准确率提升 60%，后续迭代修改不会牵一发而动全身。</span></p>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">原则 3：渐进式加载，拆分轻重信息</span></h3>
+<p><span leaf="">三层加载架构平衡效果与 token 成本：</span></p>
+<ol style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">元数据层（常驻上下文，极简短）：仅用于决策是否调用</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">SKILL.md 主体（触发加载）：核心流程、基础约束</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">references 引用文件（按需延迟加载）：长篇规范、完整模板</span></section>
+</li>
+</ol>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">原则 4：指令具象化，拒绝模糊形容词</span></h3>
+<p><span leaf="">把抽象要求转化为可执行标准：模糊词 → 具象标准</span></p>
+<ul style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">“代码规范” → “遵循 Go 官方 Effective Go，函数注释统一用中文，错误使用 fmt.Errorf 包装”</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">“输出简洁” → “单文件代码不超过 200 行，注释行数不超过代码 1/5”</span></section>
+</li>
+</ul>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">原则 5：容错闭环，覆盖所有异常场景</span></h3>
+<p><span leaf="">指令中必须包含三类异常处理规则：</span></p>
+<ol style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">参数缺失：引导 AI 向用户询问缺失信息</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">参数非法：自动修正并告知用户调整内容</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">工具调用失败：提供备选实现方案，不直接中断任务</span></section>
+</li>
+</ol>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">五、多语言适配：Go/Python/Java 通用适配方案</span></h2>
+<p><span leaf="">本文示例以 Go 为主，但所有设计原则无语言壁垒，仅需微调两处内容：</span></p>
+<ol style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">references 目录存放对应语言的编码规范、项目模板</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">scripts 目录替换为本语言可执行工具脚本</span></section>
+</li>
+</ol>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">对比示例（接口生成描述适配）</span></h3>
+<ul style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">Go 版 description：生成 Gin 框架 REST 接口，使用 gorm 操作数据库，返回统一 JSON 错误码</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">Python 版 description：生成 FastAPI 后端接口，pydantic 做参数校验，sqlalchemy 操作数据库</span></section>
+</li>
+</ul>
+<p><span leaf="">底层的元数据写法、目录结构、触发逻辑完全通用，不用重新搭建整套框架。</span></p>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">六、Skill 迭代与测试落地流程</span></h2>
+<p><span leaf="">写完 Skill 不等于完工，标准化测试是稳定输出的保障：</span></p>
+<ol style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">基线测试</span></strong><br />
+<section><span leaf="">：收集 10-20 条该技能的典型业务需求，作为固定测试用例</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">版本迭代</span></strong><br />
+<section><span leaf="">：每次修改 SKILL.md 后，批量跑测试用例，对比新旧输出差异</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">效果评估指标</span></strong></li>
+<ul style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">触发准确率：AI 自主识别并调用技能的任务占比</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">输出合规率：符合团队规范、业务要求的产出占比</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">上下文消耗：单次加载平均 token 数量（越低成本越低）</span></section>
+</li>
+</ul>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">灰度上线</span></strong><br />
+<section><span leaf="">：先小范围团队试用，收集失灵场景，迭代优化 description</span></section>
+</li>
+</ol>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">七、完整可复制 Skill 模板（Go 接口开发示例）</span></h2>
+<section class="code-snippet__fix code-snippet__js">
+<ul class="code-snippet__line-index code-snippet__js">
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+</ul>
+<pre class="code-snippet__js" data-lang="makefile"><code><span leaf=""><span class="code-snippet__comment"># SKILL.md 头部元数据（YAML前置信息）</span></span></code><code><span leaf=""><span class="code-snippet__section">name: go-rest-api-gen</span></span></code><code><span leaf=""><span class="code-snippet__section">description: 基于Gin+GORM生成Go后端REST接口，包含参数校验、分页查询、统一异常返回。用户提出新增/修改业务接口需求时必须启用。</span></span></code><code><span leaf=""><span class="code-snippet__section">allowed-tools: ReadFile, Bash, Grep</span></span></code><code><span leaf=""><span class="code-snippet__section">model: sonnet</span></span></code></pre>
+</section>
+<section class="code-snippet__fix code-snippet__js">
+<ul class="code-snippet__line-index code-snippet__js">
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+</ul>
+<pre class="code-snippet__js" data-lang="cs"><code><span leaf=""><span class="code-snippet__meta">## 核心执行规则</span></span></code><code><span leaf=""><span class="code-snippet__number">1.</span>&nbsp;强制遵循Effective Go编码规范，包名统一小写，函数使用大驼峰导出</span></code><code><span leaf=""><span class="code-snippet__number">2.</span>&nbsp;数据库操作全部封装GORM事务，捕获sql.Err记录日志</span></code><code><span leaf=""><span class="code-snippet__number">3.</span>&nbsp;统一返回结构体：code业务码、msg提示信息、data返回数据</span></code><code><span leaf=""><span class="code-snippet__meta">## 正向输出示例</span></span></code><code><span leaf="">```<span class="code-snippet__function">go</span></span></code><code><span leaf="">func&nbsp;<span class="code-snippet__title">GetUserList</span>(<span class="code-snippet__params">c *gin.Context</span>) {</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">var</span>&nbsp;req UserListReq</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">if</span>&nbsp;err := c.ShouldBindQuery(&amp;req); err != nil {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; c.JSON(<span class="code-snippet__number">200</span>, gin.H{<span class="code-snippet__string">"code"</span>:&nbsp;<span class="code-snippet__number">400</span>,&nbsp;<span class="code-snippet__string">"msg"</span>:&nbsp;<span class="code-snippet__string">"参数校验失败"</span>})</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">return</span></span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 分页查询逻辑</span></span></code><code><span leaf="">}</span></code></pre>
+</section>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" data-pm-slice="0 0 []"><span leaf="">禁止行为（反向示例）</span></h2>
+<p><span leaf="">❌ 不做参数校验直接查询数据库❌ 硬编码数据库表名、字段常量❌ 不捕获数据库异常，直接 panic 中断服务</span></p>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">补充规范</span></h2>
+<p><span leaf="">完整项目编码规范参考 ./references/go-code-style.md分页工具脚本调用 ./scripts/pagination-gen.sh</span></p>
+<section><span style="white-space:pre-wrap;color: rgb(0, 0, 0);font-family: ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-weight: 400;letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;display: inline !important;float: none;" data-pm-slice="0 0 []"><span leaf=""><br  /></span></span></section>
+<section><span style="white-space:pre-wrap;color: rgb(0, 0, 0);font-family: ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-weight: 400;letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;display: inline !important;float: none;" data-pm-slice="0 0 []"><span leaf="">&nbsp;八、文末自检清单（上线前逐条核对）&nbsp;</span></span></section>
+<section><span style="white-space:pre-wrap;color: rgb(0, 0, 0);font-family: ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-weight: 400;letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;display: inline !important;float: none;" data-pm-slice="0 0 []"><span leaf="">1. description是否清晰写明使用场景、适用任务？&nbsp;</span></span></section>
+<section><span style="white-space:pre-wrap;color: rgb(0, 0, 0);font-family: ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-weight: 400;letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;display: inline !important;float: none;" data-pm-slice="0 0 []"><span leaf="">2. 是否只负责单一业务，没有混杂无关功能？&nbsp;</span></span></section>
+<section><span style="white-space:pre-wrap;color: rgb(0, 0, 0);font-family: ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-weight: 400;letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;display: inline !important;float: none;" data-pm-slice="0 0 []"><span leaf="">3. 正文是否删除所有通用常识，仅保留团队专属规范？&nbsp;</span></span></section>
+<section><span style="white-space:pre-wrap;color: rgb(0, 0, 0);font-family: ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-weight: 400;letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;display: inline !important;float: none;" data-pm-slice="0 0 []"><span leaf="">4. 每条约束是否配套正反示例，无模糊形容词？&nbsp;</span></span></section>
+<section><span style="white-space:pre-wrap;color: rgb(0, 0, 0);font-family: ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-weight: 400;letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;display: inline !important;float: none;" data-pm-slice="0 0 []"><span leaf="">5. 包含完整异常处理、参数校验规则？</span></span></section>
+<section><span style="white-space:pre-wrap;color: rgb(0, 0, 0);font-family: ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-weight: 400;letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;display: inline !important;float: none;" data-pm-slice="0 0 []"><span leaf="">&nbsp;6. 目录拆分完整，长参考文档放入references延迟加载？</span></span></section>
+<section><span style="white-space:pre-wrap;color: rgb(0, 0, 0);font-family: ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-weight: 400;letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;display: inline !important;float: none;" data-pm-slice="0 0 []"><span leaf="">&nbsp;7. 准备测试用例，验证AI可自主触发该技能？ &nbsp;</span></span></section>
+<section><span style="white-space:pre-wrap;color: rgb(0, 0, 0);font-family: ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-weight: 400;letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;display: inline !important;float: none;" data-pm-slice="0 0 []"><span leaf=""><br  /></span></span></section>
+<section><span style="white-space:pre-wrap;color: rgb(0, 0, 0);font-family: ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-weight: 400;letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;display: inline !important;float: none;" data-pm-slice="0 0 []"><span leaf="">总结 Skill不是高级提示词，而是面向大模型的轻量化软件工程。 想要AI稳定承接团队专业工作，核心抓住三点：&nbsp;</span></span></section>
+<section><span style="white-space:pre-wrap;color: rgb(0, 0, 0);font-family: ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-weight: 400;letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;display: inline !important;float: none;" data-pm-slice="0 0 []"><span leaf="">1. 先设计元数据description，解决“会不会调用”的问题&nbsp;</span></span></section>
+<section><span style="white-space:pre-wrap;color: rgb(0, 0, 0);font-family: ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-weight: 400;letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;display: inline !important;float: none;" data-pm-slice="0 0 []"><span leaf="">2. 坚持单一职责+精简上下文，降低失灵概率与使用成本&nbsp;</span></span></section>
+<section><span style="white-space:pre-wrap;color: rgb(0, 0, 0);font-family: ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-weight: 400;letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;display: inline !important;float: none;" data-pm-slice="0 0 []"><span leaf="">3. 配套示例、容错机制、标准化测试，持续迭代优化 &nbsp;无论你使用Go、Python还是Java开发，这套方法论完全通用，能彻底解决Agent频繁跑偏、输出不可控的痛点，真正把团队沉淀的专业能力交给AI落地。 &nbsp;你在开发Skill时遇到过哪些诡异失灵问题？欢迎留言讨论。&nbsp;</span></span></section>
+<section><span style="white-space:pre-wrap;color: rgb(0, 0, 0);font-family: ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-weight: 400;letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;display: inline !important;float: none;" data-pm-slice="0 0 []"><span leaf=""><br  /></span></span></section>
+<section><span style="white-space:pre-wrap;color: rgb(0, 0, 0);font-family: ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-weight: 400;letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;display: inline !important;float: none;" data-pm-slice="0 0 []"><span leaf="">&nbsp;&nbsp;<a class="wx_topic_link" topic-id="mqfbpmog-fzrpez" style="color: #576B95 !important;" data-topic="1" data-recommend="">#AIAgent开发</a>&nbsp;<a class="wx_topic_link" topic-id="mqfbpmog-0fyybx" style="color: #576B95 !important;" data-topic="1" data-recommend="">#ClaudeSkill教程</a>&nbsp;<a class="wx_topic_link" topic-id="mqfbpmoh-t6494w" style="color: #576B95 !important;" data-topic="1" data-recommend="">#大模型提示词工程</a>&nbsp;<a class="wx_topic_link" topic-id="mqfbpmoh-v8pcfc" style="color: #576B95 !important;" data-topic="1" data-recommend="">#程序员AI工具</a>&nbsp;<a class="wx_topic_link" topic-id="mqfbpmoh-3t6hbt" style="color: #576B95 !important;" data-topic="1" data-recommend="">#AI实战避坑指南</a></span></span></section>
+<section><span leaf=""><br  /></span></section>
+<section><span leaf=""><br  /></span></section>
+</p>
+</p>
+<p style="display: none;"><mp-style-type data-value="3"></mp-style-type></p>
+<p><!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/2026/07/24/%e5%88%ab%e5%86%8d%e6%b7%b7%e6%b7%86%ef%bc%81harness-%e4%b8%8d%e6%98%af%e6%8e%a8%e7%90%86%e6%80%9d%e8%b7%af%ef%bc%8c%e8%80%8c%e6%98%af-agent-%e7%9a%84%e3%80%8c%e7%94%9f%e4%ba%a7%e7%ba%a7%e6%8e%a7/">别再混淆！Harness 不是推理思路，而是 Agent 的「生产级控制骨架」</a></li>
+<li><a href="https://www.pingquan.vip/2026/07/10/53k-%e6%98%9f%e5%bc%80%e6%ba%90%e7%88%86%e6%ac%be-ruflo%ef%bc%9a%e8%ae%a9-claude-%e4%bb%8e%e5%8d%95%e4%ba%ba-ide-%e8%bf%9b%e5%8c%96%e6%88%90%e7%99%be%e4%ba%ba%e5%a4%a7-ai-%e5%bc%80%e5%8f%91%e5%86%9b/">53K 星开源爆款 Ruflo：让 Claude 从单人 IDE 进化成百人大 AI 开发军团</a></li>
+<li><a href="https://www.pingquan.vip/2026/07/02/%e6%8b%86%e8%a7%a3-agent-%e4%b8%83%e5%b1%82%e6%9e%b6%e6%9e%84%ef%bc%9a%e4%bb%8e-prompt-%e5%88%b0-mcp%ef%bc%8c%e7%9c%8b%e6%87%82%e8%87%aa%e4%b8%bb-ai-%e5%ae%8c%e6%95%b4%e5%ba%95%e5%b1%82%e9%80%bb/">拆解 Agent 七层架构：从 Prompt 到 MCP，看懂自主 AI 完整底层逻辑</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/2026/06/16/%e5%88%ab%e5%86%8d%e7%9e%8e%e5%86%99-skill%ef%bc%81anthropic-%e5%ae%98%e6%96%b9-%e5%9b%a2%e9%98%9f%e8%b8%a9%e5%9d%91%e6%80%bb%e7%bb%93%e7%9a%84%e9%bb%84%e9%87%91%e8%a7%84%e8%8c%83/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/2023/11/03/%e5%88%ab%e5%86%8d%e7%9e%8e%e5%86%99-skill%ef%bc%81anthropic-%e5%ae%98%e6%96%b9-%e5%9b%a2%e9%98%9f%e8%b8%a9%e5%9d%91%e6%80%bb%e7%bb%93%e7%9a%84%e9%bb%84%e9%87%91%e8%a7%84%e8%8c%83/" title="别再瞎写 Skill！Anthropic 官方 + 团队踩坑总结的黄金规范" target="_blank" rel="external">https://www.pingquan.vip/2023/11/03/%e5%88%ab%e5%86%8d%e7%9e%8e%e5%86%99-skill%ef%bc%81anthropic-%e5%ae%98%e6%96%b9-%e5%9b%a2%e9%98%9f%e8%b8%a9%e5%9d%91%e6%80%bb%e7%bb%93%e7%9a%84%e9%bb%84%e9%87%91%e8%a7%84%e8%8c%83/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/1570/">/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/1570/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/776/" title="Harnessed实战：AI Agent全自动搞定课件+讲解视频，解放讲师双手"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/518/" title="Go 开发者告别 Python 兼容噩梦，covonaut 补齐原生 AI Agent 最后一块短板"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+</body>
+</html>

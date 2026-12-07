@@ -1,0 +1,1189 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>c++内存 | 内存泄露 | 共享指针 | 麒麟科技</title>
+  <meta name="description" content="一、什么是内存泄漏1.1 概念图解┌─────────────────────────────────────────────────────────────────┐│ &amp;nb。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="c++内存 | 内存泄露 | 共享指针">
+  <meta property="og:url" content="https://www.pingquan.vip/2022/11/10/c%e5%86%85%e5%ad%98-%e5%86%85%e5%ad%98%e6%b3%84%e9%9c%b2-%e5%85%b1%e4%ba%ab%e6%8c%87%e9%92%88/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="一、什么是内存泄漏1.1 概念图解┌─────────────────────────────────────────────────────────────────┐│ &amp;nb。">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/2022/11/10/c%e5%86%85%e5%ad%98-%e5%86%85%e5%ad%98%e6%b3%84%e9%9c%b2-%e5%85%b1%e4%ba%ab%e6%8c%87%e9%92%88/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { margin: 0 -1%; }
+    .gh-grid:after { content: ""; display: table; clear: both; }
+    .gh-card {
+      float: left; width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 150px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt { flex: 1; margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.75; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-pager { margin-top: 28px; }
+    .gh-pager .bar-right { color: #8b9a96; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { float: none; width: auto; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { width: 48%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/08/315ce823706341b3a4e3ad1c2d9d806e.jpg">
+  <meta property="article:published_time" content="2022-11-10T09:00:00">
+  <meta property="article:modified_time" content="2026-08-22T10:15:15">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="github热门推荐">
+  <meta property="article:tag" content="内存">
+  <meta property="article:tag" content="指针">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/08/315ce823706341b3a4e3ad1c2d9d806e.jpg">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://github.com/cofess" target="_blank">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm">昵称</h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md">Web Developer &amp; Designer</h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><i class="icon icon-map-marker"></i> beijing, China</small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-1560" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name">c++内存 | 内存泄露 | 共享指针</h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/2022/11/10/c%e5%86%85%e5%ad%98-%e5%86%85%e5%ad%98%e6%b3%84%e9%9c%b2-%e5%85%b1%e4%ba%ab%e6%8c%87%e9%92%88/" target="_blank">
+            <time datetime="2022-11-10T09:00:00" itemprop="datePublished">2022-11-10</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e6%8e%a8%e8%8d%90/" target="_blank">热门精选</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e6%8e%a8%e8%8d%90/github%e7%83%ad%e9%97%a8%e6%8e%a8%e8%8d%90/" target="_blank">github热门推荐</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e6%8e%a8%e8%8d%90/github%e7%83%ad%e9%97%a8%e6%8e%a8%e8%8d%90/wenzhang/" target="_blank">文章</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/github%e7%83%ad%e9%97%a8%e6%8e%a8%e8%8d%90/" rel="tag" target="_blank">github热门推荐</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%86%85%e5%ad%98/" rel="tag" target="_blank">内存</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%8c%87%e9%92%88/" rel="tag" target="_blank">指针</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/2022/11/10/c%e5%86%85%e5%ad%98-%e5%86%85%e5%ad%98%e6%b3%84%e9%9c%b2-%e5%85%b1%e4%ba%ab%e6%8c%87%e9%92%88/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/2022/11/10/c%e5%86%85%e5%ad%98-%e5%86%85%e5%ad%98%e6%b3%84%e9%9c%b2-%e5%85%b1%e4%ba%ab%e6%8c%87%e9%92%88/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/2022/11/10/c%e5%86%85%e5%ad%98-%e5%86%85%e5%ad%98%e6%b3%84%e9%9c%b2-%e5%85%b1%e4%ba%ab%e6%8c%87%e9%92%88/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <h2 style="font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-family: quote-cjk-patch, Inter, system-ui, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Oxygen, Ubuntu, Cantarell, &quot;Open Sans&quot;, &quot;Helvetica Neue&quot;, sans-serif;margin: 32px 0px 16px;color: rgb(15, 17, 21);letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;white-space: normal;background-color: rgb(255, 255, 255);text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;" data-pm-slice="0 0 []"><span leaf="">一、什么是内存泄漏</span></h2>
+<h3 style="font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-family: quote-cjk-patch, Inter, system-ui, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Oxygen, Ubuntu, Cantarell, &quot;Open Sans&quot;, &quot;Helvetica Neue&quot;, sans-serif;margin: 32px 0px 16px;color: rgb(15, 17, 21);letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;white-space: normal;background-color: rgb(255, 255, 255);text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;"><span leaf="">1.1 概念图解</span></h3>
+<section class="code-snippet__fix code-snippet__js">
+<ul class="code-snippet__line-index code-snippet__js">
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+</ul>
+<pre class="code-snippet__js" data-lang=""><code><span leaf="">┌─────────────────────────────────────────────────────────────────┐</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;内存泄漏示意图 &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│</span></code><code><span leaf="">├─────────────────────────────────────────────────────────────────┤</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">│ &nbsp; 程序开始 &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;运行中 &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;程序结束 &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp;↓ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;↓ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;↓ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">│ &nbsp; ┌──────┐ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;┌──────┐ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; ┌──────┐ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│</span></code><code><span leaf="">│ &nbsp; │ 堆 &nbsp; │ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ 堆 &nbsp; │ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; │ 堆 &nbsp; │ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│</span></code><code><span leaf="">│ &nbsp; │ 空 &nbsp; │ &nbsp;──────► &nbsp; │ ████ │ ◄── 泄漏 &nbsp; &nbsp; &nbsp;│ ████ │ ◄── 无法释放│</span></code><code><span leaf="">│ &nbsp; └──────┘ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ ████ │ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; │ ████ │ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; └──────┘ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; └──────┘ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">│ &nbsp; 分配内存 ✓ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;使用内存 ✓ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;释放内存 ✗ &nbsp; &nbsp;│</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">└─────────────────────────────────────────────────────────────────┘</span></code></pre>
+</section>
+<h3 style="font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-family: quote-cjk-patch, Inter, system-ui, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Oxygen, Ubuntu, Cantarell, &quot;Open Sans&quot;, &quot;Helvetica Neue&quot;, sans-serif;margin: 32px 0px 16px;color: rgb(15, 17, 21);letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;white-space: normal;background-color: rgb(255, 255, 255);text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;" data-pm-slice="0 0 []"><span leaf="">1.2 指针重新赋值导致的内存泄漏</span></h3>
+<section class="code-snippet__fix code-snippet__js">
+<ul class="code-snippet__line-index code-snippet__js">
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+</ul>
+<pre class="code-snippet__js" data-lang="cpp"><code><span leaf=""><span class="code-snippet__comment">// 文件：memory_leak_demo.cpp</span></span></code><code><span leaf=""><span class="code-snippet__meta">#</span><span class="code-snippet__meta"><span class="code-snippet__keyword">include</span></span><span class="code-snippet__meta">&nbsp;</span><span class="code-snippet__meta"><span class="code-snippet__string">&lt;iostream&gt;</span></span></span></code><code><span leaf=""><span class="code-snippet__meta">#</span><span class="code-snippet__meta"><span class="code-snippet__keyword">include</span></span><span class="code-snippet__meta">&nbsp;</span><span class="code-snippet__meta"><span class="code-snippet__string">&lt;cstdlib&gt;</span></span></span></code><code><span leaf=""><span class="code-snippet__keyword">using</span>&nbsp;<span class="code-snippet__keyword">namespace</span>&nbsp;std;</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__function"><span class="code-snippet__type">void</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">pointer_reassign_leak</span></span><span class="code-snippet__function"><span class="code-snippet__params">()</span></span><span class="code-snippet__function">&nbsp;</span>{</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 错误示例：指针重新赋值导致内存泄漏</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__type">char</span>&nbsp;*p = (<span class="code-snippet__type">char</span>&nbsp;*)<span class="code-snippet__built_in">malloc</span>(<span class="code-snippet__number">10</span>);</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__type">char</span>&nbsp;*p1 = (<span class="code-snippet__type">char</span>&nbsp;*)<span class="code-snippet__built_in">malloc</span>(<span class="code-snippet__number">10</span>);</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 假设 p 指向地址 0x1000，p1 指向地址 0x2000</span></span></code><code><span leaf="">&nbsp; &nbsp; p = p1; &nbsp;<span class="code-snippet__comment">// ❌ p 原来指向的 0x1000 丢失了！内存泄漏！</span></span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 正确做法：先释放再赋值</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// free(p);</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// p = p1;</span></span></code><code><span leaf="">}</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__comment">/*</span></span></code><code><span leaf="">┌─────────┐ &nbsp; &nbsp;分配前 &nbsp; &nbsp; &nbsp; &nbsp; 分配后 &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;重新赋值后</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; &nbsp; │ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;┌─────┐ &nbsp; &nbsp; &nbsp; &nbsp; ┌─────┐</span></code><code><span leaf="">│ &nbsp; p &nbsp; &nbsp; │ ─────────► 0x1000│ 10B │ &nbsp; &nbsp;p ──►│ 10B │ (0x2000)</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; &nbsp; │ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;└─────┘ &nbsp; &nbsp; &nbsp; &nbsp; └─────┘</span></code><code><span leaf="">│ &nbsp; p1 &nbsp; &nbsp;│ ─────────► 0x2000┌─────┐ &nbsp; &nbsp;p1 ──►┌─────┐</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; &nbsp; │ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ 10B │ &nbsp; &nbsp; &nbsp; &nbsp; │ 10B │ (0x2000)</span></code><code><span leaf="">└─────────┘ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;└─────┘ &nbsp; &nbsp; &nbsp; &nbsp; └─────┘</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; ┌─────┐</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;遗留 │ 10B │ ← 无法访问！</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; └─────┘</span></code><code><span leaf="">*/</span></code></pre>
+</section>
+<h3 style="font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-family: quote-cjk-patch, Inter, system-ui, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Oxygen, Ubuntu, Cantarell, &quot;Open Sans&quot;, &quot;Helvetica Neue&quot;, sans-serif;margin: 32px 0px 16px;color: rgb(15, 17, 21);letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;white-space: normal;background-color: rgb(255, 255, 255);text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;" data-pm-slice="0 0 []"><span leaf="">1.3 常见内存泄漏场景</span></h3>
+<section class="code-snippet__fix code-snippet__js">
+<ul class="code-snippet__line-index code-snippet__js">
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+</ul>
+<pre class="code-snippet__js" data-lang="cpp"><code><span leaf=""><span class="code-snippet__comment">// 文件：common_leaks.cpp</span></span></code><code><span leaf=""><span class="code-snippet__meta">#</span><span class="code-snippet__meta"><span class="code-snippet__keyword">include</span></span><span class="code-snippet__meta">&nbsp;</span><span class="code-snippet__meta"><span class="code-snippet__string">&lt;iostream&gt;</span></span></span></code><code><span leaf=""><span class="code-snippet__meta">#</span><span class="code-snippet__meta"><span class="code-snippet__keyword">include</span></span><span class="code-snippet__meta">&nbsp;</span><span class="code-snippet__meta"><span class="code-snippet__string">&lt;cstring&gt;</span></span></span></code><code><span leaf=""><span class="code-snippet__keyword">using</span>&nbsp;<span class="code-snippet__keyword">namespace</span>&nbsp;std;</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__comment">// 场景1：忘记释放</span></span></code><code><span leaf=""><span class="code-snippet__function"><span class="code-snippet__type">void</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">forget_release</span></span><span class="code-snippet__function"><span class="code-snippet__params">()</span></span><span class="code-snippet__function">&nbsp;</span>{</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__type">int</span>* p =&nbsp;<span class="code-snippet__keyword">new</span>&nbsp;<span class="code-snippet__built_in">int</span>(<span class="code-snippet__number">100</span>);</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 使用 p...</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// ❌ 忘记 delete p;</span></span></code><code><span leaf="">}</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__comment">// 场景2：异常导致无法释放</span></span></code><code><span leaf=""><span class="code-snippet__function"><span class="code-snippet__type">void</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">exception_leak</span></span><span class="code-snippet__function"><span class="code-snippet__params">()</span></span><span class="code-snippet__function">&nbsp;</span>{</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__type">int</span>* p =&nbsp;<span class="code-snippet__keyword">new</span>&nbsp;<span class="code-snippet__type">int</span>[<span class="code-snippet__number">1000</span>];</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 如果这里抛出异常，delete 永远不会执行</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">throw</span>&nbsp;<span class="code-snippet__built_in">runtime_error</span>(<span class="code-snippet__string">"something wrong"</span>);</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">delete</span>[] p; &nbsp;<span class="code-snippet__comment">// ❌ 永远不会执行</span></span></code><code><span leaf="">}</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__comment">// 场景3：循环引用（后面详细讲）</span></span></code><code><span leaf=""><span class="code-snippet__keyword">class</span>&nbsp;<span class="code-snippet__title">Node</span>&nbsp;{</span></code><code><span leaf=""><span class="code-snippet__keyword">public</span>:</span></code><code><span leaf="">&nbsp; &nbsp; shared_ptr&lt;Node&gt; next;</span></code><code><span leaf="">&nbsp; &nbsp; ~<span class="code-snippet__built_in">Node</span>() { cout &lt;&lt;&nbsp;<span class="code-snippet__string">"Node destroyed"</span>&nbsp;&lt;&lt; endl; }</span></code><code><span leaf="">};</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__function"><span class="code-snippet__type">void</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">cycle_ref_leak</span></span><span class="code-snippet__function"><span class="code-snippet__params">()</span></span><span class="code-snippet__function">&nbsp;</span>{</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function">shared_ptr&lt;Node&gt;&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">n1</span></span><span class="code-snippet__function"><span class="code-snippet__params">(</span></span><span class="code-snippet__function"><span class="code-snippet__params"><span class="code-snippet__keyword">new</span></span></span><span class="code-snippet__function"><span class="code-snippet__params">&nbsp;Node())</span></span>;</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function">shared_ptr&lt;Node&gt;&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">n2</span></span><span class="code-snippet__function"><span class="code-snippet__params">(</span></span><span class="code-snippet__function"><span class="code-snippet__params"><span class="code-snippet__keyword">new</span></span></span><span class="code-snippet__function"><span class="code-snippet__params">&nbsp;Node())</span></span>;</span></code><code><span leaf="">&nbsp; &nbsp; n1-&gt;next = n2;</span></code><code><span leaf="">&nbsp; &nbsp; n2-&gt;next = n1; &nbsp;<span class="code-snippet__comment">// ❌ 循环引用，两个都不会被释放</span></span></code><code><span leaf="">}</span></code></pre>
+</section>
+<h2 style="font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-family: quote-cjk-patch, Inter, system-ui, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Oxygen, Ubuntu, Cantarell, &quot;Open Sans&quot;, &quot;Helvetica Neue&quot;, sans-serif;margin: 32px 0px 16px;color: rgb(15, 17, 21);letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;white-space: normal;background-color: rgb(255, 255, 255);text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;" data-pm-slice="0 0 []"><span leaf="">二、防止内存泄漏的方法</span></h2>
+<h3 style="font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-family: quote-cjk-patch, Inter, system-ui, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Oxygen, Ubuntu, Cantarell, &quot;Open Sans&quot;, &quot;Helvetica Neue&quot;, sans-serif;margin: 32px 0px 16px;color: rgb(15, 17, 21);letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;white-space: normal;background-color: rgb(255, 255, 255);text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;"><span leaf="">2.1 RAII封装（构造时获取，析构时释放）</span></h3>
+<section class="code-snippet__fix code-snippet__js">
+<ul class="code-snippet__line-index code-snippet__js">
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+</ul>
+<pre class="code-snippet__js" data-lang="cpp"><code><span leaf=""><span class="code-snippet__comment">// 文件：raii_wrapper.cpp</span></span></code><code><span leaf=""><span class="code-snippet__meta">#</span><span class="code-snippet__meta"><span class="code-snippet__keyword">include</span></span><span class="code-snippet__meta">&nbsp;</span><span class="code-snippet__meta"><span class="code-snippet__string">&lt;iostream&gt;</span></span></span></code><code><span leaf=""><span class="code-snippet__meta">#</span><span class="code-snippet__meta"><span class="code-snippet__keyword">include</span></span><span class="code-snippet__meta">&nbsp;</span><span class="code-snippet__meta"><span class="code-snippet__string">&lt;cstring&gt;</span></span></span></code><code><span leaf=""><span class="code-snippet__keyword">using</span>&nbsp;<span class="code-snippet__keyword">namespace</span>&nbsp;std;</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__comment">// 基础版本：有浅拷贝问题</span></span></code><code><span leaf=""><span class="code-snippet__keyword">class</span>&nbsp;<span class="code-snippet__title">SimpleRAII</span>&nbsp;{</span></code><code><span leaf=""><span class="code-snippet__keyword">private</span>:</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__type">char</span>* p;</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__type">unsigned</span>&nbsp;<span class="code-snippet__type">int</span>&nbsp;p_size;</span></code><code><span leaf=""><span class="code-snippet__keyword">public</span>:</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__built_in">SimpleRAII</span>(<span class="code-snippet__type">unsigned</span>&nbsp;<span class="code-snippet__type">int</span>&nbsp;n =&nbsp;<span class="code-snippet__number">1</span>) {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; p =&nbsp;<span class="code-snippet__keyword">new</span>&nbsp;<span class="code-snippet__type">char</span>[n];</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; p_size = n;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"构造：分配内存"</span>&nbsp;&lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp; ~<span class="code-snippet__built_in">SimpleRAII</span>() {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">if</span>&nbsp;(p !=&nbsp;<span class="code-snippet__literal">NULL</span>) {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">delete</span>[] p;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; p =&nbsp;<span class="code-snippet__literal">NULL</span>;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"析构：释放内存"</span>&nbsp;&lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; }</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function"><span class="code-snippet__type">char</span></span><span class="code-snippet__function">*&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">GetPointer</span></span><span class="code-snippet__function"><span class="code-snippet__params">()</span></span><span class="code-snippet__function">&nbsp;</span>{&nbsp;<span class="code-snippet__keyword">return</span>&nbsp;p; }</span></code><code><span leaf="">};</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__comment">// 浅拷贝问题演示</span></span></code><code><span leaf=""><span class="code-snippet__function"><span class="code-snippet__type">void</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">shallow_copy_problem</span></span><span class="code-snippet__function"><span class="code-snippet__params">()</span></span><span class="code-snippet__function">&nbsp;</span>{</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function">SimpleRAII&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">ex</span></span><span class="code-snippet__function"><span class="code-snippet__params">(</span></span><span class="code-snippet__function"><span class="code-snippet__params"><span class="code-snippet__number">100</span></span></span><span class="code-snippet__function"><span class="code-snippet__params">)</span></span>;</span></code><code><span leaf="">&nbsp; &nbsp; SimpleRAII ex1 = ex; &nbsp;<span class="code-snippet__comment">// ❌ 浅拷贝！两个对象指向同一内存</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 析构时会释放两次 → 程序崩溃</span></span></code><code><span leaf="">}</span></code><code><span leaf=""><span class="code-snippet__comment">// 运行结果：构造：分配内存</span></span></code><code><span leaf=""><span class="code-snippet__comment">// &nbsp; &nbsp; &nbsp; &nbsp; 析构：释放内存</span></span></code><code><span leaf=""><span class="code-snippet__comment">// &nbsp; &nbsp; &nbsp; &nbsp; 析构：释放内存 &nbsp;← 崩溃！</span></span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__comment">// ==================== 正确版本：使用引用计数 ====================</span></span></code><code><span leaf=""><span class="code-snippet__keyword">class</span>&nbsp;<span class="code-snippet__title">RefCountRAII</span>&nbsp;{</span></code><code><span leaf=""><span class="code-snippet__keyword">private</span>:</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__type">char</span>* p;</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__type">unsigned</span>&nbsp;<span class="code-snippet__type">int</span>&nbsp;p_size;</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__type">int</span>* p_count; &nbsp;<span class="code-snippet__comment">// 引用计数指针</span></span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__keyword">public</span>:</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__built_in">RefCountRAII</span>(<span class="code-snippet__type">unsigned</span>&nbsp;<span class="code-snippet__type">int</span>&nbsp;n =&nbsp;<span class="code-snippet__number">1</span>) {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; p =&nbsp;<span class="code-snippet__keyword">new</span>&nbsp;<span class="code-snippet__type">char</span>[n];</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; p_size = n;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; p_count =&nbsp;<span class="code-snippet__keyword">new</span>&nbsp;<span class="code-snippet__built_in">int</span>(<span class="code-snippet__number">1</span>);</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"构造：分配内存，count = "</span>&nbsp;&lt;&lt; *p_count &lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 拷贝构造：引用计数+1</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__built_in">RefCountRAII</span>(<span class="code-snippet__type">const</span>&nbsp;RefCountRAII&amp; temp) {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; p = temp.p;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; p_size = temp.p_size;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; p_count = temp.p_count;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; (*p_count)++;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"拷贝构造：count = "</span>&nbsp;&lt;&lt; *p_count &lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 赋值运算符</span></span></code><code><span leaf="">&nbsp; &nbsp; RefCountRAII&amp;&nbsp;<span class="code-snippet__keyword">operator</span>=(<span class="code-snippet__type">const</span>&nbsp;RefCountRAII&amp; temp) {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">if</span>&nbsp;(<span class="code-snippet__keyword">this</span>&nbsp;!= &amp;temp) {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 先减少当前对象的引用计数</span></span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">if</span>&nbsp;(--(*p_count) ==&nbsp;<span class="code-snippet__number">0</span>) {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">delete</span>[] p;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">delete</span>&nbsp;p_count;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"释放旧内存"</span>&nbsp;&lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; }</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 指向新对象</span></span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; p = temp.p;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; p_size = temp.p_size;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; p_count = temp.p_count;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; (*p_count)++;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"赋值操作：count = "</span>&nbsp;&lt;&lt; *p_count &lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; }</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">return</span>&nbsp;*<span class="code-snippet__keyword">this</span>;</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp; ~<span class="code-snippet__built_in">RefCountRAII</span>() {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; (*p_count)--;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"析构：count = "</span>&nbsp;&lt;&lt; *p_count &lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">if</span>&nbsp;(*p_count ==&nbsp;<span class="code-snippet__number">0</span>) {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">delete</span>[] p;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">delete</span>&nbsp;p_count;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"释放内存 ✓"</span>&nbsp;&lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; }</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function"><span class="code-snippet__type">char</span></span><span class="code-snippet__function">*&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">GetPointer</span></span><span class="code-snippet__function"><span class="code-snippet__params">()</span></span><span class="code-snippet__function">&nbsp;</span>{&nbsp;<span class="code-snippet__keyword">return</span>&nbsp;p; }</span></code><code><span leaf="">};</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__comment">// 测试引用计数版本</span></span></code><code><span leaf=""><span class="code-snippet__function"><span class="code-snippet__type">void</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">test_ref_count</span></span><span class="code-snippet__function"><span class="code-snippet__params">()</span></span><span class="code-snippet__function">&nbsp;</span>{</span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"n=== 测试引用计数RAII ==="</span>&nbsp;&lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function">RefCountRAII&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">ex</span></span><span class="code-snippet__function"><span class="code-snippet__params">(</span></span><span class="code-snippet__function"><span class="code-snippet__params"><span class="code-snippet__number">100</span></span></span><span class="code-snippet__function"><span class="code-snippet__params">)</span></span>;</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__built_in">strcpy</span>(ex.<span class="code-snippet__built_in">GetPointer</span>(),&nbsp;<span class="code-snippet__string">"Test"</span>);</span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"ex.p = "</span>&nbsp;&lt;&lt; ex.<span class="code-snippet__built_in">GetPointer</span>() &lt;&lt; endl;</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp; RefCountRAII ex1 = ex; &nbsp;<span class="code-snippet__comment">// 拷贝构造，计数+1</span></span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"ex1.p = "</span>&nbsp;&lt;&lt; ex<span class="code-snippet__number">1.</span><span class="code-snippet__built_in">GetPointer</span>() &lt;&lt; endl;</span></code><code><span leaf="">}</span></code><code><span leaf=""><span class="code-snippet__comment">// 输出：</span></span></code><code><span leaf=""><span class="code-snippet__comment">// 构造：分配内存，count = 1</span></span></code><code><span leaf=""><span class="code-snippet__comment">// ex.p = Test</span></span></code><code><span leaf=""><span class="code-snippet__comment">// 拷贝构造：count = 2</span></span></code><code><span leaf=""><span class="code-snippet__comment">// ex1.p = Test</span></span></code><code><span leaf=""><span class="code-snippet__comment">// 析构：count = 1</span></span></code><code><span leaf=""><span class="code-snippet__comment">// 析构：count = 0</span></span></code><code><span leaf=""><span class="code-snippet__comment">// 释放内存 ✓</span></span></code></pre>
+</section>
+<h2 style="font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-family: quote-cjk-patch, Inter, system-ui, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Oxygen, Ubuntu, Cantarell, &quot;Open Sans&quot;, &quot;Helvetica Neue&quot;, sans-serif;margin: 32px 0px 16px;color: rgb(15, 17, 21);letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;white-space: normal;background-color: rgb(255, 255, 255);text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;" data-pm-slice="0 0 []"><span leaf="">三、智能指针详解</span></h2>
+<h3 style="font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-family: quote-cjk-patch, Inter, system-ui, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Oxygen, Ubuntu, Cantarell, &quot;Open Sans&quot;, &quot;Helvetica Neue&quot;, sans-serif;margin: 32px 0px 16px;color: rgb(15, 17, 21);letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;white-space: normal;background-color: rgb(255, 255, 255);text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;"><span leaf="">3.1 三种智能指针对比图</span></h3>
+<section class="code-snippet__fix code-snippet__js">
+<ul class="code-snippet__line-index code-snippet__js">
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+</ul>
+<pre class="code-snippet__js" data-lang="cpp"><code><span leaf="">┌─────────────────────────────────────────────────────────────────────┐</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;C+<span class="code-snippet__number">+11</span>&nbsp;智能指针家族 &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│</span></code><code><span leaf="">├─────────────────────────────────────────────────────────────────────┤</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">│ &nbsp;┌─────────────────────────────────────────────────────────────┐ &nbsp; │</span></code><code><span leaf="">│ &nbsp;│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;shared_ptr &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp; │</span></code><code><span leaf="">│ &nbsp;│ &nbsp;┌─────┐ &nbsp; &nbsp;┌─────────────┐ &nbsp; &nbsp;┌─────────┐ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp; │</span></code><code><span leaf="">│ &nbsp;│ &nbsp;│ ptr1│───►│ 控制块 &nbsp; &nbsp; &nbsp; │ &nbsp; &nbsp;│ 对象 &nbsp; &nbsp;│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp; │</span></code><code><span leaf="">│ &nbsp;│ &nbsp;└─────┘ &nbsp; &nbsp;│ 引用计数:&nbsp;<span class="code-snippet__number">2</span>&nbsp;│◄───┤ &nbsp; &nbsp; &nbsp; &nbsp; │ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp; │</span></code><code><span leaf="">│ &nbsp;│ &nbsp;┌─────┐ &nbsp; &nbsp;│ 弱计数:&nbsp;<span class="code-snippet__number">0</span>&nbsp; &nbsp;│ &nbsp; &nbsp;└─────────┘ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp; │</span></code><code><span leaf="">│ &nbsp;│ &nbsp;│ ptr2│───►└─────────────┘ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; │ &nbsp; │</span></code><code><span leaf="">│ &nbsp;│ &nbsp;└─────┘ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; │ &nbsp; │</span></code><code><span leaf="">│ &nbsp;│ &nbsp;特点：多个指针共享所有权，引用计数归零时释放 &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp; │</span></code><code><span leaf="">│ &nbsp;└─────────────────────────────────────────────────────────────┘ &nbsp; │</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">│ &nbsp;┌─────────────────────────────────────────────────────────────┐ &nbsp; │</span></code><code><span leaf="">│ &nbsp;│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;unique_ptr &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp; │</span></code><code><span leaf="">│ &nbsp;│ &nbsp;┌─────┐ &nbsp; &nbsp; &nbsp; &nbsp; ┌─────────┐ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp; │</span></code><code><span leaf="">│ &nbsp;│ &nbsp;│ ptr │────────►│ 对象 &nbsp; &nbsp;│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp; │</span></code><code><span leaf="">│ &nbsp;│ &nbsp;└─────┘ &nbsp; &nbsp; &nbsp; &nbsp; └─────────┘ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp; │</span></code><code><span leaf="">│ &nbsp;│ &nbsp;特点：独占所有权，不能拷贝，只能移动 &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp; │</span></code><code><span leaf="">│ &nbsp;└─────────────────────────────────────────────────────────────┘ &nbsp; │</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">│ &nbsp;┌─────────────────────────────────────────────────────────────┐ &nbsp; │</span></code><code><span leaf="">│ &nbsp;│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;weak_ptr &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp; │</span></code><code><span leaf="">│ &nbsp;│ &nbsp;┌─────┐ &nbsp; &nbsp;┌─────────────┐ &nbsp; &nbsp;┌─────────┐ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp; │</span></code><code><span leaf="">│ &nbsp;│ &nbsp;│ wptr│───►│ 控制块 &nbsp; &nbsp; &nbsp; │ &nbsp; &nbsp;│ 对象 &nbsp; &nbsp;│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp; │</span></code><code><span leaf="">│ &nbsp;│ &nbsp;└─────┘ &nbsp; &nbsp;│ 引用计数:&nbsp;<span class="code-snippet__number">1</span>&nbsp;│◄───┤ &nbsp; &nbsp; &nbsp; &nbsp; │ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp; │</span></code><code><span leaf="">│ &nbsp;│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; │ 弱计数:&nbsp;<span class="code-snippet__number">1</span>&nbsp; &nbsp;│ &nbsp; &nbsp;└─────────┘ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp; │</span></code><code><span leaf="">│ &nbsp;│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; └─────────────┘ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; │ &nbsp; │</span></code><code><span leaf="">│ &nbsp;│ &nbsp;特点：弱引用，不增加引用计数，用于打破循环引用 &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; │ &nbsp; │</span></code><code><span leaf="">│ &nbsp;└─────────────────────────────────────────────────────────────┘ &nbsp; │</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">└─────────────────────────────────────────────────────────────────────┘</span></code></pre>
+</section>
+<h3 style="font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-family: quote-cjk-patch, Inter, system-ui, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Oxygen, Ubuntu, Cantarell, &quot;Open Sans&quot;, &quot;Helvetica Neue&quot;, sans-serif;margin: 32px 0px 16px;color: rgb(15, 17, 21);letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;white-space: normal;background-color: rgb(255, 255, 255);text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;" data-pm-slice="0 0 []"><span leaf="">3.2 智能指针完整实现（参考源码）</span></h3>
+<section class="code-snippet__fix code-snippet__js">
+<ul class="code-snippet__line-index code-snippet__js">
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+</ul>
+<pre class="code-snippet__js" data-lang="cpp"><code><span leaf=""><span class="code-snippet__comment">// 文件：smart_ptr_implementation.cpp</span></span></code><code><span leaf=""><span class="code-snippet__meta">#</span><span class="code-snippet__meta"><span class="code-snippet__keyword">include</span></span><span class="code-snippet__meta">&nbsp;</span><span class="code-snippet__meta"><span class="code-snippet__string">&lt;iostream&gt;</span></span></span></code><code><span leaf=""><span class="code-snippet__meta">#</span><span class="code-snippet__meta"><span class="code-snippet__keyword">include</span></span><span class="code-snippet__meta">&nbsp;</span><span class="code-snippet__meta"><span class="code-snippet__string">&lt;cassert&gt;</span></span></span></code><code><span leaf=""><span class="code-snippet__keyword">using</span>&nbsp;<span class="code-snippet__keyword">namespace</span>&nbsp;std;</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__keyword">template</span>&lt;<span class="code-snippet__keyword">typename</span>&nbsp;T&gt;</span></code><code><span leaf=""><span class="code-snippet__keyword">class</span>&nbsp;<span class="code-snippet__title">SharedPtr</span>&nbsp;{</span></code><code><span leaf=""><span class="code-snippet__keyword">private</span>:</span></code><code><span leaf="">&nbsp; &nbsp; T* _ptr;</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__type">size_t</span>* _count; &nbsp;<span class="code-snippet__comment">// 引用计数</span></span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__keyword">public</span>:</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 构造函数</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function"><span class="code-snippet__keyword">explicit</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">SharedPtr</span></span><span class="code-snippet__function"><span class="code-snippet__params">(T* ptr =&nbsp;</span></span><span class="code-snippet__function"><span class="code-snippet__params"><span class="code-snippet__literal">nullptr</span></span></span><span class="code-snippet__function"><span class="code-snippet__params">)</span></span><span class="code-snippet__function">&nbsp;: _ptr(ptr) {</span></span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; _count =&nbsp;<span class="code-snippet__keyword">new</span>&nbsp;<span class="code-snippet__built_in">size_t</span>(ptr ?&nbsp;<span class="code-snippet__number">1</span>&nbsp;:&nbsp;<span class="code-snippet__number">0</span>);</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"SharedPtr构造，引用计数 = "</span>&nbsp;&lt;&lt; *_count &lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 拷贝构造函数</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__built_in">SharedPtr</span>(<span class="code-snippet__type">const</span>&nbsp;SharedPtr&lt;T&gt;&amp; other) {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; _ptr = other._ptr;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; _count = other._count;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; (*_count)++;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"SharedPtr拷贝构造，引用计数 = "</span>&nbsp;&lt;&lt; *_count &lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 赋值运算符</span></span></code><code><span leaf="">&nbsp; &nbsp; SharedPtr&lt;T&gt;&amp;&nbsp;<span class="code-snippet__keyword">operator</span>=(<span class="code-snippet__type">const</span>&nbsp;SharedPtr&lt;T&gt;&amp; other) {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">if</span>&nbsp;(<span class="code-snippet__keyword">this</span>&nbsp;!= &amp;other) {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 释放当前资源</span></span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__built_in">release</span>();</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 接管新资源</span></span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; _ptr = other._ptr;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; _count = other._count;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; (*_count)++;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"SharedPtr赋值，引用计数 = "</span>&nbsp;&lt;&lt; *_count &lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; }</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">return</span>&nbsp;*<span class="code-snippet__keyword">this</span>;</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 移动构造函数</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__built_in">SharedPtr</span>(SharedPtr&lt;T&gt;&amp;&amp; other)&nbsp;<span class="code-snippet__keyword">noexcept</span>&nbsp;{</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; _ptr = other._ptr;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; _count = other._count;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; other._ptr =&nbsp;<span class="code-snippet__literal">nullptr</span>;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; other._count =&nbsp;<span class="code-snippet__literal">nullptr</span>;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"SharedPtr移动构造"</span>&nbsp;&lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 析构函数</span></span></code><code><span leaf="">&nbsp; &nbsp; ~<span class="code-snippet__built_in">SharedPtr</span>() {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__built_in">release</span>();</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function"><span class="code-snippet__type">void</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">release</span></span><span class="code-snippet__function"><span class="code-snippet__params">()</span></span><span class="code-snippet__function">&nbsp;</span>{</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">if</span>&nbsp;(_count) {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; (*_count)--;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"SharedPtr析构，引用计数 = "</span>&nbsp;&lt;&lt; *_count &lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">if</span>&nbsp;(*_count ==&nbsp;<span class="code-snippet__number">0</span>) {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">delete</span>&nbsp;_ptr;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">delete</span>&nbsp;_count;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"释放内存 ✓"</span>&nbsp;&lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; }</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; }</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp; T&amp;&nbsp;<span class="code-snippet__keyword">operator</span>*()&nbsp;<span class="code-snippet__type">const</span>&nbsp;{</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__built_in">assert</span>(_ptr !=&nbsp;<span class="code-snippet__literal">nullptr</span>);</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">return</span>&nbsp;*_ptr;</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp; T*&nbsp;<span class="code-snippet__keyword">operator</span>-&gt;()&nbsp;<span class="code-snippet__type">const</span>&nbsp;{</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__built_in">assert</span>(_ptr !=&nbsp;<span class="code-snippet__literal">nullptr</span>);</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">return</span>&nbsp;_ptr;</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function">T*&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">get</span></span><span class="code-snippet__function"><span class="code-snippet__params">()</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__type">const</span></span><span class="code-snippet__function">&nbsp;</span>{&nbsp;<span class="code-snippet__keyword">return</span>&nbsp;_ptr; }</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function"><span class="code-snippet__type">size_t</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">use_count</span></span><span class="code-snippet__function"><span class="code-snippet__params">()</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__type">const</span></span><span class="code-snippet__function">&nbsp;</span>{&nbsp;<span class="code-snippet__keyword">return</span>&nbsp;_count ? *_count :&nbsp;<span class="code-snippet__number">0</span>; }</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function"><span class="code-snippet__type">bool</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">unique</span></span><span class="code-snippet__function"><span class="code-snippet__params">()</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__type">const</span></span><span class="code-snippet__function">&nbsp;</span>{&nbsp;<span class="code-snippet__keyword">return</span>&nbsp;<span class="code-snippet__built_in">use_count</span>() ==&nbsp;<span class="code-snippet__number">1</span>; }</span></code><code><span leaf="">};</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__comment">// 测试自定义SharedPtr</span></span></code><code><span leaf=""><span class="code-snippet__keyword">class</span>&nbsp;<span class="code-snippet__title">Test</span>&nbsp;{</span></code><code><span leaf=""><span class="code-snippet__keyword">public</span>:</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__type">int</span>&nbsp;value;</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__built_in">Test</span>(<span class="code-snippet__type">int</span>&nbsp;v =&nbsp;<span class="code-snippet__number">0</span>) :&nbsp;<span class="code-snippet__built_in">value</span>(v) {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"Test对象构造: "</span>&nbsp;&lt;&lt; value &lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf="">&nbsp; &nbsp; ~<span class="code-snippet__built_in">Test</span>() {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"Test对象析构: "</span>&nbsp;&lt;&lt; value &lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf="">};</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__function"><span class="code-snippet__type">void</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">test_custom_shared_ptr</span></span><span class="code-snippet__function"><span class="code-snippet__params">()</span></span><span class="code-snippet__function">&nbsp;</span>{</span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"n===== 测试自定义SharedPtr ====="</span>&nbsp;&lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function">SharedPtr&lt;Test&gt;&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">sp1</span></span><span class="code-snippet__function"><span class="code-snippet__params">(</span></span><span class="code-snippet__function"><span class="code-snippet__params"><span class="code-snippet__keyword">new</span></span></span><span class="code-snippet__function"><span class="code-snippet__params">&nbsp;Test(</span></span><span class="code-snippet__function"><span class="code-snippet__params"><span class="code-snippet__number">100</span></span></span><span class="code-snippet__function"><span class="code-snippet__params">))</span></span>;</span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"sp1.use_count() = "</span>&nbsp;&lt;&lt; sp<span class="code-snippet__number">1.</span><span class="code-snippet__built_in">use_count</span>() &lt;&lt; endl;</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp; {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; SharedPtr&lt;Test&gt; sp2 = sp1; &nbsp;<span class="code-snippet__comment">// 拷贝构造</span></span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"sp2.use_count() = "</span>&nbsp;&lt;&lt; sp<span class="code-snippet__number">2.</span><span class="code-snippet__built_in">use_count</span>() &lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"sp1-&gt;value = "</span>&nbsp;&lt;&lt; sp1-&gt;value &lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"(*sp2).value = "</span>&nbsp;&lt;&lt; (*sp2).value &lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; } &nbsp;<span class="code-snippet__comment">// sp2析构，引用计数减1</span></span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"sp1.use_count() = "</span>&nbsp;&lt;&lt; sp<span class="code-snippet__number">1.</span><span class="code-snippet__built_in">use_count</span>() &lt;&lt; endl;</span></code><code><span leaf="">} &nbsp;<span class="code-snippet__comment">// sp1析构，引用计数变0，释放内存</span></span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__comment">// ==================== UniquePtr实现 ====================</span></span></code><code><span leaf=""><span class="code-snippet__keyword">template</span>&lt;<span class="code-snippet__keyword">typename</span>&nbsp;T&gt;</span></code><code><span leaf=""><span class="code-snippet__keyword">class</span>&nbsp;<span class="code-snippet__title">UniquePtr</span>&nbsp;{</span></code><code><span leaf=""><span class="code-snippet__keyword">private</span>:</span></code><code><span leaf="">&nbsp; &nbsp; T* _ptr;</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__keyword">public</span>:</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function"><span class="code-snippet__keyword">explicit</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">UniquePtr</span></span><span class="code-snippet__function"><span class="code-snippet__params">(T* ptr =&nbsp;</span></span><span class="code-snippet__function"><span class="code-snippet__params"><span class="code-snippet__literal">nullptr</span></span></span><span class="code-snippet__function"><span class="code-snippet__params">)</span></span><span class="code-snippet__function">&nbsp;: _ptr(ptr) {</span></span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"UniquePtr构造"</span>&nbsp;&lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 禁止拷贝</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__built_in">UniquePtr</span>(<span class="code-snippet__type">const</span>&nbsp;UniquePtr&lt;T&gt;&amp;) =&nbsp;<span class="code-snippet__keyword">delete</span>;</span></code><code><span leaf="">&nbsp; &nbsp; UniquePtr&lt;T&gt;&amp;&nbsp;<span class="code-snippet__keyword">operator</span>=(<span class="code-snippet__type">const</span>&nbsp;UniquePtr&lt;T&gt;&amp;) =&nbsp;<span class="code-snippet__keyword">delete</span>;</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 允许移动</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__built_in">UniquePtr</span>(UniquePtr&lt;T&gt;&amp;&amp; other)&nbsp;<span class="code-snippet__keyword">noexcept</span>&nbsp;: _ptr(other._ptr) {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; other._ptr =&nbsp;<span class="code-snippet__literal">nullptr</span>;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"UniquePtr移动构造"</span>&nbsp;&lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp; UniquePtr&lt;T&gt;&amp;&nbsp;<span class="code-snippet__keyword">operator</span>=(UniquePtr&lt;T&gt;&amp;&amp; other)&nbsp;<span class="code-snippet__keyword">noexcept</span>&nbsp;{</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">if</span>&nbsp;(<span class="code-snippet__keyword">this</span>&nbsp;!= &amp;other) {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">delete</span>&nbsp;_ptr;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; _ptr = other._ptr;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; other._ptr =&nbsp;<span class="code-snippet__literal">nullptr</span>;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"UniquePtr移动赋值"</span>&nbsp;&lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; }</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">return</span>&nbsp;*<span class="code-snippet__keyword">this</span>;</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp; ~<span class="code-snippet__built_in">UniquePtr</span>() {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">delete</span>&nbsp;_ptr;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"UniquePtr析构，释放内存"</span>&nbsp;&lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp; T&amp;&nbsp;<span class="code-snippet__keyword">operator</span>*()&nbsp;<span class="code-snippet__type">const</span>&nbsp;{&nbsp;<span class="code-snippet__keyword">return</span>&nbsp;*_ptr; }</span></code><code><span leaf="">&nbsp; &nbsp; T*&nbsp;<span class="code-snippet__keyword">operator</span>-&gt;()&nbsp;<span class="code-snippet__type">const</span>&nbsp;{&nbsp;<span class="code-snippet__keyword">return</span>&nbsp;_ptr; }</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function">T*&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">get</span></span><span class="code-snippet__function"><span class="code-snippet__params">()</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__type">const</span></span><span class="code-snippet__function">&nbsp;</span>{&nbsp;<span class="code-snippet__keyword">return</span>&nbsp;_ptr; }</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function">T*&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">release</span></span><span class="code-snippet__function"><span class="code-snippet__params">()</span></span><span class="code-snippet__function">&nbsp;</span>{</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; T* tmp = _ptr;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; _ptr =&nbsp;<span class="code-snippet__literal">nullptr</span>;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">return</span>&nbsp;tmp;</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function"><span class="code-snippet__type">void</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">reset</span></span><span class="code-snippet__function"><span class="code-snippet__params">(T* ptr =&nbsp;</span></span><span class="code-snippet__function"><span class="code-snippet__params"><span class="code-snippet__literal">nullptr</span></span></span><span class="code-snippet__function"><span class="code-snippet__params">)</span></span><span class="code-snippet__function">&nbsp;</span>{</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">delete</span>&nbsp;_ptr;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; _ptr = ptr;</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf="">};</span></code></pre>
+</section>
+<h3 style="font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-family: quote-cjk-patch, Inter, system-ui, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Oxygen, Ubuntu, Cantarell, &quot;Open Sans&quot;, &quot;Helvetica Neue&quot;, sans-serif;margin: 32px 0px 16px;color: rgb(15, 17, 21);letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;white-space: normal;background-color: rgb(255, 255, 255);text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;" data-pm-slice="0 0 []"><span leaf="">3.3 智能指针使用示例</span></h3>
+<section class="code-snippet__fix code-snippet__js">
+<ul class="code-snippet__line-index code-snippet__js">
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+</ul>
+<pre class="code-snippet__js" data-lang="cpp"><code><span leaf=""><span class="code-snippet__comment">// 文件：smart_ptr_usage.cpp</span></span></code><code><span leaf=""><span class="code-snippet__meta">#</span><span class="code-snippet__meta"><span class="code-snippet__keyword">include</span></span><span class="code-snippet__meta">&nbsp;</span><span class="code-snippet__meta"><span class="code-snippet__string">&lt;iostream&gt;</span></span></span></code><code><span leaf=""><span class="code-snippet__meta">#</span><span class="code-snippet__meta"><span class="code-snippet__keyword">include</span></span><span class="code-snippet__meta">&nbsp;</span><span class="code-snippet__meta"><span class="code-snippet__string">&lt;memory&gt;</span></span></span></code><code><span leaf=""><span class="code-snippet__meta">#</span><span class="code-snippet__meta"><span class="code-snippet__keyword">include</span></span><span class="code-snippet__meta">&nbsp;</span><span class="code-snippet__meta"><span class="code-snippet__string">&lt;vector&gt;</span></span></span></code><code><span leaf=""><span class="code-snippet__keyword">using</span>&nbsp;<span class="code-snippet__keyword">namespace</span>&nbsp;std;</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__comment">// ==================== shared_ptr 使用 ====================</span></span></code><code><span leaf=""><span class="code-snippet__function"><span class="code-snippet__type">void</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">shared_ptr_demo</span></span><span class="code-snippet__function"><span class="code-snippet__params">()</span></span><span class="code-snippet__function">&nbsp;</span>{</span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"n===== shared_ptr 演示 ====="</span>&nbsp;&lt;&lt; endl;</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 创建 shared_ptr</span></span></code><code><span leaf="">&nbsp; &nbsp; shared_ptr&lt;<span class="code-snippet__type">int</span>&gt; sp1 =&nbsp;<span class="code-snippet__built_in">make_shared</span>&lt;<span class="code-snippet__type">int</span>&gt;(<span class="code-snippet__number">42</span>);</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function">shared_ptr&lt;</span><span class="code-snippet__function"><span class="code-snippet__type">int</span></span><span class="code-snippet__function">&gt;&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">sp2</span></span><span class="code-snippet__function"><span class="code-snippet__params">(sp1)</span></span>; &nbsp; &nbsp; &nbsp;<span class="code-snippet__comment">// 拷贝构造，引用计数+1</span></span></code><code><span leaf="">&nbsp; &nbsp; shared_ptr&lt;<span class="code-snippet__type">int</span>&gt; sp3 = sp1; &nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 赋值，引用计数+1</span></span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"sp1 use_count: "</span>&nbsp;&lt;&lt; sp<span class="code-snippet__number">1.</span><span class="code-snippet__built_in">use_count</span>() &lt;&lt; endl; &nbsp;<span class="code-snippet__comment">// 3</span></span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"sp2 use_count: "</span>&nbsp;&lt;&lt; sp<span class="code-snippet__number">2.</span><span class="code-snippet__built_in">use_count</span>() &lt;&lt; endl; &nbsp;<span class="code-snippet__comment">// 3</span></span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"*sp1 = "</span>&nbsp;&lt;&lt; *sp1 &lt;&lt; endl;</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp; sp<span class="code-snippet__number">2.</span><span class="code-snippet__built_in">reset</span>(); &nbsp;<span class="code-snippet__comment">// 释放sp2，引用计数-1</span></span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"after reset sp2, use_count: "</span>&nbsp;&lt;&lt; sp<span class="code-snippet__number">1.</span><span class="code-snippet__built_in">use_count</span>() &lt;&lt; endl; &nbsp;<span class="code-snippet__comment">// 2</span></span></code><code><span leaf="">}</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__comment">// ==================== unique_ptr 使用 ====================</span></span></code><code><span leaf=""><span class="code-snippet__function"><span class="code-snippet__type">void</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">unique_ptr_demo</span></span><span class="code-snippet__function"><span class="code-snippet__params">()</span></span><span class="code-snippet__function">&nbsp;</span>{</span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"n===== unique_ptr 演示 ====="</span>&nbsp;&lt;&lt; endl;</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function">unique_ptr&lt;</span><span class="code-snippet__function"><span class="code-snippet__type">int</span></span><span class="code-snippet__function">&gt;&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">up1</span></span><span class="code-snippet__function"><span class="code-snippet__params">(</span></span><span class="code-snippet__function"><span class="code-snippet__params"><span class="code-snippet__keyword">new</span></span></span><span class="code-snippet__function"><span class="code-snippet__params">&nbsp;</span></span><span class="code-snippet__function"><span class="code-snippet__params"><span class="code-snippet__type">int</span></span></span><span class="code-snippet__function"><span class="code-snippet__params">(</span></span><span class="code-snippet__function"><span class="code-snippet__params"><span class="code-snippet__number">100</span></span></span><span class="code-snippet__function"><span class="code-snippet__params">))</span></span>;</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// unique_ptr&lt;int&gt; up2 = up1; &nbsp;// ❌ 编译错误，不能拷贝</span></span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp; unique_ptr&lt;<span class="code-snippet__type">int</span>&gt; up2 =&nbsp;<span class="code-snippet__built_in">move</span>(up1); &nbsp;<span class="code-snippet__comment">// ✓ 移动语义，所有权转移</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">if</span>&nbsp;(up1 ==&nbsp;<span class="code-snippet__literal">nullptr</span>) {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"up1 现在是空指针"</span>&nbsp;&lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"*up2 = "</span>&nbsp;&lt;&lt; *up2 &lt;&lt; endl;</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 工厂模式常用</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">auto</span>&nbsp;make_resource = []() {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">return</span>&nbsp;<span class="code-snippet__built_in">make_unique</span>&lt;string&gt;(<span class="code-snippet__string">"Hello World"</span>);</span></code><code><span leaf="">&nbsp; &nbsp; };</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp; unique_ptr&lt;string&gt; up3 =&nbsp;<span class="code-snippet__built_in">make_resource</span>();</span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"*up3 = "</span>&nbsp;&lt;&lt; *up3 &lt;&lt; endl;</span></code><code><span leaf="">}</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__comment">// ==================== weak_ptr 使用 ====================</span></span></code><code><span leaf=""><span class="code-snippet__function"><span class="code-snippet__type">void</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">weak_ptr_demo</span></span><span class="code-snippet__function"><span class="code-snippet__params">()</span></span><span class="code-snippet__function">&nbsp;</span>{</span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"n===== weak_ptr 演示 ====="</span>&nbsp;&lt;&lt; endl;</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp; shared_ptr&lt;<span class="code-snippet__type">int</span>&gt; sp =&nbsp;<span class="code-snippet__built_in">make_shared</span>&lt;<span class="code-snippet__type">int</span>&gt;(<span class="code-snippet__number">999</span>);</span></code><code><span leaf="">&nbsp; &nbsp; weak_ptr&lt;<span class="code-snippet__type">int</span>&gt; wp = sp; &nbsp;<span class="code-snippet__comment">// 弱引用，不增加引用计数</span></span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"sp use_count: "</span>&nbsp;&lt;&lt; sp.<span class="code-snippet__built_in">use_count</span>() &lt;&lt; endl; &nbsp;<span class="code-snippet__comment">// 1</span></span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"wp expired: "</span>&nbsp;&lt;&lt; wp.<span class="code-snippet__built_in">expired</span>() &lt;&lt; endl; &nbsp; &nbsp; &nbsp;<span class="code-snippet__comment">// false</span></span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 使用 weak_ptr 前需要 lock() 转换为 shared_ptr</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">if</span>&nbsp;(<span class="code-snippet__keyword">auto</span>&nbsp;locked = wp.<span class="code-snippet__built_in">lock</span>()) {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"通过 weak_ptr 访问: "</span>&nbsp;&lt;&lt; *locked &lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp; sp.<span class="code-snippet__built_in">reset</span>(); &nbsp;<span class="code-snippet__comment">// 释放共享指针</span></span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"after reset, wp expired: "</span>&nbsp;&lt;&lt; wp.<span class="code-snippet__built_in">expired</span>() &lt;&lt; endl; &nbsp;<span class="code-snippet__comment">// true</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">if</span>&nbsp;(wp.<span class="code-snippet__built_in">lock</span>() ==&nbsp;<span class="code-snippet__literal">nullptr</span>) {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"weak_ptr 指向的对象已被销毁"</span>&nbsp;&lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf="">}</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__comment">// ==================== 循环引用问题与解决 ====================</span></span></code><code><span leaf=""><span class="code-snippet__keyword">class</span>&nbsp;<span class="code-snippet__title">Child</span>; &nbsp;<span class="code-snippet__comment">// 前向声明</span></span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__keyword">class</span>&nbsp;<span class="code-snippet__title">Parent</span>&nbsp;{</span></code><code><span leaf=""><span class="code-snippet__keyword">public</span>:</span></code><code><span leaf="">&nbsp; &nbsp; shared_ptr&lt;Child&gt; child_ptr;</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// weak_ptr&lt;Child&gt; child_ptr; &nbsp;// ✅ 解决方案：改用 weak_ptr</span></span></code><code><span leaf="">&nbsp; &nbsp; ~<span class="code-snippet__built_in">Parent</span>() { cout &lt;&lt;&nbsp;<span class="code-snippet__string">"Parent 析构"</span>&nbsp;&lt;&lt; endl; }</span></code><code><span leaf="">};</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__keyword">class</span>&nbsp;<span class="code-snippet__title">Child</span>&nbsp;{</span></code><code><span leaf=""><span class="code-snippet__keyword">public</span>:</span></code><code><span leaf="">&nbsp; &nbsp; shared_ptr&lt;Parent&gt; parent_ptr;</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// weak_ptr&lt;Parent&gt; parent_ptr; &nbsp;// ✅ 解决方案</span></span></code><code><span leaf="">&nbsp; &nbsp; ~<span class="code-snippet__built_in">Child</span>() { cout &lt;&lt;&nbsp;<span class="code-snippet__string">"Child 析构"</span>&nbsp;&lt;&lt; endl; }</span></code><code><span leaf="">};</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__function"><span class="code-snippet__type">void</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">cycle_reference_problem</span></span><span class="code-snippet__function"><span class="code-snippet__params">()</span></span><span class="code-snippet__function">&nbsp;</span>{</span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"n===== 循环引用问题 ====="</span>&nbsp;&lt;&lt; endl;</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function">shared_ptr&lt;Parent&gt;&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">parent</span></span><span class="code-snippet__function"><span class="code-snippet__params">(</span></span><span class="code-snippet__function"><span class="code-snippet__params"><span class="code-snippet__keyword">new</span></span></span><span class="code-snippet__function"><span class="code-snippet__params">&nbsp;Parent())</span></span>;</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function">shared_ptr&lt;Child&gt;&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">child</span></span><span class="code-snippet__function"><span class="code-snippet__params">(</span></span><span class="code-snippet__function"><span class="code-snippet__params"><span class="code-snippet__keyword">new</span></span></span><span class="code-snippet__function"><span class="code-snippet__params">&nbsp;Child())</span></span>;</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp; parent-&gt;child_ptr = child; &nbsp;&nbsp;<span class="code-snippet__comment">// Parent 持有 Child</span></span></code><code><span leaf="">&nbsp; &nbsp; child-&gt;parent_ptr = parent; &nbsp;<span class="code-snippet__comment">// Child 持有 Parent</span></span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 引用计数都是2，离开作用域时都只减到1，永远不会为0</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 导致内存泄漏！两个对象的析构函数都不会被调用</span></span></code><code><span leaf="">}</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__function"><span class="code-snippet__type">void</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">cycle_reference_fixed</span></span><span class="code-snippet__function"><span class="code-snippet__params">()</span></span><span class="code-snippet__function">&nbsp;</span>{</span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"n===== 使用 weak_ptr 解决循环引用 ====="</span>&nbsp;&lt;&lt; endl;</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">class</span>&nbsp;<span class="code-snippet__title">ParentFixed</span>&nbsp;{</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">public</span>:</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; weak_ptr&lt;Child&gt; child_ptr; &nbsp;<span class="code-snippet__comment">// ✅ 使用 weak_ptr</span></span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; ~<span class="code-snippet__built_in">ParentFixed</span>() { cout &lt;&lt;&nbsp;<span class="code-snippet__string">"ParentFixed 析构"</span>&nbsp;&lt;&lt; endl; }</span></code><code><span leaf="">&nbsp; &nbsp; };</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">class</span>&nbsp;<span class="code-snippet__title">ChildFixed</span>&nbsp;{</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">public</span>:</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; shared_ptr&lt;ParentFixed&gt; parent_ptr;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; ~<span class="code-snippet__built_in">ChildFixed</span>() { cout &lt;&lt;&nbsp;<span class="code-snippet__string">"ChildFixed 析构"</span>&nbsp;&lt;&lt; endl; }</span></code><code><span leaf="">&nbsp; &nbsp; };</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function">shared_ptr&lt;ParentFixed&gt;&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">parent</span></span><span class="code-snippet__function"><span class="code-snippet__params">(</span></span><span class="code-snippet__function"><span class="code-snippet__params"><span class="code-snippet__keyword">new</span></span></span><span class="code-snippet__function"><span class="code-snippet__params">&nbsp;ParentFixed())</span></span>;</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function">shared_ptr&lt;ChildFixed&gt;&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">child</span></span><span class="code-snippet__function"><span class="code-snippet__params">(</span></span><span class="code-snippet__function"><span class="code-snippet__params"><span class="code-snippet__keyword">new</span></span></span><span class="code-snippet__function"><span class="code-snippet__params">&nbsp;ChildFixed())</span></span>;</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp; parent-&gt;child_ptr = child;</span></code><code><span leaf="">&nbsp; &nbsp; child-&gt;parent_ptr = parent;</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"parent use_count: "</span>&nbsp;&lt;&lt; parent.<span class="code-snippet__built_in">use_count</span>() &lt;&lt; endl; &nbsp;<span class="code-snippet__comment">// 1</span></span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"child use_count: "</span>&nbsp;&lt;&lt; child.<span class="code-snippet__built_in">use_count</span>() &lt;&lt; endl; &nbsp;&nbsp;<span class="code-snippet__comment">// 2 (因为 Child 用 shared_ptr 持有 Parent)</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 实际上最好两边都用 weak_ptr，根据实际业务需求决定</span></span></code><code><span leaf="">}</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__comment">// ==================== 最佳实践：使用 make_shared ====================</span></span></code><code><span leaf=""><span class="code-snippet__function"><span class="code-snippet__type">void</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">best_practices</span></span><span class="code-snippet__function"><span class="code-snippet__params">()</span></span><span class="code-snippet__function">&nbsp;</span>{</span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"n===== 最佳实践 ====="</span>&nbsp;&lt;&lt; endl;</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// ✅ 推荐：使用 make_shared（一次分配，更高效）</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">auto</span>&nbsp;sp1 =&nbsp;<span class="code-snippet__built_in">make_shared</span>&lt;<span class="code-snippet__type">int</span>&gt;(<span class="code-snippet__number">42</span>);</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">auto</span>&nbsp;sp2 =&nbsp;<span class="code-snippet__built_in">make_shared</span>&lt;string&gt;(<span class="code-snippet__string">"Hello"</span>);</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// ✅ 自定义删除器</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">auto</span>&nbsp;file_deleter = [](FILE* f) {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">if</span>&nbsp;(f) {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;&nbsp;<span class="code-snippet__built_in">fclose</span>(f);</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"文件已关闭"</span>&nbsp;&lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; }</span></code><code><span leaf="">&nbsp; &nbsp; };</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 管理C风格文件指针</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function">unique_ptr&lt;FILE,&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">decltype</span></span><span class="code-snippet__function"><span class="code-snippet__params">(file_deleter)</span></span><span class="code-snippet__function">&gt;&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">file_ptr</span></span><span class="code-snippet__function"><span class="code-snippet__params">(fopen(</span></span><span class="code-snippet__function"><span class="code-snippet__params"><span class="code-snippet__string">"test.txt"</span></span></span><span class="code-snippet__function"><span class="code-snippet__params">,&nbsp;</span></span><span class="code-snippet__function"><span class="code-snippet__params"><span class="code-snippet__string">"w"</span></span></span><span class="code-snippet__function"><span class="code-snippet__params">), file_deleter)</span></span>;</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// ❌ 不推荐：直接使用 new（可能造成异常安全问题）</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// shared_ptr&lt;int&gt; sp3(new int(10)); &nbsp;// 可能导致内存泄漏</span></span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// ✅ 使用 vector 存储智能指针</span></span></code><code><span leaf="">&nbsp; &nbsp; vector&lt;shared_ptr&lt;<span class="code-snippet__type">int</span>&gt;&gt; vec;</span></code><code><span leaf="">&nbsp; &nbsp; vec.<span class="code-snippet__built_in">push_back</span>(<span class="code-snippet__built_in">make_shared</span>&lt;<span class="code-snippet__type">int</span>&gt;(<span class="code-snippet__number">1</span>));</span></code><code><span leaf="">&nbsp; &nbsp; vec.<span class="code-snippet__built_in">push_back</span>(<span class="code-snippet__built_in">make_shared</span>&lt;<span class="code-snippet__type">int</span>&gt;(<span class="code-snippet__number">2</span>));</span></code><code><span leaf="">&nbsp; &nbsp; vec.<span class="code-snippet__built_in">push_back</span>(<span class="code-snippet__built_in">make_shared</span>&lt;<span class="code-snippet__type">int</span>&gt;(<span class="code-snippet__number">3</span>));</span></code><code><span leaf="">}</span></code></pre>
+</section>
+<h3 style="font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-family: quote-cjk-patch, Inter, system-ui, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Oxygen, Ubuntu, Cantarell, &quot;Open Sans&quot;, &quot;Helvetica Neue&quot;, sans-serif;margin: 32px 0px 16px;color: rgb(15, 17, 21);letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;white-space: normal;background-color: rgb(255, 255, 255);text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;" data-pm-slice="0 0 []"><span leaf="">3.4 unique_ptr 移动赋值详解</span></h3>
+<section class="code-snippet__fix code-snippet__js">
+<ul class="code-snippet__line-index code-snippet__js">
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+</ul>
+<pre class="code-snippet__js" data-lang="cpp"><code><span leaf=""><span class="code-snippet__comment">// 文件：unique_ptr_move.cpp</span></span></code><code><span leaf=""><span class="code-snippet__meta">#</span><span class="code-snippet__meta"><span class="code-snippet__keyword">include</span></span><span class="code-snippet__meta">&nbsp;</span><span class="code-snippet__meta"><span class="code-snippet__string">&lt;iostream&gt;</span></span></span></code><code><span leaf=""><span class="code-snippet__meta">#</span><span class="code-snippet__meta"><span class="code-snippet__keyword">include</span></span><span class="code-snippet__meta">&nbsp;</span><span class="code-snippet__meta"><span class="code-snippet__string">&lt;memory&gt;</span></span></span></code><code><span leaf=""><span class="code-snippet__keyword">using</span>&nbsp;<span class="code-snippet__keyword">namespace</span>&nbsp;std;</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__keyword">class</span>&nbsp;<span class="code-snippet__title">Resource</span>&nbsp;{</span></code><code><span leaf=""><span class="code-snippet__keyword">public</span>:</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__type">int</span>&nbsp;id;</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__built_in">Resource</span>(<span class="code-snippet__type">int</span>&nbsp;i) :&nbsp;<span class="code-snippet__built_in">id</span>(i) {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"Resource "</span>&nbsp;&lt;&lt; id &lt;&lt;&nbsp;<span class="code-snippet__string">" 创建"</span>&nbsp;&lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf="">&nbsp; &nbsp; ~<span class="code-snippet__built_in">Resource</span>() {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"Resource "</span>&nbsp;&lt;&lt; id &lt;&lt;&nbsp;<span class="code-snippet__string">" 销毁"</span>&nbsp;&lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf="">};</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__function"><span class="code-snippet__type">void</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">unique_ptr_move_demo</span></span><span class="code-snippet__function"><span class="code-snippet__params">()</span></span><span class="code-snippet__function">&nbsp;</span>{</span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"n===== unique_ptr 移动赋值详解 ====="</span>&nbsp;&lt;&lt; endl;</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 创建两个 unique_ptr</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function">unique_ptr&lt;Resource&gt;&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">up1</span></span><span class="code-snippet__function"><span class="code-snippet__params">(</span></span><span class="code-snippet__function"><span class="code-snippet__params"><span class="code-snippet__keyword">new</span></span></span><span class="code-snippet__function"><span class="code-snippet__params">&nbsp;Resource(</span></span><span class="code-snippet__function"><span class="code-snippet__params"><span class="code-snippet__number">1</span></span></span><span class="code-snippet__function"><span class="code-snippet__params">))</span></span>;</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function">unique_ptr&lt;Resource&gt;&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">up2</span></span><span class="code-snippet__function"><span class="code-snippet__params">(</span></span><span class="code-snippet__function"><span class="code-snippet__params"><span class="code-snippet__keyword">new</span></span></span><span class="code-snippet__function"><span class="code-snippet__params">&nbsp;Resource(</span></span><span class="code-snippet__function"><span class="code-snippet__params"><span class="code-snippet__number">2</span></span></span><span class="code-snippet__function"><span class="code-snippet__params">))</span></span>;</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"up1 指向 Resource "</span>&nbsp;&lt;&lt; up1-&gt;id &lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"up2 指向 Resource "</span>&nbsp;&lt;&lt; up2-&gt;id &lt;&lt; endl;</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 转移所有权：up1 的所有权转移给 up2</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 原来的 up2 指向的资源会被释放</span></span></code><code><span leaf="">&nbsp; &nbsp; up2 =&nbsp;<span class="code-snippet__built_in">move</span>(up1);</span></code><code><span leaf=""><br  /></span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"n=== 移动后 ==="</span>&nbsp;&lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">if</span>&nbsp;(up1 ==&nbsp;<span class="code-snippet__literal">nullptr</span>) {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"up1 现在是空指针"</span>&nbsp;&lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">if</span>&nbsp;(up2 !=&nbsp;<span class="code-snippet__literal">nullptr</span>) {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"up2 现在指向 Resource "</span>&nbsp;&lt;&lt; up2-&gt;id &lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf="">}</span></code><code><span leaf=""><span class="code-snippet__comment">/*</span></span></code><code><span leaf="">输出：</span></code><code><span leaf="">Resource 1 创建</span></code><code><span leaf="">Resource 2 创建</span></code><code><span leaf="">up1 指向 Resource 1</span></code><code><span leaf="">up2 指向 Resource 2</span></code><code><span leaf="">Resource 2 销毁 &nbsp; &nbsp;← up2 原来的资源被释放</span></code><code><span leaf="">=== 移动后 ===</span></code><code><span leaf="">up1 现在是空指针</span></code><code><span leaf="">up2 现在指向 Resource 1</span></code><code><span leaf="">Resource 1 销毁 &nbsp; &nbsp;← 程序结束时释放</span></code><code><span leaf="">*/</span></code></pre>
+</section>
+<h2 style="font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-family: quote-cjk-patch, Inter, system-ui, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Oxygen, Ubuntu, Cantarell, &quot;Open Sans&quot;, &quot;Helvetica Neue&quot;, sans-serif;margin: 32px 0px 16px;color: rgb(15, 17, 21);letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;white-space: normal;background-color: rgb(255, 255, 255);text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;" data-pm-slice="0 0 []"><span leaf="" data-pm-slice="1 1 [&quot;heading&quot;,{&quot;tagName&quot;:&quot;h3&quot;,&quot;attributes&quot;:{&quot;style&quot;:&quot;font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-family: quote-cjk-patch, Inter, system-ui, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Oxygen, Ubuntu, Cantarell, &quot;Open Sans&quot;, &quot;Helvetica Neue&quot;, sans-serif;margin: 32px 0px 16px;color: rgb(15, 17, 21);letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;white-space: normal;background-color: rgb(255, 255, 255);text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;&quot;,&quot;data-pm-slice&quot;:&quot;0 0 []&quot;},&quot;namespaceURI&quot;:&quot;http://www.w3.org/1999/xhtml&quot;,&quot;level&quot;:3}]"><span textstyle="" style="color: rgb(255, 76, 65);">3.5 共享指针避坑</span></span></h2>
+<section class="code-snippet__fix code-snippet__js">
+<ul class="code-snippet__line-index code-snippet__js">
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+</ul>
+<pre class="code-snippet__js" data-lang="cpp"><code><span leaf=""><span class="code-snippet__comment">// C++ 智能指针 核心坑点 + 注意事项（浓缩可直接运行参考）</span></span></code><code><span leaf=""><span class="code-snippet__meta">#</span><span class="code-snippet__meta"><span class="code-snippet__keyword">include</span></span><span class="code-snippet__meta">&nbsp;</span><span class="code-snippet__meta"><span class="code-snippet__string">&lt;iostream&gt;</span></span></span></code><code><span leaf=""><span class="code-snippet__meta">#</span><span class="code-snippet__meta"><span class="code-snippet__keyword">include</span></span><span class="code-snippet__meta">&nbsp;</span><span class="code-snippet__meta"><span class="code-snippet__string">&lt;memory&gt;</span></span></span></code><code><span leaf=""><span class="code-snippet__keyword">using</span>&nbsp;<span class="code-snippet__keyword">namespace</span>&nbsp;std;</span></code><code><span leaf=""><span class="code-snippet__comment">// 辅助测试类</span></span></code><code><span leaf=""><span class="code-snippet__keyword">class</span>&nbsp;<span class="code-snippet__title">Test</span>&nbsp;{</span></code><code><span leaf=""><span class="code-snippet__keyword">public</span>:</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__built_in">Test</span>() &nbsp;{ cout &lt;&lt;&nbsp;<span class="code-snippet__string">"Test 构造n"</span>; }</span></code><code><span leaf="">&nbsp; &nbsp; ~<span class="code-snippet__built_in">Test</span>() { cout &lt;&lt;&nbsp;<span class="code-snippet__string">"Test 析构n"</span>; }</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function"><span class="code-snippet__type">void</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">show</span></span><span class="code-snippet__function"><span class="code-snippet__params">()</span></span><span class="code-snippet__function">&nbsp;</span>{ cout &lt;&lt;&nbsp;<span class="code-snippet__string">"Test::show()n"</span>; }</span></code><code><span leaf="">};</span></code><code><span leaf=""><span class="code-snippet__comment">// 辅助函数：错误示范：不要返回局部对象的 unique_ptr</span></span></code><code><span leaf=""><span class="code-snippet__comment">// unique_ptr&lt;Test&gt; bad_return_local() {</span></span></code><code><span leaf=""><span class="code-snippet__comment">// &nbsp; &nbsp; Test t;</span></span></code><code><span leaf=""><span class="code-snippet__comment">// &nbsp; &nbsp; return make_unique&lt;Test&gt;(&amp;t); // 野指针！</span></span></code><code><span leaf=""><span class="code-snippet__comment">// }</span></span></code><code><span leaf=""><span class="code-snippet__function"><span class="code-snippet__type">int</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">main</span></span><span class="code-snippet__function"><span class="code-snippet__params">()</span></span><span class="code-snippet__function">&nbsp;</span>{</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// ==================== 1. unique_ptr 核心坑 ====================</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// ✅ 正确：make_unique 初始化</span></span></code><code><span leaf="">&nbsp; &nbsp; unique_ptr&lt;Test&gt; u1 =&nbsp;<span class="code-snippet__built_in">make_unique</span>&lt;Test&gt;();</span></code><code><span leaf="">&nbsp; &nbsp; u1-&gt;<span class="code-snippet__built_in">show</span>();</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// ❌ 错误：不能拷贝，只能移动</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// unique_ptr&lt;Test&gt; u2 = u1; &nbsp;// 编译报错</span></span></code><code><span leaf="">&nbsp; &nbsp; unique_ptr&lt;Test&gt; u2 =&nbsp;<span class="code-snippet__built_in">move</span>(u1);&nbsp;<span class="code-snippet__comment">// ✅ 必须 move</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">if</span>&nbsp;(!u1) cout &lt;&lt;&nbsp;<span class="code-snippet__string">"u1 已失效，所有权转移n"</span>;</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// ❌ 错误：同一裸指针构造多个 unique_ptr → 双重释放</span></span></code><code><span leaf="">&nbsp; &nbsp; Test* p =&nbsp;<span class="code-snippet__keyword">new</span>&nbsp;<span class="code-snippet__built_in">Test</span>();</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function">unique_ptr&lt;Test&gt;&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">u3</span></span><span class="code-snippet__function"><span class="code-snippet__params">(p)</span></span>;</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// unique_ptr&lt;Test&gt; u4(p); // 崩溃！同一块内存被两个智能指针管理</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// ==================== 2. shared_ptr 核心坑 ====================</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// ✅ 正确：make_shared（推荐，效率高、安全）</span></span></code><code><span leaf="">&nbsp; &nbsp; shared_ptr&lt;Test&gt; s1 =&nbsp;<span class="code-snippet__built_in">make_shared</span>&lt;Test&gt;();</span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"引用计数："</span>&nbsp;&lt;&lt; s<span class="code-snippet__number">1.</span><span class="code-snippet__built_in">use_count</span>() &lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp; shared_ptr&lt;Test&gt; s2 = s1;</span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt;&nbsp;<span class="code-snippet__string">"引用计数："</span>&nbsp;&lt;&lt; s<span class="code-snippet__number">1.</span><span class="code-snippet__built_in">use_count</span>() &lt;&lt; endl;</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// ❌ 错误：用裸指针初始化多个 shared_ptr → 双重释放</span></span></code><code><span leaf="">&nbsp; &nbsp; Test* p2 =&nbsp;<span class="code-snippet__keyword">new</span>&nbsp;<span class="code-snippet__built_in">Test</span>();</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function">shared_ptr&lt;Test&gt;&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">s3</span></span><span class="code-snippet__function"><span class="code-snippet__params">(p2)</span></span>;</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// shared_ptr&lt;Test&gt; s4(p2); // 崩溃！两个独立控制块</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// ❌ 致命坑：循环引用 → 内存泄漏</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">struct</span>&nbsp;<span class="code-snippet__title">Node</span>&nbsp;{ shared_ptr&lt;Node&gt; next; };</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">auto</span>&nbsp;node1 =&nbsp;<span class="code-snippet__built_in">make_shared</span>&lt;Node&gt;();</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">auto</span>&nbsp;node2 =&nbsp;<span class="code-snippet__built_in">make_shared</span>&lt;Node&gt;();</span></code><code><span leaf="">&nbsp; &nbsp; node1-&gt;next = node2;</span></code><code><span leaf="">&nbsp; &nbsp; node2-&gt;next = node1;</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 出作用域不会析构！必须用 weak_ptr 打破循环</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// ==================== 3. weak_ptr 核心坑 ====================</span></span></code><code><span leaf="">&nbsp; &nbsp; weak_ptr&lt;Test&gt; w1 = s1;</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">if</span>&nbsp;(!w<span class="code-snippet__number">1.</span><span class="code-snippet__built_in">expired</span>()) {</span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; shared_ptr&lt;Test&gt; tmp = w<span class="code-snippet__number">1.l</span>ock();&nbsp;<span class="code-snippet__comment">// ✅ 必须 lock 才能访问</span></span></code><code><span leaf="">&nbsp; &nbsp; &nbsp; &nbsp; tmp-&gt;<span class="code-snippet__built_in">show</span>();</span></code><code><span leaf="">&nbsp; &nbsp; }</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// ❌ 错误：直接使用 weak_ptr 访问对象 → 编译报错</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// w1-&gt;show();</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// ==================== 4. 通用致命坑 ====================</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// ❌ 不要管理栈内存 → 重复释放崩溃</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// Test stack_obj;</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// shared_ptr&lt;Test&gt; s_bad(&amp;stack_obj);</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// ❌ 不要 delete 智能指针管理的裸指针 → 悬空/崩溃</span></span></code><code><span leaf="">&nbsp; &nbsp; Test* p3 =&nbsp;<span class="code-snippet__keyword">new</span>&nbsp;<span class="code-snippet__built_in">Test</span>();</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__function">shared_ptr&lt;Test&gt;&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">s5</span></span><span class="code-snippet__function"><span class="code-snippet__params">(p3)</span></span>;</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// delete p3; // 智能指针析构时再次 delete</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// ❌ 不要混用 new / new[] → 匹配 unique_ptr&lt;T[]&gt;</span></span></code><code><span leaf="">&nbsp; &nbsp; unique_ptr&lt;<span class="code-snippet__type">int</span>[]&gt; arr_u =&nbsp;<span class="code-snippet__built_in">make_unique</span>&lt;<span class="code-snippet__type">int</span>[]&gt;(<span class="code-snippet__number">5</span>);&nbsp;<span class="code-snippet__comment">// ✅ 数组专用</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// unique_ptr&lt;int&gt; arr_bad(new int[5]); // 错误，析构用 delete 而非 delete[]</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// ==================== 5. 最佳实践 ====================</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// ✅ 优先：make_unique / make_shared，避免裸指针</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// ✅ 优先：unique_ptr &gt; shared_ptr（性能更高）</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// ✅ 循环引用必须用 weak_ptr</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// ✅ 不要手动管理裸指针 + 智能指针混用</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// ✅ 不要返回局部对象指针/引用</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// ✅ 多线程：shared_ptr 引用计数安全，但对象访问不安全</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">return</span>&nbsp;<span class="code-snippet__number">0</span>;</span></code><code><span leaf="">}</span></code></pre>
+</section>
+<h2 style="font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-family: quote-cjk-patch, Inter, system-ui, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Oxygen, Ubuntu, Cantarell, &quot;Open Sans&quot;, &quot;Helvetica Neue&quot;, sans-serif;margin: 32px 0px 16px;color: rgb(15, 17, 21);letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;white-space: normal;background-color: rgb(255, 255, 255);text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;" data-pm-slice="0 0 []"><span leaf="" data-pm-slice="1 1 [&quot;heading&quot;,{&quot;tagName&quot;:&quot;h3&quot;,&quot;attributes&quot;:{&quot;style&quot;:&quot;font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-family: quote-cjk-patch, Inter, system-ui, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Oxygen, Ubuntu, Cantarell, &quot;Open Sans&quot;, &quot;Helvetica Neue&quot;, sans-serif;margin: 32px 0px 16px;color: rgb(15, 17, 21);letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;white-space: normal;background-color: rgb(255, 255, 255);text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;&quot;,&quot;data-pm-slice&quot;:&quot;0 0 []&quot;},&quot;namespaceURI&quot;:&quot;http://www.w3.org/1999/xhtml&quot;,&quot;level&quot;:3}]"><br  /></span></h2>
+<h2 style="font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-family: quote-cjk-patch, Inter, system-ui, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Oxygen, Ubuntu, Cantarell, &quot;Open Sans&quot;, &quot;Helvetica Neue&quot;, sans-serif;margin: 32px 0px 16px;color: rgb(15, 17, 21);letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;white-space: normal;background-color: rgb(255, 255, 255);text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;" data-pm-slice="0 0 []"><span leaf="" data-pm-slice="1 1 [&quot;heading&quot;,{&quot;tagName&quot;:&quot;h3&quot;,&quot;attributes&quot;:{&quot;style&quot;:&quot;font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-family: quote-cjk-patch, Inter, system-ui, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Oxygen, Ubuntu, Cantarell, &quot;Open Sans&quot;, &quot;Helvetica Neue&quot;, sans-serif;margin: 32px 0px 16px;color: rgb(15, 17, 21);letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;white-space: normal;background-color: rgb(255, 255, 255);text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;&quot;,&quot;data-pm-slice&quot;:&quot;0 0 []&quot;},&quot;namespaceURI&quot;:&quot;http://www.w3.org/1999/xhtml&quot;,&quot;level&quot;:3}]"><br  /></span></h2>
+<h2 style="font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-family: quote-cjk-patch, Inter, system-ui, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Oxygen, Ubuntu, Cantarell, &quot;Open Sans&quot;, &quot;Helvetica Neue&quot;, sans-serif;margin: 32px 0px 16px;color: rgb(15, 17, 21);letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;white-space: normal;background-color: rgb(255, 255, 255);text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;" data-pm-slice="0 0 []"><span leaf=""><br  /></span></h2>
+<h2 style="font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-family: quote-cjk-patch, Inter, system-ui, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Oxygen, Ubuntu, Cantarell, &quot;Open Sans&quot;, &quot;Helvetica Neue&quot;, sans-serif;margin: 32px 0px 16px;color: rgb(15, 17, 21);letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;white-space: normal;background-color: rgb(255, 255, 255);text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;" data-pm-slice="0 0 []"><span leaf="">四、内存泄漏检测工具原理（valgrind）</span></h2>
+<h3 style="font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-family: quote-cjk-patch, Inter, system-ui, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Oxygen, Ubuntu, Cantarell, &quot;Open Sans&quot;, &quot;Helvetica Neue&quot;, sans-serif;margin: 32px 0px 16px;color: rgb(15, 17, 21);letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;white-space: normal;background-color: rgb(255, 255, 255);text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;"><span leaf="">4.1 valgrind 工作原理图</span></h3>
+<section class="code-snippet__fix code-snippet__js">
+<ul class="code-snippet__line-index code-snippet__js">
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+</ul>
+<pre class="code-snippet__js" data-lang="css"><code><span leaf="">┌─────────────────────────────────────────────────────────────────────┐</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;Valgrind 检测原理 &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">├─────────────────────────────────────────────────────────────────────┤</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">│ &nbsp; 原始程序 &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; Valgrind 中运行 &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">│ &nbsp;┌─────────┐ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; ┌─────────────────────────────┐ &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">│ &nbsp;│ &nbsp;代码 &nbsp; │ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; │ &nbsp; &nbsp; &nbsp; &nbsp;Valgrind Core &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">│ &nbsp;└────┬────┘ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; │ &nbsp;┌───────────────────────┐ &nbsp;│ &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; │ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp;│ &nbsp; &nbsp;Valid-Value 表 &nbsp; &nbsp; &nbsp;│ &nbsp;│ &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; ▼ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp;│ &nbsp;每个字节对应<span class="code-snippet__number">8</span>&nbsp;bits &nbsp; &nbsp;│ &nbsp;│ &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">│ &nbsp;┌─────────┐ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; │ &nbsp;│ &nbsp;记录值是否已初始化 &nbsp; &nbsp; │ &nbsp;│ &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">│ &nbsp;│ CPU执行 │ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; │ &nbsp;└───────────────────────┘ &nbsp;│ &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">│ &nbsp;└─────────┘ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; │ &nbsp;┌───────────────────────┐ &nbsp;│ &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp;│ &nbsp; Valid-<span class="code-snippet__selector-tag">Address</span>&nbsp;表 &nbsp; &nbsp; │ &nbsp;│ &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp;│ &nbsp;每个字节对应<span class="code-snippet__number">1</span>&nbsp;bit &nbsp; &nbsp; │ &nbsp;│ &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp;│ &nbsp;记录地址是否可读写 &nbsp; &nbsp; │ &nbsp;│ &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp;└───────────────────────┘ &nbsp;│ &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp;┌───────────────────────┐ &nbsp;│ &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp;│ &nbsp; &nbsp; &nbsp;模拟CPU &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp;│ &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp;│ &nbsp; 检查每次内存操作 &nbsp; &nbsp; │ &nbsp;│ &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│ &nbsp;└───────────────────────┘ &nbsp;│ &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;└─────────────────────────────┘ &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">│ &nbsp; 检测到的问题： &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│</span></code><code><span leaf="">│ &nbsp; • 使用未初始化的内存 &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│</span></code><code><span leaf="">│ &nbsp; • 内存越界读写 &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">│ &nbsp; • 内存泄漏 &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│</span></code><code><span leaf="">│ &nbsp; • 重复释放 &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp;│</span></code><code><span leaf="">│ &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; │</span></code><code><span leaf="">└─────────────────────────────────────────────────────────────────────┘</span></code></pre>
+</section>
+<h3 style="font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-family: quote-cjk-patch, Inter, system-ui, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Oxygen, Ubuntu, Cantarell, &quot;Open Sans&quot;, &quot;Helvetica Neue&quot;, sans-serif;margin: 32px 0px 16px;color: rgb(15, 17, 21);letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;white-space: normal;background-color: rgb(255, 255, 255);text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;" data-pm-slice="0 0 []"><span leaf="">4.2 使用 valgrind 检测内存泄漏</span></h3>
+<section class="code-snippet__fix code-snippet__js">
+<ul class="code-snippet__line-index code-snippet__js">
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+</ul>
+<pre class="code-snippet__js" data-lang="bash"><code><span leaf=""><span class="code-snippet__comment"># 编译程序（需要包含调试信息）</span></span></code><code><span leaf="">g++ -g -o myprogram myprogram.cpp</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__comment"># 使用 valgrind 检测</span></span></code><code><span leaf="">valgrind --leak-check=full --show-leak-kinds=all ./myprogram</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__comment"># 常用选项</span></span></code><code><span leaf="">valgrind --tool=memcheck --leak-check=full --track-origins=<span class="code-snippet__built_in">yes</span>&nbsp;./myprogram</span></code></pre>
+</section>
+<section class="code-snippet__fix code-snippet__js">
+<ul class="code-snippet__line-index code-snippet__js">
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+</ul>
+<pre class="code-snippet__js" data-lang="cpp"><code><span leaf=""><span class="code-snippet__comment">// 文件：valgrind_test.cpp</span></span></code><code><span leaf=""><span class="code-snippet__meta">#</span><span class="code-snippet__meta"><span class="code-snippet__keyword">include</span></span><span class="code-snippet__meta">&nbsp;</span><span class="code-snippet__meta"><span class="code-snippet__string">&lt;iostream&gt;</span></span></span></code><code><span leaf=""><span class="code-snippet__meta">#</span><span class="code-snippet__meta"><span class="code-snippet__keyword">include</span></span><span class="code-snippet__meta">&nbsp;</span><span class="code-snippet__meta"><span class="code-snippet__string">&lt;cstdlib&gt;</span></span></span></code><code><span leaf=""><span class="code-snippet__keyword">using</span>&nbsp;<span class="code-snippet__keyword">namespace</span>&nbsp;std;</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__comment">// 一个有内存泄漏的程序</span></span></code><code><span leaf=""><span class="code-snippet__function"><span class="code-snippet__type">void</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">leaky_function</span></span><span class="code-snippet__function"><span class="code-snippet__params">()</span></span><span class="code-snippet__function">&nbsp;</span>{</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__type">int</span>* p =&nbsp;<span class="code-snippet__keyword">new</span>&nbsp;<span class="code-snippet__type">int</span>[<span class="code-snippet__number">100</span>];</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 忘记 delete[] p</span></span></code><code><span leaf="">}</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__function"><span class="code-snippet__type">void</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">use_uninitialized</span></span><span class="code-snippet__function"><span class="code-snippet__params">()</span></span><span class="code-snippet__function">&nbsp;</span>{</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__type">int</span>* p = (<span class="code-snippet__type">int</span>*)<span class="code-snippet__built_in">malloc</span>(<span class="code-snippet__built_in">sizeof</span>(<span class="code-snippet__type">int</span>));</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// 未初始化就使用</span></span></code><code><span leaf="">&nbsp; &nbsp; cout &lt;&lt; *p &lt;&lt; endl; &nbsp;<span class="code-snippet__comment">// 使用未初始化的值</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__built_in">free</span>(p);</span></code><code><span leaf="">}</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__function"><span class="code-snippet__type">void</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">double_free</span></span><span class="code-snippet__function"><span class="code-snippet__params">()</span></span><span class="code-snippet__function">&nbsp;</span>{</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__type">int</span>* p =&nbsp;<span class="code-snippet__keyword">new</span>&nbsp;<span class="code-snippet__built_in">int</span>(<span class="code-snippet__number">10</span>);</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">delete</span>&nbsp;p;</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">delete</span>&nbsp;p; &nbsp;<span class="code-snippet__comment">// 重复释放</span></span></code><code><span leaf="">}</span></code><code><span leaf=""><br  /></span></code><code><span leaf=""><span class="code-snippet__function"><span class="code-snippet__type">int</span></span><span class="code-snippet__function">&nbsp;</span><span class="code-snippet__function"><span class="code-snippet__title">main</span></span><span class="code-snippet__function"><span class="code-snippet__params">()</span></span><span class="code-snippet__function">&nbsp;</span>{</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__built_in">leaky_function</span>();</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__built_in">use_uninitialized</span>();</span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__comment">// double_free(); &nbsp;// 取消注释会触发错误</span></span></code><code><span leaf="">&nbsp; &nbsp;&nbsp;<span class="code-snippet__keyword">return</span>&nbsp;<span class="code-snippet__number">0</span>;</span></code><code><span leaf="">}</span></code></pre>
+</section>
+<h2 style="font-style: normal;font-variant-ligatures: normal;font-variant-caps: normal;font-family: quote-cjk-patch, Inter, system-ui, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, Oxygen, Ubuntu, Cantarell, &quot;Open Sans&quot;, &quot;Helvetica Neue&quot;, sans-serif;margin: 32px 0px 16px;color: rgb(15, 17, 21);letter-spacing: normal;orphans: 2;text-align: start;text-indent: 0px;text-transform: none;widows: 2;word-spacing: 0px;-webkit-text-stroke-width: 0px;white-space: normal;background-color: rgb(255, 255, 255);text-decoration-thickness: initial;text-decoration-style: initial;text-decoration-color: initial;" data-pm-slice="0 0 []"><span leaf="">五、快速参考卡片</span></h2>
+<p class="js_pay_preview_filter"><mp-pay-preview-filter data-offset="28"></mp-pay-preview-filter></p>
+<p><!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/2026/11/15/gh-hot-b30/">开源语音克隆工具：配音、克隆、视频转译全部免费不限量</a></li>
+<li><a href="https://www.pingquan.vip/2026/11/15/gh-hot-b29/">腾讯 WeKnora 0.8.0：让 AI 知识库真的能干活能落地</a></li>
+<li><a href="https://www.pingquan.vip/2026/11/15/gh-hot-b28/">EyeWeapon 1.4.0 发布：局域网离线也能远程控制设备</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/2026/05/31/c%e5%86%85%e5%ad%98-%e5%86%85%e5%ad%98%e6%b3%84%e9%9c%b2-%e5%85%b1%e4%ba%ab%e6%8c%87%e9%92%88/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/2022/11/10/c%e5%86%85%e5%ad%98-%e5%86%85%e5%ad%98%e6%b3%84%e9%9c%b2-%e5%85%b1%e4%ba%ab%e6%8c%87%e9%92%88/" title="c++内存 | 内存泄露 | 共享指针" target="_blank" rel="external">https://www.pingquan.vip/2022/11/10/c%e5%86%85%e5%ad%98-%e5%86%85%e5%ad%98%e6%b3%84%e9%9c%b2-%e5%85%b1%e4%ba%ab%e6%8c%87%e9%92%88/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/1560/">/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/1560/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/230378/" title="182 款开源游戏源码库：别再瞎找，教你挑对、编译跑通"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/645/" title="147K star | 全网顶流提示词库｜prompts.chat 全场景 AI 提示词合集"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+</body>
+</html>

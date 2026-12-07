@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>拆解 C++ 编译全过程，洞悉代码底层逻辑 | 麒麟科技</title>
+  <meta name="description" content="在Linux系统下使用gcc编译程序时只须简单的命令：">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="拆解 C++ 编译全过程，洞悉代码底层逻辑">
+  <meta property="og:url" content="https://www.pingquan.vip/2025/10/26/%e6%8b%86%e8%a7%a3-c-%e7%bc%96%e8%af%91%e5%85%a8%e8%bf%87%e7%a8%8b%ef%bc%8c%e6%b4%9e%e6%82%89%e4%bb%a3%e7%a0%81%e5%ba%95%e5%b1%82%e9%80%bb%e8%be%91/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="在Linux系统下使用gcc编译程序时只须简单的命令：">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/2025/10/26/%e6%8b%86%e8%a7%a3-c-%e7%bc%96%e8%af%91%e5%85%a8%e8%bf%87%e7%a8%8b%ef%bc%8c%e6%b4%9e%e6%82%89%e4%bb%a3%e7%a0%81%e5%ba%95%e5%b1%82%e9%80%bb%e8%be%91/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { margin: 0 -1%; }
+    .gh-grid:after { content: ""; display: table; clear: both; }
+    .gh-card {
+      float: left; width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 150px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt { flex: 1; margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.75; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-pager { margin-top: 28px; }
+    .gh-pager .bar-right { color: #8b9a96; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { float: none; width: auto; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { width: 48%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/08/a82f2a8d6f1745299df216b52ae3666c.jpg">
+  <meta property="article:published_time" content="2025-10-26T09:00:00">
+  <meta property="article:modified_time" content="2026-10-17T14:43:47">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="C++">
+  <meta property="article:tag" content="github热门推荐">
+  <meta property="article:tag" content="编译">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/08/a82f2a8d6f1745299df216b52ae3666c.jpg">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://github.com/cofess" target="_blank">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm">昵称</h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md">Web Developer &amp; Designer</h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><i class="icon icon-map-marker"></i> beijing, China</small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-914" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name">拆解 C++ 编译全过程，洞悉代码底层逻辑</h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/2025/10/26/%e6%8b%86%e8%a7%a3-c-%e7%bc%96%e8%af%91%e5%85%a8%e8%bf%87%e7%a8%8b%ef%bc%8c%e6%b4%9e%e6%82%89%e4%bb%a3%e7%a0%81%e5%ba%95%e5%b1%82%e9%80%bb%e8%be%91/" target="_blank">
+            <time datetime="2025-10-26T09:00:00" itemprop="datePublished">2025-10-26</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e6%8e%a8%e8%8d%90/" target="_blank">热门精选</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e6%8e%a8%e8%8d%90/github%e7%83%ad%e9%97%a8%e6%8e%a8%e8%8d%90/" target="_blank">github热门推荐</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e6%8e%a8%e8%8d%90/github%e7%83%ad%e9%97%a8%e6%8e%a8%e8%8d%90/wenzhang/" target="_blank">文章</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/github%e7%83%ad%e9%97%a8%e6%8e%a8%e8%8d%90/" rel="tag" target="_blank">github热门推荐</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%96%e8%af%91/" rel="tag" target="_blank">编译</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/2025/10/26/%e6%8b%86%e8%a7%a3-c-%e7%bc%96%e8%af%91%e5%85%a8%e8%bf%87%e7%a8%8b%ef%bc%8c%e6%b4%9e%e6%82%89%e4%bb%a3%e7%a0%81%e5%ba%95%e5%b1%82%e9%80%bb%e8%be%91/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/2025/10/26/%e6%8b%86%e8%a7%a3-c-%e7%bc%96%e8%af%91%e5%85%a8%e8%bf%87%e7%a8%8b%ef%bc%8c%e6%b4%9e%e6%82%89%e4%bb%a3%e7%a0%81%e5%ba%95%e5%b1%82%e9%80%bb%e8%be%91/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/2025/10/26/%e6%8b%86%e8%a7%a3-c-%e7%bc%96%e8%af%91%e5%85%a8%e8%bf%87%e7%a8%8b%ef%bc%8c%e6%b4%9e%e6%82%89%e4%bb%a3%e7%a0%81%e5%ba%95%e5%b1%82%e9%80%bb%e8%be%91/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <section><span leaf="">为什么要了解编译过程：&nbsp;</span></section>
+<ul style="list-style-type: disc;" class="list-paddingleft-1">
+<li style="color: rgb(31, 35, 41);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">知道编译如何生成</span><strong style="color: rgb(31, 35, 41);font: 700 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 700;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">符号表</span></strong><span leaf="">，才能手动提取类名、函数名</span></section>
+</li>
+<li style="color: rgb(31, 35, 41);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">理解</span><strong style="color: rgb(31, 35, 41);font: 700 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 700;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">内存布局</span></strong><span leaf="">，才能动态访问成员变量</span></section>
+</li>
+<li style="color: rgb(31, 35, 41);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">掌握</span><strong style="color: rgb(31, 35, 41);font: 700 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 700;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">类型信息（RTTI / 编译期类型）</span></strong><span leaf="">，才能实现类型判断与匹配</span></section>
+</li>
+<li style="color: rgb(31, 35, 41);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">明白</span><strong style="color: rgb(31, 35, 41);font: 700 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 700;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">函数调用 convention</span></strong><span leaf="">，才能动态调用任意函数</span></section>
+</li>
+<li style="color: rgb(31, 35, 41);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">利用编译期宏、模板、</span><code style="color: rgb(31, 35, 41);font: 16px / 24px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, &quot;Liberation Mono&quot;, &quot;Courier New&quot;, monospace;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">__FILE__</span></code><span leaf="">/</span><code style="color: rgb(31, 35, 41);font: 16px / 24px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, &quot;Liberation Mono&quot;, &quot;Courier New&quot;, monospace;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">__LINE__</span></code><span leaf="">，可自动注册类与方法</span></section>
+</li>
+<li style="color: rgb(31, 35, 41);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">理解链接过程，才能实现</span><strong style="color: rgb(31, 35, 41);font: 700 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 700;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">动态加载、插件化、热更</span></strong></section>
+</li>
+<li style="color: rgb(31, 35, 41);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">编译期元编程（consteval + 模板）= C++ 的</span><strong style="color: rgb(31, 35, 41);font: 700 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 700;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">无开销反射</span></strong></section>
+</li>
+<li style="color: rgb(31, 35, 41);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">最终能自己实现：</span><strong style="color: rgb(31, 35, 41);font: 700 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 700;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">动态创建对象、调用方法、获取字段、序列化</span></strong></section>
+</li>
+</ul>
+<h3 style="color: rgb(31, 35, 41);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">一句话总结: 懂编译 = 拥有操控 C++ 类型与结构的上帝视角，能实现 Java 反射级别的动态能力。</span></h3>
+<section><span leaf=""><br  /></span></section>
+<section><span leaf=""><span textstyle="" style="font-weight: bold;">一 C/C++ 程序编译链接全过程图解版</span></span></section>
+<p data-pm-slice="0 0 []"><span style="color: rgb(73, 73, 73);"><span leaf="">在Linux系统下使用gcc编译程序时只须简单的命令：</span></span></p>
+<section class="code-snippet__fix code-snippet__js">
+<ul class="code-snippet__line-index code-snippet__js">
+<li></li>
+<li></li>
+<li></li>
+</ul>
+<pre class="code-snippet__js" data-lang="shell"><code><span leaf=""><span class="code-snippet__meta">$</span>gcc hello.c &nbsp;</span></code><code><span leaf=""><span class="code-snippet__meta">$</span>/a.out</span></code><code><span leaf="">Hello word</span></code></pre>
+</section>
+<p><span style="font-family: SimHei, STHeiti;font-size: 15px;color: rgb(73, 73, 73);"><span leaf="">&nbsp;&nbsp;</span></span><span style="color: rgb(73, 73, 73);"><span leaf="">不管哪种编辑器，以上过程可分为4个步骤，分别是预编译（Prepressing）、编译（Compilation）、汇编（Assembly）、链接（Linking）</span></span></p>
+<section><span leaf=""><br  /></span></section>
+<section style="text-align: center;" nodeleaf=""><img data-src="https://www.pingquan.vip/wp-content/uploads/2026/08/e766ab8071a34584a23be265db3d4778.png" class="rich_pages wxw-img" data-ratio="0.5611111111111111" data-s="300,640" data-type="png" data-w="1080" type="block" data-imgfileid="100000556" data-aistatus="1"   src="https://www.pingquan.vip/wp-content/uploads/2026/08/e766ab8071a34584a23be265db3d4778.png" / loading="lazy" decoding="async" alt="拆解 C++ 编译全过程，洞悉代码底层逻辑"></section>
+<section><span leaf=""><span textstyle="" style="font-weight: bold;">文件格式演变：</span></span><code style="color: rgb(31, 35, 41);font: 16px / 24px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, &quot;Liberation Mono&quot;, &quot;Courier New&quot;, monospace;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" data-pm-slice="0 0 []"><span leaf=""><span textstyle="" style="font-weight: bold;">.c</span></span></code><span leaf=""><span textstyle="" style="font-weight: bold;">&nbsp;→&nbsp;</span></span><code style="color: rgb(31, 35, 41);font: 16px / 24px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, &quot;Liberation Mono&quot;, &quot;Courier New&quot;, monospace;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf=""><span textstyle="" style="font-weight: bold;">.i</span></span></code><span leaf=""><span textstyle="" style="font-weight: bold;">&nbsp;→&nbsp;</span></span><code style="color: rgb(31, 35, 41);font: 16px / 24px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, &quot;Liberation Mono&quot;, &quot;Courier New&quot;, monospace;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf=""><span textstyle="" style="font-weight: bold;">.s</span></span></code><span leaf=""><span textstyle="" style="font-weight: bold;">&nbsp;→&nbsp;</span></span><code style="color: rgb(31, 35, 41);font: 16px / 24px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, &quot;Liberation Mono&quot;, &quot;Courier New&quot;, monospace;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf=""><span textstyle="" style="font-weight: bold;">.o</span></span></code><span leaf=""><span textstyle="" style="font-weight: bold;">&nbsp;→ 可执行文件</span></span></section>
+<section><span leaf=""><br  /></span></section>
+<h2 style="color: rgb(31, 35, 41);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" data-pm-slice="0 0 []"><span leaf=""><span textstyle="" style="font-weight: bold;">二、四大阶段分步拆解</span></span></h2>
+<h3 style="color: rgb(31, 35, 41);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf=""><span textstyle="" style="font-weight: bold;">1. 预处理阶段</span></span></h3>
+<p><strong style="color: rgb(31, 35, 41);font: 700 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 700;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">核心职责</span></strong><span leaf="">：处理&nbsp;<a class="wx_topic_link" topic-id="mpjkifeh-b4ojju" style="color: #576B95 !important;" data-topic="1" data-recommend="">#开头指令</a>，规整原始代码</span></p>
+<ul style="color: rgb(31, 35, 41);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(31, 35, 41);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">展开</span><code style="color: rgb(31, 35, 41);font: 16px / 24px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, &quot;Liberation Mono&quot;, &quot;Courier New&quot;, monospace;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf=""><a class="wx_topic_link" topic-id="mpjkifeh-dizsoh" style="color: #576B95 !important;" data-topic="1" data-recommend="">#include</a></span></code><span leaf="">引入的头文件</span></section>
+</li>
+<li style="color: rgb(31, 35, 41);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">替换</span><code style="color: rgb(31, 35, 41);font: 16px / 24px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, &quot;Liberation Mono&quot;, &quot;Courier New&quot;, monospace;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf=""><a class="wx_topic_link" topic-id="mpjkifeh-lspo6e" style="color: #576B95 !important;" data-topic="1" data-recommend="">#define</a></span></code><span leaf="">宏定义内容</span></section>
+</li>
+<li style="color: rgb(31, 35, 41);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">剔除代码注释，处理条件编译</span></section>
+</li>
+<li style="color: rgb(31, 35, 41);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">标注行号，用于报错定位</span></section>
+</li>
+</ul>
+<p><span leaf="">执行命令</span></p>
+<section class="code-snippet__fix code-snippet__js">
+<ul class="code-snippet__line-index code-snippet__js">
+<li></li>
+</ul>
+<pre class="code-snippet__js" data-lang="css" data-no-enhance="1"><code><span leaf="">gcc -E&nbsp;<span class="code-snippet__selector-tag">main</span><span class="code-snippet__selector-class">.c</span>&nbsp;-o&nbsp;<span class="code-snippet__selector-tag">main</span><span class="code-snippet__selector-class">.i</span></span></code></pre>
+</section>
+<p data-pm-slice="0 0 []"><span leaf="">产出：纯净无冗余的预处理文本文件</span><code style="color: rgb(31, 35, 41);font: 16px / 24px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, &quot;Liberation Mono&quot;, &quot;Courier New&quot;, monospace;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">.i</span></code></p>
+<h3 style="color: rgb(31, 35, 41);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">2. 编译优化阶段</span></h3>
+<p><strong style="color: rgb(31, 35, 41);font: 700 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 700;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">核心职责</span></strong><span leaf="">：高级语言转汇编指令依次执行四层分析：词法拆分→语法校验→语义判断→代码优化剔除冗余逻辑，精简运算表达式，最终生成汇编代码</span></p>
+<p><span leaf="">执行命令</span></p>
+<section class="code-snippet__fix code-snippet__js">
+<ul class="code-snippet__line-index code-snippet__js">
+<li></li>
+</ul>
+<pre class="code-snippet__js" data-lang="css" data-no-enhance="1"><code><span leaf="">gcc -S&nbsp;<span class="code-snippet__selector-tag">main</span><span class="code-snippet__selector-class">.i</span>&nbsp;-o&nbsp;<span class="code-snippet__selector-tag">main</span><span class="code-snippet__selector-class">.s</span></span></code></pre>
+</section>
+<p data-pm-slice="0 0 []"><span leaf="">产出：汇编指令文件</span><code style="color: rgb(31, 35, 41);font: 16px / 24px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, &quot;Liberation Mono&quot;, &quot;Courier New&quot;, monospace;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">.s</span></code></p>
+<p data-pm-slice="0 0 []"><span style="font-family: SimHei, STHeiti;font-size: 18px;color: rgb(73, 73, 73);"><span leaf=""><span textstyle="" style="font-size: 18px;font-weight: bold;">编译器职责</span></span></span></p>
+<ul style="list-style-type: disc;" class="list-paddingleft-1">
+<li>
+<h3 style="color: rgb(31, 35, 41);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" data-pm-slice="0 0 []"><span leaf="">词法分析: 把</span><strong style="color: rgb(31, 35, 41);font: 700 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 700;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">字符流</span></strong><span leaf="">切成</span><strong style="color: rgb(31, 35, 41);font: 700 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 700;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">记号（Token）</span></strong><span leaf="">，如关键字、标识符、符号、常量，并存入符号表。</span><strong style="color: rgb(31, 35, 41);font: 700 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 700;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">作用：认字。</span></strong></h3>
+</li>
+<li>
+<h3 style="color: rgb(31, 35, 41);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">&nbsp;语法分析: 把记号按语法规则拼成</span><strong style="color: rgb(31, 35, 41);font: 700 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 700;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">语法树</span></strong><span leaf="">，确定运算符优先级与结构。</span><strong style="color: rgb(31, 35, 41);font: 700 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 700;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">作用：造句。</span></strong></h3>
+</li>
+<li>
+<h3 style="color: rgb(31, 35, 41);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">&nbsp;语义分析：检查类型匹配、类型转换，给语法树打上</span><strong style="color: rgb(31, 35, 41);font: 700 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 700;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">类型标签</span></strong><span leaf="">。</span><strong style="color: rgb(31, 35, 41);font: 700 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 700;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">作用：判对错、补转换。</span></strong></h3>
+</li>
+<li>
+<h3 style="color: rgb(31, 35, 41);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">&nbsp;生成中间代码 &amp; 目标代码: 先生成跨平台</span><strong style="color: rgb(31, 35, 41);font: 700 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 700;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">中间代码</span></strong><span leaf="">，再转成机器码，最后做指令优化。</span><strong style="color: rgb(31, 35, 41);font: 700 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 700;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">作用：转成机器能跑的代码。</span></strong></h3>
+</li>
+</ul>
+<p data-pm-slice="0 0 []"><code style="color: rgb(31, 35, 41);font: 16px / 24px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, &quot;Liberation Mono&quot;, &quot;Courier New&quot;, monospace;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf=""><br  /></span></code></p>
+<h3 style="color: rgb(31, 35, 41);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">3. 汇编阶段</span></h3>
+<p><strong style="color: rgb(31, 35, 41);font: 700 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 700;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">核心职责</span></strong><span leaf="">：汇编转二进制机器码将汇编语句逐条翻译为 CPU 可识别的 0/1 二进制指令，生成带符号信息的目标文件此时文件具备机器码，但无法独立运行</span></p>
+</p>
+<p><span leaf="">执行命令</span></p>
+<section class="code-snippet__fix code-snippet__js">
+<ul class="code-snippet__line-index code-snippet__js">
+<li></li>
+</ul>
+<pre class="code-snippet__js" data-lang="css" data-no-enhance="1"><code><span leaf="">gcc -c&nbsp;<span class="code-snippet__selector-tag">main</span><span class="code-snippet__selector-class">.s</span>&nbsp;-o&nbsp;<span class="code-snippet__selector-tag">main</span><span class="code-snippet__selector-class">.o</span></span></code></pre>
+</section>
+<p data-pm-slice="0 0 []"><span leaf="">产出：目标文件</span><code style="color: rgb(31, 35, 41);font: 16px / 24px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, &quot;Liberation Mono&quot;, &quot;Courier New&quot;, monospace;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">.o</span></code></p>
+<h3 style="color: rgb(31, 35, 41);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">4. 链接阶段</span></h3>
+<p><strong style="color: rgb(31, 35, 41);font: 700 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 700;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">核心职责</span></strong><span leaf="">：整合模块与库，组装完整程序解决跨文件函数调用、系统库函数引用问题，统一分配内存地址合并多个目标文件、依赖库，修正虚拟偏移地址，生成最终可运行程序</span></p>
+<p data-pm-slice="0 0 []"><span style="font-weight: bold;color: rgb(73, 73, 73);"><span leaf="">静态链接：&nbsp;</span></span><span style="color: rgb(73, 73, 73);"><span leaf="">指在编译阶段直接把静态库加入到可执行文件中去，这样可执行文件会比较大。</span></span></p>
+<p><span style="font-weight: bold;color: rgb(73, 73, 73);"><span leaf="">动态链接:&nbsp;</span></span><span style="color: rgb(73, 73, 73);"><span leaf="">指链接阶段仅仅只加入一些描述信息，而程序执行时再从系统中把相应动态库加载到内存中去。</span></span></p>
+<p><span leaf=""><br  /></span></p>
+<p><span leaf="">执行命令</span></p>
+<section class="code-snippet__fix code-snippet__js">
+<ul class="code-snippet__line-index code-snippet__js">
+<li></li>
+</ul>
+<pre class="code-snippet__js" data-lang="css" data-no-enhance="1"><code><span leaf="">gcc&nbsp;<span class="code-snippet__selector-tag">main</span><span class="code-snippet__selector-class">.o</span>&nbsp;-o&nbsp;<span class="code-snippet__selector-tag">main</span></span></code></pre>
+</section>
+<section><span leaf="">一键全流程编译命令</span></section>
+<section class="code-snippet__fix code-snippet__js">
+<ul class="code-snippet__line-index code-snippet__js">
+<li></li>
+</ul>
+<pre class="code-snippet__js" data-lang="css" data-no-enhance="1"><code><span leaf="">gcc&nbsp;<span class="code-snippet__selector-tag">main</span><span class="code-snippet__selector-class">.c</span>&nbsp;-o&nbsp;<span class="code-snippet__selector-tag">main</span></span></code></pre>
+</section>
+<section><span leaf=""><br  /></span></section>
+<section><span leaf="">三、两种链接方式对比图示</span></section>
+<section style="text-align: center;" nodeleaf=""><img data-src="https://www.pingquan.vip/wp-content/uploads/2026/08/07211435a828428ab0b19cd88dd439b6.png" class="rich_pages wxw-img" data-ratio="0.5611111111111111" data-s="300,640" data-type="png" data-w="1080" type="block" data-imgfileid="100000558" data-aistatus="1"   src="https://www.pingquan.vip/wp-content/uploads/2026/08/07211435a828428ab0b19cd88dd439b6.png" / loading="lazy" decoding="async" alt="拆解 C++ 编译全过程，洞悉代码底层逻辑"></section>
+<table>
+<thead>
+<tr>
+<th>
+<section><span leaf="">对比项</span></section>
+</th>
+<th>
+<section><span leaf="">静态链接</span></section>
+</th>
+<th>
+<section><span leaf="">动态链接</span></section>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<section><span leaf="">存储形式</span></section>
+</td>
+<td>
+<section><span leaf="">库代码内嵌程序</span></section>
+</td>
+<td>
+<section><span leaf="">仅留存引用信息</span></section>
+</td>
+</tr>
+<tr>
+<td>
+<section><span leaf="">程序体积</span></section>
+</td>
+<td>
+<section><span leaf="">偏大</span></section>
+</td>
+<td>
+<section><span leaf="">小巧精简</span></section>
+</td>
+</tr>
+<tr>
+<td>
+<section><span leaf="">运行速度</span></section>
+</td>
+<td>
+<section><span leaf="">加载快，执行效率高</span></section>
+</td>
+<td>
+<section><span leaf="">运行加载库，略有损耗</span></section>
+</td>
+</tr>
+<tr>
+<td>
+<section><span leaf="">版本更新</span></section>
+</td>
+<td>
+<section><span leaf="">库改动需重新编译链接</span></section>
+</td>
+<td>
+<section><span leaf="">替换库文件即可，无需重编</span></section>
+</td>
+</tr>
+<tr>
+<td>
+<section><span leaf="">依赖特性</span></section>
+</td>
+<td>
+<section><span leaf="">独立无外部依赖</span></section>
+</td>
+<td>
+<section><span leaf="">运行环境必须存在对应库</span></section>
+</td>
+</tr>
+<tr>
+<td>
+<section><span leaf="">资源占用</span></section>
+</td>
+<td>
+<section><span leaf="">多程序重复占用空间</span></section>
+</td>
+<td>
+<section><span leaf="">多程序共享一份库，节省内存</span></section>
+</td>
+</tr>
+</tbody>
+</table>
+<section><span leaf="" data-remoteid="" data-asynid="" src="" data-src="" align="" alt="" border="" class="rich_pages wxw-img" data-ratio="" data-s="300,640" data-type="png" data-w="" aria-label="" aria-braillelabel="" aria-description="" height="" hspace="" ismap="" opacity="" sizes="" style="" title="" type="block" usemap="" vspace="" width="" data-width="" data-height="" data-croporisrc="" data-cropx1="" data-cropx2="" data-cropy1="" data-cropy2="" data-cropselx1="" data-cropselx2="" data-cropsely1="" data-cropsely2="" data-backw="" data-backh="" data-copyright="" data-oversubscription-url="" data-before-oversubscription-url="" data-galleryid="" data-gallerysupplier="" data-cardimg="" data-fileid="" data-imgfileid="100000557" data-positionback="" data-imgqrcoded="" data-imgid="" data-upload="" data-fromlib="" data-aiimageid="" data-aiimagesource="" data-cacheurl="" data-aistatus="1" data-retry=""><br  /></span></section>
+</p>
+<section><span leaf="">四、程序运行内存分段示意图</span></section>
+<section class="code-snippet__fix code-snippet__js">
+<ul class="code-snippet__line-index code-snippet__js">
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+<li></li>
+</ul>
+<pre class="code-snippet__js" data-lang="cpp"><code><span leaf="">程序运行内存空间</span></code><code><span leaf="">├─ .text 代码段 &nbsp;只读，存放执行指令</span></code><code><span leaf="">├─ .data 数据段 &nbsp;存放已初始化全局、静态变量</span></code><code><span leaf="">├─ .bss &nbsp;未初始化全局变量区</span></code><code><span leaf="">├─ .rodata 常量区 字符串、<span class="code-snippet__type">const</span>常量</span></code><code><span leaf="">├─ stack 栈区 局部变量、函数参数，自动回收</span></code><code><span leaf="">└─ heap &nbsp;堆区 手动申请释放，动态内存</span></code></pre>
+</section>
+<section><span leaf=""><img data-src="https://www.pingquan.vip/wp-content/uploads/2026/08/acd77cc9e35b4b62983c763285ab1a7c.png" class="rich_pages wxw-img" data-ratio="1.7798045602605863" data-s="300,640" data-type="png" data-w="1535" style="width:459px;height:817px;" type="block" data-imgfileid="100000561" data-aistatus="1"   src="https://www.pingquan.vip/wp-content/uploads/2026/08/acd77cc9e35b4b62983c763285ab1a7c.png" / loading="lazy" decoding="async" alt="拆解 C++ 编译全过程，洞悉代码底层逻辑"></span></section>
+<section><span leaf=""><br  /></span></section>
+<section><span leaf="">五、操作命令速查表</span></section>
+</p>
+<table>
+<thead>
+<tr>
+<th>
+<section><span leaf="">阶段</span></section>
+</th>
+<th>
+<section><span leaf="">执行指令</span></section>
+</th>
+<th>
+<section><span leaf="">生成文件</span></section>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<section><span leaf="">预处理</span></section>
+</td>
+<td>
+<section><span leaf="">gcc -E 源文件 -o 输出.i</span></section>
+</td>
+<td>
+<section><span leaf="">.i</span></section>
+</td>
+</tr>
+<tr>
+<td>
+<section><span leaf="">编译</span></section>
+</td>
+<td>
+<section><span leaf="">gcc -S 预处理文件 -o 输出.s</span></section>
+</td>
+<td>
+<section><span leaf="">.s</span></section>
+</td>
+</tr>
+<tr>
+<td>
+<section><span leaf="">汇编</span></section>
+</td>
+<td>
+<section><span leaf="">gcc -c 汇编文件 -o 输出.o</span></section>
+</td>
+<td>
+<section><span leaf="">.o</span></section>
+</td>
+</tr>
+<tr>
+<td>
+<section><span leaf="">链接</span></section>
+</td>
+<td>
+<section><span leaf="">gcc 目标文件 -o 可执行程序</span></section>
+</td>
+<td>
+<section><span leaf="">可执行文件</span></section>
+</td>
+</tr>
+<tr>
+<td>
+<section><span leaf="">一键编译</span></section>
+</td>
+<td>
+<section><span leaf="">gcc 源文件 -o 程序名</span></section>
+</td>
+<td>
+<section><span leaf="">可执行文件</span></section>
+</td>
+</tr>
+</tbody>
+</table>
+<section><span leaf="" data-remoteid="" data-asynid="" src="" data-src="" align="" alt="" border="" class="rich_pages wxw-img" data-ratio="" data-s="300,640" data-type="png" data-w="" aria-label="" aria-braillelabel="" aria-description="" height="" hspace="" ismap="" opacity="" sizes="" style="" title="" type="block" usemap="" vspace="" width="" data-width="" data-height="" data-croporisrc="" data-cropx1="" data-cropx2="" data-cropy1="" data-cropy2="" data-cropselx1="" data-cropselx2="" data-cropsely1="" data-cropsely2="" data-backw="" data-backh="" data-copyright="" data-oversubscription-url="" data-before-oversubscription-url="" data-galleryid="" data-gallerysupplier="" data-cardimg="" data-fileid="" data-imgfileid="100000557" data-positionback="" data-imgqrcoded="" data-imgid="" data-upload="" data-fromlib="" data-aiimageid="" data-aiimagesource="" data-cacheurl="" data-aistatus="1" data-retry=""><br  /></span></section>
+<p class="js_pay_preview_filter"><mp-pay-preview-filter data-offset="57"></mp-pay-preview-filter></p>
+<p><!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/2026/11/15/gh-hot-b30/">开源语音克隆工具：配音、克隆、视频转译全部免费不限量</a></li>
+<li><a href="https://www.pingquan.vip/2026/11/15/gh-hot-b29/">腾讯 WeKnora 0.8.0：让 AI 知识库真的能干活能落地</a></li>
+<li><a href="https://www.pingquan.vip/2026/11/15/gh-hot-b28/">EyeWeapon 1.4.0 发布：局域网离线也能远程控制设备</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/2026/05/24/%e6%8b%86%e8%a7%a3-c-%e7%bc%96%e8%af%91%e5%85%a8%e8%bf%87%e7%a8%8b%ef%bc%8c%e6%b4%9e%e6%82%89%e4%bb%a3%e7%a0%81%e5%ba%95%e5%b1%82%e9%80%bb%e8%be%91/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/2025/10/26/%e6%8b%86%e8%a7%a3-c-%e7%bc%96%e8%af%91%e5%85%a8%e8%bf%87%e7%a8%8b%ef%bc%8c%e6%b4%9e%e6%82%89%e4%bb%a3%e7%a0%81%e5%ba%95%e5%b1%82%e9%80%bb%e8%be%91/" title="拆解 C++ 编译全过程，洞悉代码底层逻辑" target="_blank" rel="external">https://www.pingquan.vip/2025/10/26/%e6%8b%86%e8%a7%a3-c-%e7%bc%96%e8%af%91%e5%85%a8%e8%bf%87%e7%a8%8b%ef%bc%8c%e6%b4%9e%e6%82%89%e4%bb%a3%e7%a0%81%e5%ba%95%e5%b1%82%e9%80%bb%e8%be%91/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/914/">/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/914/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/422/" title="18K 星开源爆款！Gemini-Voyager 超强 AI 全能客户端，玩转谷歌全系大模型"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/963/" title="别让你的 OpenClaw 吃灰！这 8 个「神级技能包」，让 AI 从空壳打工人，秒变你的专属生产力外挂"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+</body>
+</html>

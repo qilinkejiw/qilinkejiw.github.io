@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>一份 JSON 跑遍所有 Agent 框架，Open Envelope 正在打破 LangGraph/CrewAI/AutoGen 锁死困境 | 麒麟科技</title>
+  <meta name="description" content="你有没有遇过这种窒息场景：熬一周在 LangGraph 搭建完多智能体协作流程，老板一句 “换成 CrewAI”，整套逻辑几乎要推倒重写；接手外包项目，对方基于 AutoGen 开发的 Agent 团队完全无法复用。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="一份 JSON 跑遍所有 Agent 框架，Open Envelope 正在打破 LangGraph/CrewAI/AutoGen 锁死困境">
+  <meta property="og:url" content="https://www.pingquan.vip/2026/08/10/%e4%b8%80%e4%bb%bd-json-%e8%b7%91%e9%81%8d%e6%89%80%e6%9c%89-agent-%e6%a1%86%e6%9e%b6%ef%bc%8copen-envelope-%e6%ad%a3%e5%9c%a8%e6%89%93%e7%a0%b4-langgraph-crewai-autogen-%e9%94%81%e6%ad%bb%e5%9b%b0/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="你有没有遇过这种窒息场景：熬一周在 LangGraph 搭建完多智能体协作流程，老板一句 “换成 CrewAI”，整套逻辑几乎要推倒重写；接手外包项目，对方基于 AutoGen 开发的 Agent 团队完全无法复用。">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/2026/08/10/%e4%b8%80%e4%bb%bd-json-%e8%b7%91%e9%81%8d%e6%89%80%e6%9c%89-agent-%e6%a1%86%e6%9e%b6%ef%bc%8copen-envelope-%e6%ad%a3%e5%9c%a8%e6%89%93%e7%a0%b4-langgraph-crewai-autogen-%e9%94%81%e6%ad%bb%e5%9b%b0/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { margin: 0 -1%; }
+    .gh-grid:after { content: ""; display: table; clear: both; }
+    .gh-card {
+      float: left; width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 150px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt { flex: 1; margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.75; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-pager { margin-top: 28px; }
+    .gh-pager .bar-right { color: #8b9a96; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { float: none; width: auto; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { width: 48%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/08/0b037cf49d85489990de56fd46c4f38b.jpg">
+  <meta property="article:published_time" content="2026-08-10T09:00:00">
+  <meta property="article:modified_time" content="2026-08-22T09:47:30">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="Agent">
+  <meta property="article:tag" content="github热门推荐">
+  <meta property="article:tag" content="JSON">
+  <meta property="article:tag" content="LangGraph">
+  <meta property="article:tag" content="框架">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/08/0b037cf49d85489990de56fd46c4f38b.jpg">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://github.com/cofess" target="_blank">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm">昵称</h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md">Web Developer &amp; Designer</h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><i class="icon icon-map-marker"></i> beijing, China</small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-876" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name">一份 JSON 跑遍所有 Agent 框架，Open Envelope 正在打破 LangGraph/CrewAI/AutoGen 锁死困境</h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/2026/08/10/%e4%b8%80%e4%bb%bd-json-%e8%b7%91%e9%81%8d%e6%89%80%e6%9c%89-agent-%e6%a1%86%e6%9e%b6%ef%bc%8copen-envelope-%e6%ad%a3%e5%9c%a8%e6%89%93%e7%a0%b4-langgraph-crewai-autogen-%e9%94%81%e6%ad%bb%e5%9b%b0/" target="_blank">
+            <time datetime="2026-08-10T09:00:00" itemprop="datePublished">2026-08-10</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e6%8e%a8%e8%8d%90/" target="_blank">热门精选</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e6%8e%a8%e8%8d%90/github%e7%83%ad%e9%97%a8%e6%8e%a8%e8%8d%90/" target="_blank">github热门推荐</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e6%8e%a8%e8%8d%90/github%e7%83%ad%e9%97%a8%e6%8e%a8%e8%8d%90/wenzhang/" target="_blank">文章</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/agent/" rel="tag" target="_blank">Agent</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/github%e7%83%ad%e9%97%a8%e6%8e%a8%e8%8d%90/" rel="tag" target="_blank">github热门推荐</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/json/" rel="tag" target="_blank">JSON</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/langgraph/" rel="tag" target="_blank">LangGraph</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%a1%86%e6%9e%b6/" rel="tag" target="_blank">框架</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/2026/08/10/%e4%b8%80%e4%bb%bd-json-%e8%b7%91%e9%81%8d%e6%89%80%e6%9c%89-agent-%e6%a1%86%e6%9e%b6%ef%bc%8copen-envelope-%e6%ad%a3%e5%9c%a8%e6%89%93%e7%a0%b4-langgraph-crewai-autogen-%e9%94%81%e6%ad%bb%e5%9b%b0/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/2026/08/10/%e4%b8%80%e4%bb%bd-json-%e8%b7%91%e9%81%8d%e6%89%80%e6%9c%89-agent-%e6%a1%86%e6%9e%b6%ef%bc%8copen-envelope-%e6%ad%a3%e5%9c%a8%e6%89%93%e7%a0%b4-langgraph-crewai-autogen-%e9%94%81%e6%ad%bb%e5%9b%b0/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/2026/08/10/%e4%b8%80%e4%bb%bd-json-%e8%b7%91%e9%81%8d%e6%89%80%e6%9c%89-agent-%e6%a1%86%e6%9e%b6%ef%bc%8copen-envelope-%e6%ad%a3%e5%9c%a8%e6%89%93%e7%a0%b4-langgraph-crewai-autogen-%e9%94%81%e6%ad%bb%e5%9b%b0/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p data-pm-slice="0 0 []"><span leaf="">你有没有遇过这种窒息场景：熬一周在 LangGraph 搭建完多智能体协作流程，老板一句 “换成 CrewAI”，整套逻辑几乎要推倒重写；接手外包项目，对方基于 AutoGen 开发的 Agent 团队完全无法复用。</span></p>
+<p><span leaf="">当下主流多 Agent 框架各自封闭的专属语法，已经成为开发者最大的枷锁。而全新开源标准&nbsp;</span><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">Open Envelope</span></strong><span leaf="">&nbsp;给出颠覆性解法：仅靠一份统一 JSON 配置文件，就能定义完整 AI Agent 团队，在任意兼容运行时直接执行，彻底告别框架绑定。</span></p>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">一、行业通病：多 Agent 开发陷入 “框架锁死” 困局</span></h2>
+<p><span leaf="">当下三大主流多 Agent 框架，底层设计思路完全割裂，不存在互通性：</span></p>
+<ul style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">LangGraph</span></strong><br />
+<section><span leaf="">：基于状态图节点编排，靠 Python 代码定义工作流、分支逻辑、断点回放</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">CrewAI</span></strong><br />
+<section><span leaf="">：以 “角色团队” 为核心，用类对象声明 Agent 岗位、任务执行顺序</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">AutoGen</span></strong><br />
+<section><span leaf="">：聚焦对话交互，依赖会话代码定义智能体之间的聊天协作规则</span></section>
+</li>
+</ul>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">开发者真实痛点</span></h3>
+<ol style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">迁移成本极高</span></strong><br />
+<section><span leaf="">：更换框架 = 重写全部业务逻辑，Agent 角色、协作流程、权限配置全部无法复用</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">项目资产无法流通</span></strong><br />
+<section><span leaf="">：不同客户、团队使用不同框架，现成 Agent 方案不能跨项目复用</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">学习成本叠加</span></strong><br />
+<section><span leaf="">：开发人员需要同时掌握三套完全不同的 API 与设计范式</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">选型容错率低</span></strong><br />
+<section><span leaf="">：前期选错框架，后期业务扩张后重构代价成倍上涨</span></section>
+</li>
+</ol>
+<p><span leaf="">简单来说：你写的 Agent 代码，从诞生起就被绑定在单一框架里，换平台等于重做。</span></p>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">二、Open Envelope 到底是什么？Agent 界的 Dockerfile</span></h2>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">核心定位</span></h3>
+<p><span leaf="">Open Envelope 是一套</span><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">开源标准化 JSON Schema 规范</span></strong><span leaf="">（开源协议 Apache 2.0），目标实现「Agent 团队定义」与「运行框架」完全解耦。</span></p>
+<p><span leaf="">官方给出精准类比：</span></p>
+<blockquote style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<p><span leaf="">Dockerfile 用来定义容器镜像，脱离具体宿主机；</span><code style="color: rgb(0, 0, 0);font: 16px / 24px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, &quot;Liberation Mono&quot;, &quot;Courier New&quot;, monospace;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">.envelope.json</span></code><span leaf="">用来定义 AI Agent 团队，脱离 LangGraph/CrewAI/AutoGen 等运行时。</span></p>
+</blockquote>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">.envelope.json 一份文件搞定全量配置</span></h3>
+<p><span leaf="">这套 JSON 标准覆盖多 Agent 开发全部核心要素，无需编写框架专属代码：</span></p>
+<ol style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">Agent 基础信息：角色、提示词、绑定大模型、工具调用权限</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">团队层级关系：主管 Agent、子 Agent 上下级调度结构</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">工作流规则：任务流水线、分支判断、定时执行逻辑</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">人机交互节点：人工介入审批、校验通道</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">安全管控：网络访问白名单、密钥、全局环境变量注入</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">语法校验：VS Code 原生支持自动补全、格式校验，降低书写错误</span></section>
+</li>
+</ol>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">运行逻辑极简</span></h3>
+<ol style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">开发者编写一份&nbsp;</span><code style="color: rgb(0, 0, 0);font: 16px / 24px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, &quot;Liberation Mono&quot;, &quot;Courier New&quot;, monospace;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">.envelope.json</span></code><span leaf="">，描述完整 Agent 协作体系</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">切换运行框架时，仅更换底层兼容 Runtime，JSON 配置文件无需改动</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">任意实现 Open Envelope 标准的工具，均可读取这份配置直接启动 Agent 团队</span></section>
+</li>
+</ol>
+<p><span leaf="">项目官方托管运行地址：https://openenvelope.org开源规范社区讨论：https://hn.svelte.dev/item/48315016</span></p>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">三、核心优势：对比传统框架，三大颠覆性价值</span></h2>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">1. 零成本跨框架迁移</span></h3>
+<p><span leaf="">传统方案：LangGraph 项目迁移至 CrewAI，70% 以上业务代码需要重构Open Envelope 方案：JSON 配置完全保留，仅切换执行引擎，业务逻辑零修改</span></p>
+<p><span leaf="">举个实际场景：你先用 CrewAI 快速搭建产品调研 Agent 团队，后期业务复杂需要状态持久化，直接切换 LangGraph 运行，不用重写任何 Agent 角色、任务流程。</span></p>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">2. Agent 资产可通用、可复用、可交付</span></h3>
+<p><span leaf="">以往交付客户，必须同步整套框架工程代码；现在只需交付一份&nbsp;</span><code style="color: rgb(0, 0, 0);font: 16px / 24px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, &quot;Liberation Mono&quot;, &quot;Courier New&quot;, monospace;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">.envelope.json</span></code><span leaf="">&nbsp;文件，客户无论使用哪款兼容框架，都能直接部署运行，Agent 方案可以标准化售卖、流通。</span></p>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">3. 降低团队学习与维护成本</span></h3>
+<p><span leaf="">团队不用全员精通多款 Agent 框架，仅需掌握一套 JSON 标准；后续新增、调整 Agent 团队流程，只修改 JSON 配置，不用修改底层业务代码，线上变更风险大幅降低。</span></p>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">4. 原生内置安全管控</span></h3>
+<p><span leaf="">区别于传统框架仅靠 Prompt 约束权限，Open Envelope 在 JSON 层面硬性定义网络访问策略，运行时底层强制拦截越权请求，从底层规避 Agent 工具调用安全风险。</span></p>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">四、Open Envelope 会颠覆现有 Agent 框架吗？理性分析</span></h2>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">不会替代 LangGraph/CrewAI/AutoGen</span></h3>
+<p><span leaf="">Open Envelope</span><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">不是执行引擎，只是标准描述规范</span></strong><span leaf="">：</span></p>
+<ul style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">现有框架各自独特优势不会消失：LangGraph 擅长复杂有状态工作流、CrewAI 快速原型、AutoGen 对话协作</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">Open Envelope 更像一层通用 “中间翻译层”，把统一 JSON 翻译成各框架可识别的执行逻辑</span></section>
+</li>
+</ul>
+<h3 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">长期行业趋势：标准化是必然方向</span></h3>
+<p><span leaf="">AI Agent 行业正在复刻容器行业的发展路径：</span></p>
+<ol style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">早期各类容器工具标准混乱，互不兼容</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">Dockerfile 统一镜像描述规范，上层工具各司其职</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">Open Envelope 正在复刻这个过程，统一 Agent 描述语言，释放各框架底层能力</span></section>
+</li>
+</ol>
+<p><span leaf="">未来行业大概率形成分工：</span></p>
+<ul style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">Open Envelope：统一 Agent 团队描述标准</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">LangGraph/CrewAI/AutoGen：差异化 Runtime 执行引擎，适配不同业务场景</span></section>
+</li>
+</ul>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">五、开发者落地行动建议</span></h2>
+<ol style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">新项目优先试用</span></strong><br />
+<section><span leaf="">：新建多 Agent 项目直接采用.envelope.json 规范，规避后期框架绑定风险</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">存量项目渐进改造</span></strong><br />
+<section><span leaf="">：将现有 Agent 角色、流程抽离成标准 JSON，封装一层适配层实现跨框架调用</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">社区共建 Runtime</span></strong><br />
+<section><span leaf="">：开源协议宽松，可基于规范开发自家框架的 Open Envelope 解析器</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">标准化交付</span></strong><br />
+<section><span leaf="">：对外输出 Agent 解决方案时，附带一份通用 envelope 配置，提升方案通用性</span></section>
+</li>
+</ol>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">总结</span></h2>
+<p><span leaf="">长久以来，多 Agent 开发最大的隐性成本，来自框架绑定带来的资产锁死与重复开发。Open Envelope 推出的统一 JSON Schema，相当于给 AI Agent 行业一套通用 “图纸标准”：图纸只描述团队能力，至于用什么机器（框架）来运行，完全自由选择。</span></p>
+<p><span leaf="">它不会淘汰现有主流 Agent 工具，但会彻底改变开发者搭建、迁移、复用 AI 智能体团队的方式，是 2026 年多 Agent 领域极具变革性的开源标准。</span></p>
+<p><span leaf="">你怎么看？欢迎留言讨论这套标准化 JSON 规范能否解决你的框架迁移痛点。</span></p>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">配套可视化图表说明（可直接用于配图）</span></h2>
+<p><span leaf="">表格：传统框架 vs Open Envelope 核心差异对比</span></p>
+<table>
+<thead>
+<tr>
+<th>
+<section><span leaf="">对比维度</span></section>
+</th>
+<th>
+<section><span leaf="">LangGraph/CrewAI/AutoGen 原生开发</span></section>
+</th>
+<th>
+<section><span leaf="">Open Envelope 标准化开发</span></section>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<section><span leaf="">Agent 定义载体</span></section>
+</td>
+<td>
+<section><span leaf="">框架专属 Python 代码</span></section>
+</td>
+<td>
+<section><span leaf="">通用.envelope.json 文件</span></section>
+</td>
+</tr>
+<tr>
+<td>
+<section><span leaf="">跨框架迁移成本</span></section>
+</td>
+<td>
+<section><span leaf="">高，大量代码重写</span></section>
+</td>
+<td>
+<section><span leaf="">极低，仅切换运行时</span></section>
+</td>
+</tr>
+<tr>
+<td>
+<section><span leaf="">资产复用能力</span></section>
+</td>
+<td>
+<section><span leaf="">仅同框架内可用</span></section>
+</td>
+<td>
+<section><span leaf="">全兼容框架通用</span></section>
+</td>
+</tr>
+<tr>
+<td>
+<section><span leaf="">上手门槛</span></section>
+</td>
+<td>
+<section><span leaf="">需要学习多套框架 API</span></section>
+</td>
+<td>
+<section><span leaf="">仅掌握一套 JSON 规范</span></section>
+</td>
+</tr>
+<tr>
+<td>
+<section><span leaf="">权限安全管控</span></section>
+</td>
+<td>
+<section><span leaf="">依赖代码 / Prompt 约束</span></section>
+</td>
+<td>
+<section><span leaf="">JSON 底层强制访问策略</span></section>
+</td>
+</tr>
+<tr>
+<td>
+<section><span leaf="">可交付产物</span></section>
+</td>
+<td>
+<section><span leaf="">完整项目工程</span></section>
+</td>
+<td>
+<section><span leaf="">单份配置文件</span></section>
+</td>
+</tr>
+</tbody>
+</table>
+<p><span leaf=""><br  /></span></p>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" data-pm-slice="2 2 []"><span leaf=""><br  /></span></h2>
+<p><span leaf=""><a class="wx_topic_link" topic-id="mqfc1ehj-q0nutm" style="color: #576B95 !important;" data-topic="1" data-recommend="">#OpenEnvelope</a><a class="wx_topic_link" topic-id="mqfc1ehk-c1f06i" style="color: #576B95 !important;" data-topic="1" data-recommend="">#AI</a>&nbsp;多智能体&nbsp;<a class="wx_topic_link" topic-id="mqfc1ehk-w9nfmj" style="color: #576B95 !important;" data-topic="1" data-recommend="">#Agent</a>&nbsp;开发&nbsp;<a class="wx_topic_link" topic-id="mqfc1ehk-dizdss" style="color: #576B95 !important;" data-topic="1" data-recommend="">#LangGraph</a><a class="wx_topic_link" topic-id="mqfc1ehk-pdfv8n" style="color: #576B95 !important;" data-topic="1" data-recommend="">#CrewAI</a><a class="wx_topic_link" topic-id="mqfc1ehk-vrbj9k" style="color: #576B95 !important;" data-topic="1" data-recommend="">#大模型开发干货</a><a class="wx_topic_link" topic-id="mqfc1ehk-yzysgp" style="color: #576B95 !important;" data-topic="1" data-recommend="">#程序员避坑</a><a class="wx_topic_link" topic-id="mqfc1ehk-y6izoh" style="color: #576B95 !important;" data-topic="1" data-recommend="">#AI</a>&nbsp;框架</span></p>
+<p><span leaf=""><br  /></span></p>
+<p><span leaf=""><br  /></span></p>
+<p><span leaf=""><br  /></span></p>
+<p><span leaf=""><br  /></span></p>
+</p>
+<p><span leaf=""><br  /></span></p>
+<p style="display: none;"><mp-style-type data-value="3"></mp-style-type></p>
+<p><!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/2026/11/15/gh-hot-b30/">开源语音克隆工具：配音、克隆、视频转译全部免费不限量</a></li>
+<li><a href="https://www.pingquan.vip/2026/11/15/gh-hot-b29/">腾讯 WeKnora 0.8.0：让 AI 知识库真的能干活能落地</a></li>
+<li><a href="https://www.pingquan.vip/2026/11/15/gh-hot-b28/">EyeWeapon 1.4.0 发布：局域网离线也能远程控制设备</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/2026/06/16/%e4%b8%80%e4%bb%bd-json-%e8%b7%91%e9%81%8d%e6%89%80%e6%9c%89-agent-%e6%a1%86%e6%9e%b6%ef%bc%8copen-envelope-%e6%ad%a3%e5%9c%a8%e6%89%93%e7%a0%b4-langgraph-crewai-autogen-%e9%94%81%e6%ad%bb%e5%9b%b0/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/2026/08/10/%e4%b8%80%e4%bb%bd-json-%e8%b7%91%e9%81%8d%e6%89%80%e6%9c%89-agent-%e6%a1%86%e6%9e%b6%ef%bc%8copen-envelope-%e6%ad%a3%e5%9c%a8%e6%89%93%e7%a0%b4-langgraph-crewai-autogen-%e9%94%81%e6%ad%bb%e5%9b%b0/" title="一份 JSON 跑遍所有 Agent 框架，Open Envelope 正在打破 LangGraph/CrewAI/AutoGen 锁死困境" target="_blank" rel="external">https://www.pingquan.vip/2026/08/10/%e4%b8%80%e4%bb%bd-json-%e8%b7%91%e9%81%8d%e6%89%80%e6%9c%89-agent-%e6%a1%86%e6%9e%b6%ef%bc%8copen-envelope-%e6%ad%a3%e5%9c%a8%e6%89%93%e7%a0%b4-langgraph-crewai-autogen-%e9%94%81%e6%ad%bb%e5%9b%b0/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/876/">/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/876/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/230498/" title="四十岁左右，不是下坡是战斗力最强的阶段"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/1346/" title="9B 小模型性能直接翻倍！MIT 开源 Ornith 推翻 AI 编程底层逻辑"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+</body>
+</html>

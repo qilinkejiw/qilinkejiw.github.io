@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>别再混淆！Harness 不是推理思路，而是 Agent 的「生产级控制骨架」 | 麒麟科技</title>
+  <meta name="description" content="同样一套大模型，本地测试时能顺畅完成数据分析，上线后却频繁工具调用报错、上下文溢出、任务中断丢失进度。很多人第一反应是微调提示词、更换 ReAct / 规划执行范式，但很少有人意识到：真正解决稳定性问题的核心。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="别再混淆！Harness 不是推理思路，而是 Agent 的「生产级控制骨架」">
+  <meta property="og:url" content="https://www.pingquan.vip/2023/06/15/%e5%88%ab%e5%86%8d%e6%b7%b7%e6%b7%86%ef%bc%81harness-%e4%b8%8d%e6%98%af%e6%8e%a8%e7%90%86%e6%80%9d%e8%b7%af%ef%bc%8c%e8%80%8c%e6%98%af-agent-%e7%9a%84%e3%80%8c%e7%94%9f%e4%ba%a7%e7%ba%a7%e6%8e%a7/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="同样一套大模型，本地测试时能顺畅完成数据分析，上线后却频繁工具调用报错、上下文溢出、任务中断丢失进度。很多人第一反应是微调提示词、更换 ReAct / 规划执行范式，但很少有人意识到：真正解决稳定性问题的核心。">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/2023/06/15/%e5%88%ab%e5%86%8d%e6%b7%b7%e6%b7%86%ef%bc%81harness-%e4%b8%8d%e6%98%af%e6%8e%a8%e7%90%86%e6%80%9d%e8%b7%af%ef%bc%8c%e8%80%8c%e6%98%af-agent-%e7%9a%84%e3%80%8c%e7%94%9f%e4%ba%a7%e7%ba%a7%e6%8e%a7/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { margin: 0 -1%; }
+    .gh-grid:after { content: ""; display: table; clear: both; }
+    .gh-card {
+      float: left; width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 150px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt { flex: 1; margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.75; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-pager { margin-top: 28px; }
+    .gh-pager .bar-right { color: #8b9a96; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { float: none; width: auto; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { width: 48%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/08/eb2e750bf7a143fcac7dcb1b2bcd2052.jpg">
+  <meta property="article:published_time" content="2023-06-15T09:00:00">
+  <meta property="article:modified_time" content="2026-08-22T09:47:28">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="Agent">
+  <meta property="article:tag" content="Agent 与工具">
+  <meta property="article:tag" content="AI">
+  <meta property="article:tag" content="github热门推荐">
+  <meta property="article:tag" content="工作流编排">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/08/eb2e750bf7a143fcac7dcb1b2bcd2052.jpg">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://github.com/cofess" target="_blank">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm">昵称</h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md">Web Developer &amp; Designer</h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><i class="icon icon-map-marker"></i> beijing, China</small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-556" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name">别再混淆！Harness 不是推理思路，而是 Agent 的「生产级控制骨架」</h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/2023/06/15/%e5%88%ab%e5%86%8d%e6%b7%b7%e6%b7%86%ef%bc%81harness-%e4%b8%8d%e6%98%af%e6%8e%a8%e7%90%86%e6%80%9d%e8%b7%af%ef%bc%8c%e8%80%8c%e6%98%af-agent-%e7%9a%84%e3%80%8c%e7%94%9f%e4%ba%a7%e7%ba%a7%e6%8e%a7/" target="_blank">
+            <time datetime="2023-06-15T09:00:00" itemprop="datePublished">2023-06-15</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e6%8e%a8%e8%8d%90/" target="_blank">热门精选</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e6%8e%a8%e8%8d%90/github%e7%83%ad%e9%97%a8%e6%8e%a8%e8%8d%90/" target="_blank">github热门推荐</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e6%8e%a8%e8%8d%90/github%e7%83%ad%e9%97%a8%e6%8e%a8%e8%8d%90/wenzhang/" target="_blank">文章</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/agent/" rel="tag" target="_blank">Agent</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/agent-%e4%b8%8e%e5%b7%a5%e5%85%b7/" rel="tag" target="_blank">Agent 与工具</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/ai/" rel="tag" target="_blank">AI</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/github%e7%83%ad%e9%97%a8%e6%8e%a8%e8%8d%90/" rel="tag" target="_blank">github热门推荐</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%b7%a5%e4%bd%9c%e6%b5%81%e7%bc%96%e6%8e%92/" rel="tag" target="_blank">工作流编排</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/2023/06/15/%e5%88%ab%e5%86%8d%e6%b7%b7%e6%b7%86%ef%bc%81harness-%e4%b8%8d%e6%98%af%e6%8e%a8%e7%90%86%e6%80%9d%e8%b7%af%ef%bc%8c%e8%80%8c%e6%98%af-agent-%e7%9a%84%e3%80%8c%e7%94%9f%e4%ba%a7%e7%ba%a7%e6%8e%a7/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/2023/06/15/%e5%88%ab%e5%86%8d%e6%b7%b7%e6%b7%86%ef%bc%81harness-%e4%b8%8d%e6%98%af%e6%8e%a8%e7%90%86%e6%80%9d%e8%b7%af%ef%bc%8c%e8%80%8c%e6%98%af-agent-%e7%9a%84%e3%80%8c%e7%94%9f%e4%ba%a7%e7%ba%a7%e6%8e%a7/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/2023/06/15/%e5%88%ab%e5%86%8d%e6%b7%b7%e6%b7%86%ef%bc%81harness-%e4%b8%8d%e6%98%af%e6%8e%a8%e7%90%86%e6%80%9d%e8%b7%af%ef%bc%8c%e8%80%8c%e6%98%af-agent-%e7%9a%84%e3%80%8c%e7%94%9f%e4%ba%a7%e7%ba%a7%e6%8e%a7/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><span leaf="">同样一套大模型，本地测试时能顺畅完成数据分析，上线后却频繁工具调用报错、上下文溢出、任务中断丢失进度。很多人第一反应是微调提示词、更换 ReAct / 规划执行范式，但很少有人意识到：真正解决稳定性问题的核心，是</span><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">Harness 架构</span></strong><span leaf="">。</span></p>
+<p><span leaf="">绝大多数技术文章会把 Harness 和 CoT、ReAct 归为同类推理方案，这是根本性误解。CoT、ReAct、Plan-and-Execute 是「模型思考逻辑」，只解决 AI “怎么想”；而 Harness 是包裹模型外层的完整运行控制系统，负责解决 AI“怎么落地、稳定执行、可追溯恢复”。本文一次性讲透两者层级差异、Harness 核心模块，以及四种方案如何搭配搭建商用 Agent。</span></p>
+<section><img alt="image" class="rich_pages wxw-img" data-ratio="0.5982142857142857" data-type="jpeg" data-w="448" data-imgfileid="100001399" data-aistatus="1" style="height: auto !important;" data-src="https://www.pingquan.vip/wp-content/uploads/2026/08/9a31299dcf3c4526be5f6cc8cf79699d.jpg"   src="https://www.pingquan.vip/wp-content/uploads/2026/08/9a31299dcf3c4526be5f6cc8cf79699d.jpg" / loading="lazy" decoding="async"></section>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">一、颠覆认知：Harness 根本不是推理套路，而是 AI 的「挽具控制层」</span></h2>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">1.1 直白定义：模型负责动脑，Harness 负责约束执行</span></h2>
+<p><span leaf="">Harness 直译是 “马具、挽具”，非常形象：大模型是一匹有智慧的马，但放任乱跑会失控；Harness 就是套在马身上的整套缰绳、马鞍、限位装置。</span></p>
+<p><span leaf="">官方权威定义统一了定位：</span></p>
+<ul style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">LangChain 文档：模型提供智能，Harness 承载所有工程能力 —— 状态、工具调度、记忆持久化、容错、安全护栏、日志审计</span><span style="color: rgba(0, 0, 0, 0.5);font: 500 9px / 16px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 9px;font-weight: 500;line-height: 16px;text-align: left;display: inline-block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: center;padding: 2px 6px;margin: 0px;background: rgba(0, 0, 0, 0.04) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0.04);"><span leaf="">LangChain</span></span><span leaf="">；</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">Microsoft Agent Framework：Harness 是连接模型推理与真实业务系统的中间运行层，决定模型行为边界、资源管控、异常恢复逻辑</span><span style="color: rgba(0, 0, 0, 0.5);font: 500 9px / 16px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 9px;font-weight: 500;line-height: 16px;text-align: left;display: inline-block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: center;padding: 2px 6px;margin: 0px;background: rgba(0, 0, 0, 0.04) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0.04);"><span leaf="">Microsoft &#8230;</span></span><span leaf="">。</span></section>
+</li>
+</ul>
+<p><span leaf="">极简分工三句话：</span></p>
+<ul style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">模型 LLM：输出思考、生成计划、判断下一步动作（纯智能）</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">Harness 层：接收模型指令，管控真实世界操作，兜底所有风险（纯工程）</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">推理范式（CoT/ReAct）：只是模型内部的思考模板，可被 Harness 随意替换</span></section>
+</li>
+</ul>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">1.2 Harness 诞生的底层痛点：裸模型无法上生产</span></h2>
+<p><span leaf="">只用裸模型 + 简单提示词搭建 Agent，会暴露 6 个致命缺陷，全部由 Harness 解决：</span></p>
+<ol style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">记忆失控</span></strong><br />
+<section><span leaf="">：长任务上下文无限膨胀，模型丢失早期关键信息；Harness 做分层记忆、滑动窗口摘要、状态持久化；</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">工具无管控</span></strong><br />
+<section><span leaf="">：模型随意调用高危接口、重复循环调用；Harness 加权限校验、调用次数阈值、沙箱隔离；</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">异常直接崩盘</span></strong><br />
+<section><span leaf="">：网络超时、接口报错、代码执行崩溃直接中断任务；Harness 内置重试、回滚、断点续跑；</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">行为不可追溯</span></strong><br />
+<section><span leaf="">：出问题无法定位哪一步出错；Harness 全链路日志、执行快照、任务回放；</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">成本不可控</span></strong><br />
+<section><span leaf="">：无限消耗 token、高额搜索 API 费用；Harness 设置单任务算力 / 调用上限、实时计费拦截；</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">安全无护栏</span></strong><br />
+<section><span leaf="">：模型生成越权操作、敏感数据泄露；Harness 前置输入校验、后置输出过滤、操作白名单。</span></section>
+</li>
+</ol>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">1.3 Harness 六大核心功能模块</span></h2>
+<section><img alt="image" class="rich_pages wxw-img" data-ratio="0.8214285714285714" data-type="jpeg" data-w="448" data-imgfileid="100001400" data-aistatus="1" style="height: auto !important;" data-src="https://www.pingquan.vip/wp-content/uploads/2026/08/3bc70ae02e9f45f6b2feefae5ed9577e.jpg"   src="https://www.pingquan.vip/wp-content/uploads/2026/08/3bc70ae02e9f45f6b2feefae5ed9577e.jpg" / loading="lazy" decoding="async"></section>
+<table>
+<thead>
+<tr>
+<th>
+<section><span leaf="">模块</span></section>
+</th>
+<th>
+<section><span leaf="">核心作用</span></section>
+</th>
+<th>
+<section><span leaf="">实战例子</span></section>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<section><span leaf="">执行编排调度</span></section>
+</td>
+<td>
+<section><span leaf="">驱动循环流程，衔接模型与工具</span></section>
+</td>
+<td>
+<section><span leaf="">控制 ReAct 的 Thought-Action-Observation 循环，拆分 Plan 子任务</span></section>
+</td>
+</tr>
+<tr>
+<td>
+<section><span leaf="">多层状态 &amp; 记忆</span></section>
+</td>
+<td>
+<section><span leaf="">区分临时上下文、会话存档、长期经验</span></section>
+</td>
+<td>
+<section><span leaf="">会话中断后重启可恢复任务进度，历史案例复用</span></section>
+</td>
+</tr>
+<tr>
+<td>
+<section><span leaf="">工具沙箱管控</span></section>
+</td>
+<td>
+<section><span leaf="">权限、限流、参数校验、隔离运行</span></section>
+</td>
+<td>
+<section><span leaf="">禁止 Agent 删除本地全部文件，限制单次搜索调用 3 次以内</span></section>
+</td>
+</tr>
+<tr>
+<td>
+<section><span leaf="">容错恢复引擎</span></section>
+</td>
+<td>
+<section><span leaf="">重试、降级、回滚、断点快照</span></section>
+</td>
+<td>
+<section><span leaf="">代码执行报错自动回退上一步状态，网络超时重试 2 次</span></section>
+</td>
+</tr>
+<tr>
+<td>
+<section><span leaf="">安全护栏 Guardrails</span></section>
+</td>
+<td>
+<section><span leaf="">输入输出过滤、操作白名单</span></section>
+</td>
+<td>
+<section><span leaf="">拦截访问用户隐私文件、生成高危系统命令</span></section>
+</td>
+</tr>
+<tr>
+<td>
+<section><span leaf="">观测治理层</span></section>
+</td>
+<td>
+<section><span leaf="">日志、监控、成本统计、审计</span></section>
+</td>
+<td>
+<section><span leaf="">记录每一轮模型输出、工具返回值，统计 token 消耗</span></section>
+</td>
+</tr>
+</tbody>
+</table>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">二、核心区分：Harness vs CoT/ReAct/Plan-and-Execute，完全不在同一层级</span></h2>
+<p><span leaf="">很多人混淆的根源：把「思考范式」和「运行架构」放在同一维度对比，实际上两者是</span><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">内外包裹关系</span></strong><span leaf="">。</span></p>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">2.1 四大概念本质定位一句话总结</span></h2>
+<ol style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">CoT（思维链）</span></strong><br />
+<section><span leaf="">：纯内部推理模板，无任何外部交互。只让模型分步思考，不调用工具、不执行操作，属于 “纸上推演”；</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">ReAct</span></strong><br />
+<section><span leaf="">：基础交互循环范式，遵循「思考→行动→观察」单步迭代，走一步看一步，适合动态多变的轻任务；</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">Plan-and-Execute（规划执行）</span></strong><br />
+<section><span leaf="">：高阶推理范式，先全局生成完整步骤清单，再分步执行，适合长链路、多依赖复杂任务；</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">Harness</span></strong><br />
+<section><span leaf="">：外层运行控制架构，</span><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">可以包裹 CoT/ReAct/Plan 任意一种推理范式</span></strong><span leaf="">，负责所有落地工程逻辑。</span></section>
+</li>
+</ol>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">2.2 直观对比表</span></h2>
+<p><span leaf=""><br  /></span></p>
+<table>
+<thead>
+<tr>
+<th>
+<section><span leaf="">对比维度</span></section>
+</th>
+<th>
+<section><span leaf="">Harness</span></section>
+</th>
+<th>
+<section><span leaf="">CoT</span></section>
+</th>
+<th>
+<section><span leaf="">ReAct</span></section>
+</th>
+<th>
+<section><span leaf="">Plan-and-Execute</span></section>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>
+<section><span leaf="">层级属性</span></section>
+</td>
+<td>
+<section><span leaf="">工程运行架构（外层）</span></section>
+</td>
+<td>
+<section><span leaf="">推理提示模板（模型内部）</span></section>
+</td>
+<td>
+<section><span leaf="">交互循环思路（模型指令）</span></section>
+</td>
+<td>
+<section><span leaf="">全局规划思路（模型指令）</span></section>
+</td>
+</tr>
+<tr>
+<td>
+<section><span leaf="">是否管工具调用</span></section>
+</td>
+<td>
+<section><span leaf="">✅ 全权管控调度、限流、沙箱</span></section>
+</td>
+<td>
+<section><span leaf="">❌ 完全不接触外部工具</span></section>
+</td>
+<td>
+<section><span leaf="">✅ 仅定义调用逻辑，无管控能力</span></section>
+</td>
+<td>
+<section><span leaf="">✅ 规划工具步骤，无执行兜底</span></section>
+</td>
+</tr>
+<tr>
+<td>
+<section><span leaf="">能否断点续跑、持久化</span></section>
+</td>
+<td>
+<section><span leaf="">✅ 原生支持状态快照恢复</span></section>
+</td>
+<td>
+<section><span leaf="">❌ 无状态存储能力</span></section>
+</td>
+<td>
+<section><span leaf="">❌ 裸循环崩溃即丢失进度</span></section>
+</td>
+<td>
+<section><span leaf="">❌ 规划清单丢失后无法恢复</span></section>
+</td>
+</tr>
+<tr>
+<td>
+<section><span leaf="">安全、成本管控</span></section>
+</td>
+<td>
+<section><span leaf="">✅ 内置护栏、计费拦截</span></section>
+</td>
+<td>
+<section><span leaf="">❌ 无任何约束能力</span></section>
+</td>
+<td>
+<section><span leaf="">❌ 模型可无限调用工具</span></section>
+</td>
+<td>
+<section><span leaf="">❌ 规划无调用次数限制</span></section>
+</td>
+</tr>
+<tr>
+<td>
+<section><span leaf="">两者关系</span></section>
+</td>
+<td>
+<section><span leaf="">包裹其余三者，作为运行底座</span></section>
+</td>
+<td>
+<section><span leaf="">可嵌入 Harness 内部使用</span></section>
+</td>
+<td>
+<section><span leaf="">Harness 最常用的基础循环</span></section>
+</td>
+<td>
+<section><span leaf="">Harness 复杂任务的高级循环</span></section>
+</td>
+</tr>
+</tbody>
+</table>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">2.3 通俗比喻看懂层级关系</span></h2>
+<p><span leaf="">把 Agent 比作外卖骑手系统：</span></p>
+<ul style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">CoT</span></strong><br />
+<section><span leaf="">：骑手脑子里的思考逻辑 —— 先算路线、再估算时间，只在脑子里推演，不会真的出门；</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">ReAct</span></strong><br />
+<section><span leaf="">：骑手 “走一步看一步” 的行动模式，走到路口再决定下一站；</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">Plan-and-Execute</span></strong><br />
+<section><span leaf="">：骑手提前打印完整配送清单，按顺序一站一站跑完；</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">Harness</span></strong><br />
+<section><span leaf="">：整套外卖平台后台系统 —— 调度中心、订单存档、超时赔付、路线纠错、骑手权限、异常上报、成本管控。</span></section>
+</li>
+</ul>
+<p><span leaf="">骑手的思考方式（CoT/ReAct/ 规划）可以随便换，但没有平台（Harness），骑手无法规模化稳定接单。</span></p>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">三、实战落地：Harness 如何搭配三种推理范式使用</span></h2>
+<p><span leaf="">Harness 是通用底层底座，可无缝承载任意推理思路，三种搭配方案对应不同业务场景。</span></p>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">方案 1：Harness + CoT（纯离线推理场景）</span></h2>
+<p><span leaf="">适用：数据分析、文本推理、数学解题，无需调用外部工具。Harness 只启用记忆、安全、观测模块，不需要工具调度。价值：控制超长推理上下文，过滤敏感输出，完整记录推理步骤用于复盘。</span></p>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">方案 2：Harness + ReAct（轻量动态任务）</span></h2>
+</p>
+<p><span leaf="">适用：客服问答、简单数据查询、单工具调用场景。Harness 驱动标准 TAO（思考 &#8211; 行动 &#8211; 观察）循环，自动处理单次工具超时、上下文裁剪。LangChain 实测数据：同等模型下，叠加 Harness 管控后，轻量 Agent 任务成功率提升 18%。</span></p>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">方案 3：Harness + Plan-and-Execute（复杂长链路任务）</span></h2>
+<p><span leaf="">适用：代码开发、多步骤数据分析、多 Agent 协同、批量业务流程。Harness 额外增加子任务状态机、并行调度、规划校验模块：</span></p>
+<ol style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">先让模型生成全局规划清单；</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">Harness 校验规划合法性、拆分依赖子任务；</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">分步执行，每一步保存快照，单段子任务失败可单独重跑，无需全部重来；</span></section>
+</li>
+</p>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">全部完成后 Harness 聚合结果并校验交付标准。</span></section>
+</li>
+</ol>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">四、行业现状：为什么 2026 年 Harness 架构成为 Agent 落地标配</span></h2>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">4.1 框架全面拥抱 Harness 标准</span></h2>
+<p><span leaf="">主流 Agent 开发框架全部内置 Harness 层实现：</span></p>
+<ol style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">LangChain Deep Agents：官方完整 Harness 模块文档 https://docs.langchain.com/oss/python/deepagents/harness</span><span style="color: rgba(0, 0, 0, 0.5);font: 500 9px / 16px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 9px;font-weight: 500;line-height: 16px;text-align: left;display: inline-block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: center;padding: 2px 6px;margin: 0px;background: rgba(0, 0, 0, 0.04) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0.04);"><span leaf="">LangChain</span></span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">Microsoft Agent Foundry：托管式 Harness 运行时，支持自动扩缩容、云端持久化</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">Claude Code、OpenAI Agents SDK：内置轻量化 Harness 管控能力，隔离代码执行沙箱</span></section>
+</li>
+</ol>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">4.2 落地核心收益（生产侧数据）</span></h2>
+<ol style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">任务稳定性大幅提升</span></strong><br />
+<section><span leaf="">：未做 Harness 管控的 Agent 线上失败率超 35%；标准化 Harness 架构可将失败率压至 5% 以内；</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">成本降低 20%-40%</span></strong><br />
+<section><span leaf="">：Harness 的 token 限流、记忆摘要、工具调用拦截，减少无效资源消耗；</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">运维效率提升</span></strong><br />
+<section><span leaf="">：全链路日志 + 任务回放，线上问题定位时间从小时级缩短至分钟级。</span></section>
+</li>
+</ol>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">4.3 行业误区纠正</span></h2>
+<p><span leaf="">很多开发者投入大量精力调优 ReAct 提示词、优化规划逻辑，却忽略 Harness 层建设，最终线上频繁翻车。本质逻辑：</span><strong style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: inline;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">推理范式决定任务上限，Harness 架构决定任务下限</span></strong><span leaf="">。再好的思考逻辑，没有运行管控兜底，都无法规模化商用。</span></p>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">五、总结与落地建议</span></h2>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">核心观点复盘</span></h2>
+<ol style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">层级区分是关键：CoT/ReAct/Plan 是模型内部 “思考方法”；Harness 是包裹模型、对接真实系统的 “工程运行层”，两者不存在竞争关系，而是内外配合；</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">Harness 解决裸模型所有生产痛点：记忆混乱、工具失控、任务崩溃、无审计、成本不可控；</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">落地选型逻辑：轻交互任务用 Harness+ReAct，复杂长流程用 Harness + 规划执行，纯推理场景用 Harness+CoT。</span></section>
+</li>
+</ol>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf="">开发者落地行动建议</span></h2>
+<ol style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);" class="list-paddingleft-1">
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">搭建 Agent 时优先完成 Harness 基础模块（状态持久化、工具沙箱、异常重试、日志观测），再优化推理提示词；</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">复杂业务强制启用规划执行 + Harness 状态机，实现断点续跑与子任务独立重试；</span></section>
+</li>
+<li style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: left;white-space: normal;display: list-item;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);">
+<section><span leaf="">上线前配置 Harness 安全护栏与成本上限，避免线上突发高额损耗、越权操作风险。</span></section>
+</li>
+</ol>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><br  /></h2>
+<p><span leaf="">你在开发 Agent 时遇到过哪些裸模型上线翻车的问题？是否用过 Harness 相关框架模块？欢迎留言讨论。</span></p>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><br  /></h2>
+<p><span leaf="">#AIAgent #Harness 架构 #大模型开发 #ReAct 思维链 #AI 工程化 #LangChain 教程 #Agent 落地实战</span></p>
+<p><span leaf=""><br  /></span></p>
+<h2 style="color: rgb(0, 0, 0);font: 16px / 24px ui-sans-serif, system-ui, sans-serif, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;, &quot;Noto Color Emoji&quot;;font-size: 16px;font-weight: 400;line-height: 24px;text-align: start;white-space: normal;display: block;flex: 0 1 auto;flex-direction: row;justify-content: normal;align-items: normal;padding: 0px;margin: 0px;background: rgba(0, 0, 0, 0) none repeat scroll 0% 0% / auto padding-box border-box;background-color: rgba(0, 0, 0, 0);"><span leaf=""><br  /></span></h2>
+<p><span leaf=""><br  /></span></p>
+<p style="display: none;"><mp-style-type data-value="3"></mp-style-type></p>
+<p><!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/2026/07/10/53k-%e6%98%9f%e5%bc%80%e6%ba%90%e7%88%86%e6%ac%be-ruflo%ef%bc%9a%e8%ae%a9-claude-%e4%bb%8e%e5%8d%95%e4%ba%ba-ide-%e8%bf%9b%e5%8c%96%e6%88%90%e7%99%be%e4%ba%ba%e5%a4%a7-ai-%e5%bc%80%e5%8f%91%e5%86%9b/">53K 星开源爆款 Ruflo：让 Claude 从单人 IDE 进化成百人大 AI 开发军团</a></li>
+<li><a href="https://www.pingquan.vip/2026/07/02/%e6%8b%86%e8%a7%a3-agent-%e4%b8%83%e5%b1%82%e6%9e%b6%e6%9e%84%ef%bc%9a%e4%bb%8e-prompt-%e5%88%b0-mcp%ef%bc%8c%e7%9c%8b%e6%87%82%e8%87%aa%e4%b8%bb-ai-%e5%ae%8c%e6%95%b4%e5%ba%95%e5%b1%82%e9%80%bb/">拆解 Agent 七层架构：从 Prompt 到 MCP，看懂自主 AI 完整底层逻辑</a></li>
+<li><a href="https://www.pingquan.vip/2026/06/25/%e4%b8%80%e8%a7%89%e9%86%92%e6%9d%a5-3-%e4%b8%aa%e9%9c%80%e6%b1%82%e5%85%a8%e9%83%a8%e5%81%9a%e5%ae%8c%ef%bc%81%e6%9a%b4%e6%b6%a8-10-8k-star-%e7%9a%84-multica%ef%bc%8c%e8%ae%a9-ai-%e6%88%90%e4%b8%ba/">一觉醒来 3 个需求全部做完！暴涨 10.8k Star 的 Multica，让 AI 成为你的全职程序员下属</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/2026/07/24/%e5%88%ab%e5%86%8d%e6%b7%b7%e6%b7%86%ef%bc%81harness-%e4%b8%8d%e6%98%af%e6%8e%a8%e7%90%86%e6%80%9d%e8%b7%af%ef%bc%8c%e8%80%8c%e6%98%af-agent-%e7%9a%84%e3%80%8c%e7%94%9f%e4%ba%a7%e7%ba%a7%e6%8e%a7/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/2023/06/15/%e5%88%ab%e5%86%8d%e6%b7%b7%e6%b7%86%ef%bc%81harness-%e4%b8%8d%e6%98%af%e6%8e%a8%e7%90%86%e6%80%9d%e8%b7%af%ef%bc%8c%e8%80%8c%e6%98%af-agent-%e7%9a%84%e3%80%8c%e7%94%9f%e4%ba%a7%e7%ba%a7%e6%8e%a7/" title="别再混淆！Harness 不是推理思路，而是 Agent 的「生产级控制骨架」" target="_blank" rel="external">https://www.pingquan.vip/2023/06/15/%e5%88%ab%e5%86%8d%e6%b7%b7%e6%b7%86%ef%bc%81harness-%e4%b8%8d%e6%98%af%e6%8e%a8%e7%90%86%e6%80%9d%e8%b7%af%ef%bc%8c%e8%80%8c%e6%98%af-agent-%e7%9a%84%e3%80%8c%e7%94%9f%e4%ba%a7%e7%ba%a7%e6%8e%a7/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/556/">/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/556/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/605/" title="c++内存| 内存对齐"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/397/" title="24500 星炸场！OpenAI Symphony 上线：AI 自动领需求、写代码、提 PR，程序员只做审核官"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+</body>
+</html>

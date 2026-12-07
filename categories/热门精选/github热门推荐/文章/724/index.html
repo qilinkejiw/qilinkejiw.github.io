@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>防御式编程拖慢迭代，企业该选维稳者还是架构师 | 麒麟科技</title>
+  <meta name="description" content="一个真实故事：一套系统前人开发了3个月，后来新人增加个小功能又改了2个月，我开玩笑说“这个系统可以干一辈子”。再后来，我花2周分析并重写了系统——架构健壮、拓展性强，常规功能基本不用开发就能支持。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="防御式编程拖慢迭代，企业该选维稳者还是架构师">
+  <meta property="og:url" content="https://www.pingquan.vip/2022/06/24/%e9%98%b2%e5%be%a1%e5%bc%8f%e7%bc%96%e7%a8%8b%e6%8b%96%e6%85%a2%e8%bf%ad%e4%bb%a3%ef%bc%8c%e4%bc%81%e4%b8%9a%e8%af%a5%e9%80%89%e7%bb%b4%e7%a8%b3%e8%80%85%e8%bf%98%e6%98%af%e6%9e%b6%e6%9e%84%e5%b8%88/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="一个真实故事：一套系统前人开发了3个月，后来新人增加个小功能又改了2个月，我开玩笑说“这个系统可以干一辈子”。再后来，我花2周分析并重写了系统——架构健壮、拓展性强，常规功能基本不用开发就能支持。">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/2022/06/24/%e9%98%b2%e5%be%a1%e5%bc%8f%e7%bc%96%e7%a8%8b%e6%8b%96%e6%85%a2%e8%bf%ad%e4%bb%a3%ef%bc%8c%e4%bc%81%e4%b8%9a%e8%af%a5%e9%80%89%e7%bb%b4%e7%a8%b3%e8%80%85%e8%bf%98%e6%98%af%e6%9e%b6%e6%9e%84%e5%b8%88/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { margin: 0 -1%; }
+    .gh-grid:after { content: ""; display: table; clear: both; }
+    .gh-card {
+      float: left; width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 150px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt { flex: 1; margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.75; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-pager { margin-top: 28px; }
+    .gh-pager .bar-right { color: #8b9a96; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { float: none; width: auto; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { width: 48%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/08/35cb92ecdbdf4a5ea3473b419db1ec99.jpg">
+  <meta property="article:published_time" content="2022-06-24T09:00:00">
+  <meta property="article:modified_time" content="2026-08-22T09:47:32">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="github热门推荐">
+  <meta property="article:tag" content="架构">
+  <meta property="article:tag" content="编程">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/08/35cb92ecdbdf4a5ea3473b419db1ec99.jpg">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://github.com/cofess" target="_blank">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm">昵称</h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md">Web Developer &amp; Designer</h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><i class="icon icon-map-marker"></i> beijing, China</small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-724" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name">防御式编程拖慢迭代，企业该选维稳者还是架构师</h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/2022/06/24/%e9%98%b2%e5%be%a1%e5%bc%8f%e7%bc%96%e7%a8%8b%e6%8b%96%e6%85%a2%e8%bf%ad%e4%bb%a3%ef%bc%8c%e4%bc%81%e4%b8%9a%e8%af%a5%e9%80%89%e7%bb%b4%e7%a8%b3%e8%80%85%e8%bf%98%e6%98%af%e6%9e%b6%e6%9e%84%e5%b8%88/" target="_blank">
+            <time datetime="2022-06-24T09:00:00" itemprop="datePublished">2022-06-24</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e6%8e%a8%e8%8d%90/" target="_blank">热门精选</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e6%8e%a8%e8%8d%90/github%e7%83%ad%e9%97%a8%e6%8e%a8%e8%8d%90/" target="_blank">github热门推荐</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e6%8e%a8%e8%8d%90/github%e7%83%ad%e9%97%a8%e6%8e%a8%e8%8d%90/wenzhang/" target="_blank">文章</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/github%e7%83%ad%e9%97%a8%e6%8e%a8%e8%8d%90/" rel="tag" target="_blank">github热门推荐</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e6%9e%b6%e6%9e%84/" rel="tag" target="_blank">架构</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%bc%96%e7%a8%8b/" rel="tag" target="_blank">编程</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/2022/06/24/%e9%98%b2%e5%be%a1%e5%bc%8f%e7%bc%96%e7%a8%8b%e6%8b%96%e6%85%a2%e8%bf%ad%e4%bb%a3%ef%bc%8c%e4%bc%81%e4%b8%9a%e8%af%a5%e9%80%89%e7%bb%b4%e7%a8%b3%e8%80%85%e8%bf%98%e6%98%af%e6%9e%b6%e6%9e%84%e5%b8%88/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/2022/06/24/%e9%98%b2%e5%be%a1%e5%bc%8f%e7%bc%96%e7%a8%8b%e6%8b%96%e6%85%a2%e8%bf%ad%e4%bb%a3%ef%bc%8c%e4%bc%81%e4%b8%9a%e8%af%a5%e9%80%89%e7%bb%b4%e7%a8%b3%e8%80%85%e8%bf%98%e6%98%af%e6%9e%b6%e6%9e%84%e5%b8%88/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/2022/06/24/%e9%98%b2%e5%be%a1%e5%bc%8f%e7%bc%96%e7%a8%8b%e6%8b%96%e6%85%a2%e8%bf%ad%e4%bb%a3%ef%bc%8c%e4%bc%81%e4%b8%9a%e8%af%a5%e9%80%89%e7%bb%b4%e7%a8%b3%e8%80%85%e8%bf%98%e6%98%af%e6%9e%b6%e6%9e%84%e5%b8%88/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <h2 style="font: var(--dsw-font-markdown-h1);margin: 32px 0px 16px;" data-pm-slice="0 0 []"><span leaf=""><span textstyle="" style="font-weight: bold;">&nbsp;防御性编程：一场员工与公司的“互相伤害”死局</span></span></h2>
+<blockquote style="border-left: 2px solid var(--dsw-alias-label-caption);margin: 16px 0px 0px;padding-left: 14px;">
+<p style="margin-top: 0px !important;margin-right: 0px;margin-bottom: 0px !important;margin-left: 0px;"><strong style="font-weight: 600;"><span leaf="">一个真实故事</span></strong><span leaf="">：一套系统前人开发了3个月，后来新人增加个小功能又改了2个月，我开玩笑说“这个系统可以干一辈子”。再后来，我花2周分析并重写了系统——架构健壮、拓展性强，常规功能基本不用开发就能支持。</span></p>
+</blockquote>
+<hr style="background: var(--dsw-alias-border-l2);border: none;height: 1px;margin: 32px 0px;display: block;"  />
+<h2 style="font: var(--dsw-font-markdown-h2);margin: 32px 0px 16px;"><span leaf=""><span textstyle="" style="font-weight: bold;">📌 引子：一个后背发凉的对话</span></span></h2>
+<p style="margin: 16px 0px;"><span leaf="">“现在很多公司裁员，优先裁的就是那些把系统搞得太稳定、太好维护的负责人。因为换个人也能维护，留着你干嘛？”</span></p>
+<p style="margin: 16px 0px;"><span leaf="">我突然理解了为什么很多系统越做越烂、越改越乱——</span><strong style="font-weight: 600;"><span leaf="">那不是技术问题，是生存问题。</span></strong></p>
+<hr style="background: var(--dsw-alias-border-l2);border: none;height: 1px;margin: 32px 0px;display: block;"  />
+<h2 style="font: var(--dsw-font-markdown-h2);margin: 32px 0px 16px;"><span leaf=""><span textstyle="" style="font-weight: bold;">🔍 什么是“防御性编程”？</span></span></h2>
+<p style="margin: 16px 0px;"><span leaf="">在软件工程教科书里，“防御性编程”指的是</span><strong style="font-weight: 600;"><span leaf="">写代码时预判各种异常情况，让程序更健壮</span></strong><span leaf="">。</span></p>
+<p style="margin: 16px 0px;"><span leaf="">但在职场语境下，这个词有了另一个含义：</span></p>
+<p style="margin: 16px 0px;"><span leaf=""><br  /></span></p>
+<section style="text-align: center;"><img class="rich_pages wxw-img" data-aistatus="1" data-imgfileid="100000506" data-ratio="0.42592592592592593" data-s="300,640" data-src="https://www.pingquan.vip/wp-content/uploads/2026/08/1d91a00405c540998f4996d0fc93a320.png" data-type="png" data-w="1080" style="width: 578px;height: auto !important;" type="block" src="https://www.pingquan.vip/wp-content/uploads/2026/08/1d91a00405c540998f4996d0fc93a320.png" loading="lazy" decoding="async" alt="防御式编程拖慢迭代，企业该选维稳者还是架构师"></section>
+<p><span leaf="">通过制造“技术债”和“知识孤岛”，让自己的岗位变得“不可替代”。</span></p>
+<hr style="background: var(--dsw-alias-border-l2);border: none;height: 1px;margin: 32px 0px;display: block;"  />
+<h2 style="font: var(--dsw-font-markdown-h2);margin: 32px 0px 16px;"><span leaf=""><span textstyle="" style="font-weight: bold;">📊 员工视角：为什么我要“防御”？</span></span></h2>
+<h3 style="font: var(--dsw-font-markdown-h3);margin: 32px 0px 16px;"><span leaf="">安全感公式</span></h3>
+<blockquote style="border-left: 2px solid var(--dsw-alias-label-caption);margin: 16px 0px 0px;padding-left: 14px;">
+<p style="margin-top: 0px !important;margin-right: 0px;margin-bottom: 0px !important;margin-left: 0px;"><strong style="font-weight: 600;"><span leaf="">安全感 = 不可替代性 + 职业技能 &#8211; 被裁风险</span></strong></p>
+</blockquote>
+<table style="border-collapse: collapse;width: max-content;max-width: max-content;">
+<thead>
+<tr>
+<th style="border-bottom: 1px solid var(--dsw-alias-border-l3);font: var(--dsw-font-markdown-table-head);border-top: none;padding: 10px 16px 10px 0px;text-align: left;">
+<section><span leaf="">变量</span></section>
+</th>
+<th style="border-bottom: 1px solid var(--dsw-alias-border-l3);font: var(--dsw-font-markdown-table-head);border-top: none;padding: 10px 16px;text-align: left;">
+<section><span leaf="">含义</span></section>
+</th>
+<th style="border-bottom: 1px solid var(--dsw-alias-border-l3);font: var(--dsw-font-markdown-table-head);border-top: none;padding: 10px 16px;text-align: left;">
+<section><span leaf="">如何提升</span></section>
+</th>
+<th style="border-bottom: 1px solid var(--dsw-alias-border-l3);font: var(--dsw-font-markdown-table-head);border-top: none;padding: 10px 16px;text-align: left;">
+<section><span leaf="">副作用</span></section>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px 10px 0px;"><strong style="font-weight: 600;"><span leaf="">不可替代性</span></strong></td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">公司离不开你的程度</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">制造知识孤岛、代码混乱</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 0px 10px 16px;">
+<section><span leaf="">长期来看，自己也被困住</span></section>
+</td>
+</tr>
+<tr>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px 10px 0px;"><strong style="font-weight: 600;"><span leaf="">职业技能</span></strong></td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">真实的可迁移能力</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">学习、实践、总结</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 0px 10px 16px;">
+<section><span leaf="">✅ 正向资产</span></section>
+</td>
+</tr>
+<tr>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px 10px 0px;"><strong style="font-weight: 600;"><span leaf="">被裁风险</span></strong></td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">外部环境的不确定性</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">无法完全控制</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 0px 10px 16px;">
+<section><span leaf="">公司策略决定</span></section>
+</td>
+</tr>
+</tbody>
+</table>
+<p><span leaf=""><br  /></span></p>
+<p><span leaf=""><img class="rich_pages wxw-img" data-aistatus="1" data-imgfileid="100000508" data-ratio="0.21388888888888888" data-s="300,640" data-src="https://www.pingquan.vip/wp-content/uploads/2026/08/67375fa8eb5249688748cb3c109ba273.png" data-type="png" data-w="1080" style="height: auto !important;" type="block" src="https://www.pingquan.vip/wp-content/uploads/2026/08/67375fa8eb5249688748cb3c109ba273.png" loading="lazy" decoding="async" alt="防御式编程拖慢迭代，企业该选维稳者还是架构师"></span></p>
+<p><svg width="100%" xmlns="http://www.w3.org/2000/svg" viewbox="-12.4 -12.4 1272.8000000000002 272.79999999999995" role="graphics-document document" height="100%" style="max-width: 100%;display: block;transform-origin: 0px 0px;user-select: none;transform: translate(0px, 0px) scale(1);"><g><marker viewbox="0 0 10 10" refx="5" refy="5" markerunits="userSpaceOnUse" markerwidth="8" markerheight="8" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" style="stroke-width: 1;stroke-dasharray: 1, 0;"></path></marker><marker viewbox="0 0 10 10" refx="4.5" refy="5" markerunits="userSpaceOnUse" markerwidth="8" markerheight="8" orient="auto"><path d="M 0 5 L 10 10 L 10 0 z" style="stroke-width: 1;stroke-dasharray: 1, 0;"></path></marker><marker viewbox="0 0 10 10" refx="11" refy="5" markerunits="userSpaceOnUse" markerwidth="11" markerheight="11" orient="auto"><circle cx="5" cy="5" r="5" style="stroke-width: 1;stroke-dasharray: 1, 0;"></circle></marker><marker viewbox="0 0 10 10" refx="-1" refy="5" markerunits="userSpaceOnUse" markerwidth="11" markerheight="11" orient="auto"><circle cx="5" cy="5" r="5" style="stroke-width: 1;stroke-dasharray: 1, 0;"></circle></marker><marker viewbox="0 0 11 11" refx="12" refy="5.2" markerunits="userSpaceOnUse" markerwidth="11" markerheight="11" orient="auto"><path d="M 1,1 l 9,9 M 10,1 l -9,9" style="stroke-width: 2;stroke-dasharray: 1, 0;"></path></marker><marker viewbox="0 0 11 11" refx="-1" refy="5.2" markerunits="userSpaceOnUse" markerwidth="11" markerheight="11" orient="auto"><path d="M 1,1 l 9,9 M 10,1 l -9,9" style="stroke-width: 2;stroke-dasharray: 1, 0;"></path></marker><g><g><g data-look="classic"><g transform="translate(889, 8)"><foreignobject width="112" height="24"></p>
+<p><span leaf=""></span></p>
+<p></foreignobject></g></g></g></g></g></svg></p>
+<p><strong style="font-weight: 600;"><span leaf="">关键洞察</span></strong><span leaf="">：</span></p>
+<ul style="margin: 16px 0px;padding-left: 18px;" class="list-paddingleft-1">
+<li>
+<p style="margin-top: 0px !important;margin-right: 0px;margin-bottom: 0px;margin-left: 0px;"><strong style="font-weight: 600;"><span leaf="">不可替代性</span></strong><span leaf="">带来的是</span><strong style="font-weight: 600;"><span leaf="">短期安全感</span></strong><span leaf="">，但代价是技术退化</span></p>
+</li>
+<li style="margin-top: 6px;">
+<p style="margin-top: 0px !important;margin-right: 0px;margin-bottom: 0px;margin-left: 0px;"><strong style="font-weight: 600;"><span leaf="">职业技能</span></strong><span leaf="">带来的是</span><strong style="font-weight: 600;"><span leaf="">长期安全感</span></strong><span leaf="">，到哪里都值钱</span></p>
+</li>
+<li style="margin-top: 6px;">
+<p style="margin-top: 0px !important;margin-right: 0px;margin-bottom: 0px;margin-left: 0px;"><strong style="font-weight: 600;"><span leaf="">防御性编程</span></strong><span leaf="">的本质，是用不可替代性替代职业技能——饮鸩止渴</span></p>
+</li>
+</ul>
+<h3 style="font: var(--dsw-font-markdown-h3);margin: 32px 0px 16px;"><span leaf=""><span textstyle="" style="font-weight: bold;">防御策略的成本收益</span></span></h3>
+<table style="border-collapse: collapse;width: 752px;max-width: unset;">
+<thead>
+<tr>
+<th style="border-bottom: 1px solid var(--dsw-alias-border-l3);font: var(--dsw-font-markdown-table-head);border-top: none;padding: 10px 16px 10px 0px;text-align: left;">
+<section><span leaf="">策略</span></section>
+</th>
+<th style="border-bottom: 1px solid var(--dsw-alias-border-l3);font: var(--dsw-font-markdown-table-head);border-top: none;padding: 10px 16px;text-align: left;">
+<section><span leaf="">短期效果</span></section>
+</th>
+<th style="border-bottom: 1px solid var(--dsw-alias-border-l3);font: var(--dsw-font-markdown-table-head);border-top: none;padding: 10px 16px;text-align: left;">
+<section><span leaf="">长期后果</span></section>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px 10px 0px;"><strong style="font-weight: 600;"><span leaf="">把代码写复杂</span></strong></td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">别人不敢动，岗位“安全”</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 0px 10px 16px;">
+<section><span leaf="">自己维护也痛苦，技术退化</span></section>
+</td>
+</tr>
+<tr>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px 10px 0px;"><strong style="font-weight: 600;"><span leaf="">不留文档</span></strong></td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">知识都在自己脑子里</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 0px 10px 16px;">
+<section><span leaf="">自己成了系统“人质”，不敢休假</span></section>
+</td>
+</tr>
+<tr>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px 10px 0px;"><strong style="font-weight: 600;"><span leaf="">拒绝重构</span></strong></td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">系统“稳定”不犯错</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 0px 10px 16px;">
+<section><span leaf="">技术债越滚越大，最终崩盘</span></section>
+</td>
+</tr>
+<tr>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px 10px 0px;"><strong style="font-weight: 600;"><span leaf="">制造神秘感</span></strong></td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">公司觉得你“不可或缺”</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 0px 10px 16px;">
+<section><span leaf="">一旦被裁，发现真实能力已荒废</span></section>
+</td>
+</tr>
+</tbody>
+</table>
+<hr style="background: var(--dsw-alias-border-l2);border: none;height: 1px;margin: 32px 0px;display: block;"  />
+<h2 style="font: var(--dsw-font-markdown-h2);margin: 32px 0px 16px;"><span leaf=""><span textstyle="" style="font-weight: bold;">🏢 公司视角：你裁掉的是“垃圾制造者”还是“架构师”？</span></span></h2>
+<h3 style="font: var(--dsw-font-markdown-h3);margin: 32px 0px 16px;"><span leaf="">两种员工的真实画像</span></h3>
+<h3 style="font: var(--dsw-font-markdown-h3);margin: 32px 0px 16px;"><span leaf=""><img class="rich_pages wxw-img" data-aistatus="1" data-imgfileid="100000505" data-ratio="0.13148148148148148" data-s="300,640" data-src="https://www.pingquan.vip/wp-content/uploads/2026/08/e4a1fc0650c54fe78e7ece735139d3d0.png" data-type="png" data-w="1080" style="height: auto !important;" type="block" src="https://www.pingquan.vip/wp-content/uploads/2026/08/e4a1fc0650c54fe78e7ece735139d3d0.png" loading="lazy" decoding="async" alt="防御式编程拖慢迭代，企业该选维稳者还是架构师"></span></h3>
+<h3 style="font: var(--dsw-font-markdown-h3);margin: 32px 0px 16px;"><span leaf=""><span textstyle="" style="font-weight: bold;">裁员决策的逻辑陷阱</span></span></h3>
+<table style="border-collapse: collapse;width: 752px;max-width: unset;">
+<thead>
+<tr>
+<th style="border-bottom: 1px solid var(--dsw-alias-border-l3);font: var(--dsw-font-markdown-table-head);border-top: none;padding: 10px 16px 10px 0px;text-align: left;">
+<section><span leaf="">裁员决策</span></section>
+</th>
+<th style="border-bottom: 1px solid var(--dsw-alias-border-l3);font: var(--dsw-font-markdown-table-head);border-top: none;padding: 10px 16px;text-align: left;">
+<section><span leaf="">结果</span></section>
+</th>
+<th style="border-bottom: 1px solid var(--dsw-alias-border-l3);font: var(--dsw-font-markdown-table-head);border-top: none;padding: 10px 16px;text-align: left;">
+<section><span leaf="">讽刺之处</span></section>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px 10px 0px;"><strong style="font-weight: 600;"><span leaf="">裁掉稳定系统的负责人</span></strong></td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">系统还能跑，省了一个高薪</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 0px 10px 16px;">
+<section><span leaf="">下一个人接手后，系统可能开始变烂</span></section>
+</td>
+</tr>
+<tr>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px 10px 0px;"><strong style="font-weight: 600;"><span leaf="">留下“只有他能修”的人</span></strong></td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">系统勉强维持</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 0px 10px 16px;">
+<section><span leaf="">公司被“技术绑架”，失去主动权</span></section>
+</td>
+</tr>
+<tr>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px 10px 0px;"><strong style="font-weight: 600;"><span leaf="">裁掉高薪老员工换新人</span></strong></td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">人力成本下降</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 0px 10px 16px;">
+<section><span leaf="">新人写更烂的代码，债越堆越高</span></section>
+</td>
+</tr>
+</tbody>
+</table>
+<blockquote style="border-left: 2px solid var(--dsw-alias-label-caption);margin: 16px 0px 0px;padding-left: 14px;">
+<p style="margin-top: 0px !important;margin-right: 0px;margin-bottom: 0px !important;margin-left: 0px;"><span leaf="">📌&nbsp;</span><strong style="font-weight: 600;"><span leaf="">熟人说的没错</span></strong><span leaf="">：很多公司确实在裁那些“把系统搞得太好”的人。不是因为做得不好，而是因为</span><strong style="font-weight: 600;"><span leaf="">做得好＝可替代</span></strong><span leaf="">。</span></p>
+</blockquote>
+<hr style="background: var(--dsw-alias-border-l2);border: none;height: 1px;margin: 32px 0px;display: block;"  />
+<h2 style="font: var(--dsw-font-markdown-h2);margin: 32px 0px 16px;"><span leaf=""><span textstyle="" style="font-weight: bold;">🔄 死循环：防御性编程如何摧毁一切</span></span></h2>
+<p><span leaf=""><img class="rich_pages wxw-img" data-ratio="1.760186263096624" data-s="300,640" data-type="png" data-w="859" style="width: 309px;height: auto !important;" type="block" data-imgfileid="100000504" data-aistatus="1" data-src="https://www.pingquan.vip/wp-content/uploads/2026/08/7fc9a2fff69c4623a3a520c49648f209.png"   src="https://www.pingquan.vip/wp-content/uploads/2026/08/7fc9a2fff69c4623a3a520c49648f209.png" / loading="lazy" decoding="async" alt="防御式编程拖慢迭代，企业该选维稳者还是架构师"></span></p>
+<table style="border-collapse: collapse;width: 752px;max-width: unset;">
+<thead>
+<tr>
+<th style="border-bottom: 1px solid var(--dsw-alias-border-l3);font: var(--dsw-font-markdown-table-head);border-top: none;padding: 10px 16px 10px 0px;text-align: left;">
+<section><span leaf="">阶段</span></section>
+</th>
+<th style="border-bottom: 1px solid var(--dsw-alias-border-l3);font: var(--dsw-font-markdown-table-head);border-top: none;padding: 10px 16px;text-align: left;">
+<section><span leaf="">现象</span></section>
+</th>
+<th style="border-bottom: 1px solid var(--dsw-alias-border-l3);font: var(--dsw-font-markdown-table-head);border-top: none;padding: 10px 16px;text-align: left;">
+<section><span leaf="">伤害对象</span></section>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px 10px 0px;">
+<section><span leaf="">第一环</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">公司随时裁员，员工没有安全感</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 0px 10px 16px;">
+<section><span leaf="">员工心理</span></section>
+</td>
+</tr>
+<tr>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px 10px 0px;">
+<section><span leaf="">第二环</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">员工开始“防御”，制造复杂系统</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 0px 10px 16px;">
+<section><span leaf="">代码质量</span></section>
+</td>
+</tr>
+<tr>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px 10px 0px;">
+<section><span leaf="">第三环</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">系统变成“屎山”，改不动、加不了</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 0px 10px 16px;">
+<section><span leaf="">公司业务</span></section>
+</td>
+</tr>
+<tr>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px 10px 0px;">
+<section><span leaf="">第四环</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">公司更想降本，裁掉高薪老员工</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 0px 10px 16px;">
+<section><span leaf="">公司和员工</span></section>
+</td>
+</tr>
+</tbody>
+</table>
+<p style="margin: 16px 0px;"><strong style="font-weight: 600;"><span leaf="">这就是一个双输的螺旋。</span></strong></p>
+<hr style="background: var(--dsw-alias-border-l2);border: none;height: 1px;margin: 32px 0px;display: block;"  />
+<h2 style="font: var(--dsw-font-markdown-h2);margin: 32px 0px 16px;"><span leaf=""><span textstyle="" style="font-weight: bold;">💡 破局：公司要“善待员工”，才能“得到好系统”</span></span></h2>
+<h3 style="font: var(--dsw-font-markdown-h3);margin: 32px 0px 16px;"><span leaf="">良性循环 vs 恶性循环</span></h3>
+<table style="border-collapse: collapse;width: 752px;max-width: unset;">
+<thead>
+<tr>
+<th style="border-bottom: 1px solid var(--dsw-alias-border-l3);font: var(--dsw-font-markdown-table-head);border-top: none;padding: 10px 16px 10px 0px;text-align: left;">
+<section><span leaf="">维度</span></section>
+</th>
+<th style="border-bottom: 1px solid var(--dsw-alias-border-l3);font: var(--dsw-font-markdown-table-head);border-top: none;padding: 10px 16px;text-align: left;">
+<section><span leaf="">恶性循环（常见）</span></section>
+</th>
+<th style="border-bottom: 1px solid var(--dsw-alias-border-l3);font: var(--dsw-font-markdown-table-head);border-top: none;padding: 10px 16px;text-align: left;">
+<section><span leaf="">良性循环（理想）</span></section>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px 10px 0px;"><strong style="font-weight: 600;"><span leaf="">公司策略</span></strong></td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">随时裁员、降本优先</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 0px 10px 16px;">
+<section><span leaf="">长期主义、善待员工</span></section>
+</td>
+</tr>
+<tr>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px 10px 0px;"><strong style="font-weight: 600;"><span leaf="">员工行为</span></strong></td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">防御性编程、制造壁垒</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 0px 10px 16px;">
+<section><span leaf="">架构优化、知识共享</span></section>
+</td>
+</tr>
+<tr>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px 10px 0px;"><strong style="font-weight: 600;"><span leaf="">系统质量</span></strong></td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">越来越烂、难以维护</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 0px 10px 16px;">
+<section><span leaf="">越来越稳、易于扩展</span></section>
+</td>
+</tr>
+<tr>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px 10px 0px;"><strong style="font-weight: 600;"><span leaf="">公司收益</span></strong></td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">短期省钱、长期崩溃</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 0px 10px 16px;">
+<section><span leaf="">短期投入、长期收益</span></section>
+</td>
+</tr>
+</tbody>
+</table>
+<h3 style="font: var(--dsw-font-markdown-h3);margin: 32px 0px 16px;"><span leaf="">公司应该怎么做？</span></h3>
+<h3 style="font: var(--dsw-font-markdown-h3);margin: 32px 0px 16px;"><span leaf=""><img class="rich_pages wxw-img" data-aistatus="1" data-imgfileid="100000507" data-ratio="0.5166666666666667" data-s="300,640" data-src="https://www.pingquan.vip/wp-content/uploads/2026/08/82ee666ca0ef46d49010d548b30591c9.png" data-type="png" data-w="1080" style="height: auto !important;" type="block" src="https://www.pingquan.vip/wp-content/uploads/2026/08/82ee666ca0ef46d49010d548b30591c9.png" loading="lazy" decoding="async" alt="防御式编程拖慢迭代，企业该选维稳者还是架构师"></span></h3>
+<h3 style="font: var(--dsw-font-markdown-h3);margin: 32px 0px 16px;"><span leaf=""><span textstyle="" style="font-weight: bold;">员工也应该转变思路</span></span></h3>
+<table style="border-collapse: collapse;width: 752px;max-width: unset;">
+<thead>
+<tr>
+<th style="border-bottom: 1px solid var(--dsw-alias-border-l3);font: var(--dsw-font-markdown-table-head);border-top: none;padding: 10px 16px 10px 0px;text-align: left;">
+<section><span leaf="">错误做法 ❌</span></section>
+</th>
+<th style="border-bottom: 1px solid var(--dsw-alias-border-l3);font: var(--dsw-font-markdown-table-head);border-top: none;padding: 10px 16px;text-align: left;">
+<section><span leaf="">正确做法 ✅</span></section>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px 10px 0px;">
+<section><span leaf="">把代码写乱，制造“不可替代”</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 0px 10px 16px;">
+<section><span leaf="">把代码写好，建立“专业口碑”</span></section>
+</td>
+</tr>
+<tr>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px 10px 0px;">
+<section><span leaf="">拒绝分享，独占知识</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 0px 10px 16px;">
+<section><span leaf="">主动分享，成为团队“知识枢纽”</span></section>
+</td>
+</tr>
+<tr>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px 10px 0px;">
+<section><span leaf="">抗拒重构，维持“稳定假象”</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 0px 10px 16px;">
+<section><span leaf="">持续重构，展示技术领导力</span></section>
+</td>
+</tr>
+<tr>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px 10px 0px;">
+<section><span leaf="">把希望寄托在“公司离不开我”</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 0px 10px 16px;">
+<section><span leaf="">把安全建立在“我去哪都能干”</span></section>
+</td>
+</tr>
+</tbody>
+</table>
+<hr style="background: var(--dsw-alias-border-l2);border: none;height: 1px;margin: 32px 0px;display: block;"  />
+<h2 style="font: var(--dsw-font-markdown-h2);margin: 32px 0px 16px;"><span leaf=""><span textstyle="" style="font-weight: bold;">📈 从“干一辈子”到“两周重写”</span></span></h2>
+<table style="border-collapse: collapse;width: max-content;max-width: max-content;">
+<thead>
+<tr>
+<th style="border-bottom: 1px solid var(--dsw-alias-border-l3);font: var(--dsw-font-markdown-table-head);border-top: none;padding: 10px 16px 10px 0px;text-align: left;">
+<section><span leaf="">阶段</span></section>
+</th>
+<th style="border-bottom: 1px solid var(--dsw-alias-border-l3);font: var(--dsw-font-markdown-table-head);border-top: none;padding: 10px 16px;text-align: left;">
+<section><span leaf="">时间</span></section>
+</th>
+<th style="border-bottom: 1px solid var(--dsw-alias-border-l3);font: var(--dsw-font-markdown-table-head);border-top: none;padding: 10px 16px;text-align: left;">
+<section><span leaf="">做法</span></section>
+</th>
+<th style="border-bottom: 1px solid var(--dsw-alias-border-l3);font: var(--dsw-font-markdown-table-head);border-top: none;padding: 10px 16px;text-align: left;">
+<section><span leaf="">结果</span></section>
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px 10px 0px;"><strong style="font-weight: 600;"><span leaf="">第一阶段</span></strong></td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">3个月</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">开发老系统</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 0px 10px 16px;">
+<section><span leaf="">能用，但很复杂</span></section>
+</td>
+</tr>
+<tr>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px 10px 0px;"><strong style="font-weight: 600;"><span leaf="">第二阶段</span></strong></td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">2个月</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">改一个小功能</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 0px 10px 16px;">
+<section><span leaf="">发现改不动，陷入泥潭</span></section>
+</td>
+</tr>
+<tr>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px 10px 0px;"><strong style="font-weight: 600;"><span leaf="">第三阶段</span></strong></td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">2周</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">彻底重写</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 0px 10px 16px;">
+<section><span leaf="">常规功能基本不用开发就能支持</span></section>
+</td>
+</tr>
+<tr>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px 10px 0px;"><strong style="font-weight: 600;"><span leaf="">心态转变</span></strong></td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">—</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 16px;">
+<section><span leaf="">从“可以干一辈子”到“让系统更简单”</span></section>
+</td>
+<td style="border-bottom: 1px solid var(--dsw-alias-border-l2);font: var(--dsw-font-markdown-table);min-width: 100px;max-width: min(30vw, 320px);padding: 10px 0px 10px 16px;">
+<section><span leaf="">系统成功，自己也成长了</span></section>
+</td>
+</tr>
+</tbody>
+</table>
+<p><span leaf="">图表</span></p>
+<p><span leaf=""><img class="rich_pages wxw-img" data-aistatus="1" data-imgfileid="100000503" data-ratio="0.4064814814814815" data-s="300,640" data-src="https://www.pingquan.vip/wp-content/uploads/2026/08/16604993500743f59120b4d93446ccd9.png" data-type="png" data-w="1080" style="height: auto !important;" type="block" src="https://www.pingquan.vip/wp-content/uploads/2026/08/16604993500743f59120b4d93446ccd9.png" loading="lazy" decoding="async" alt="防御式编程拖慢迭代，企业该选维稳者还是架构师"></span></p>
+</p>
+<p><span leaf=""><br  /></span></p>
+<p style="margin-top: 0px !important;margin-right: 0px;margin-bottom: 0px !important;margin-left: 0px;"><span leaf="">🎯&nbsp;</span><strong style="font-weight: 600;"><span leaf="">感悟</span></strong><span leaf="">：真正的安全感，不是“这个系统离了我就不转”，而是“我走到哪里，都能快速搭建出好系统”。</span></p>
+<p><span leaf=""><br  /></span></p>
+<hr style="background: var(--dsw-alias-border-l2);border: none;height: 1px;margin: 32px 0px;display: block;"  />
+<h2 style="font: var(--dsw-font-markdown-h2);margin: 32px 0px 16px;"><span leaf=""><span textstyle="" style="font-weight: bold;">🎯 结论：双赢才是唯一的出路</span></span></h2>
+<h3 style="font: var(--dsw-font-markdown-h3);margin: 32px 0px 16px;"><span leaf="">给公司的建议</span></h3>
+<ol style="margin: 16px 0px;padding-left: 18px;" class="list-paddingleft-1" start="1">
+<li>
+<p style="margin-top: 0px !important;margin-right: 0px;margin-bottom: 8px;margin-left: 0px;"><strong style="font-weight: 600;"><span leaf="">停止把“不可替代”当成好员工的标志</span></strong></p>
+</li>
+<ul style="margin: 4px 0px 0px;padding-left: 18px;" class="list-paddingleft-1">
+<li>
+<p style="margin-top: 0px !important;margin-right: 0px;margin-bottom: 0px;margin-left: 0px;"><span leaf="">越不可替代，说明系统越脆弱</span></p>
+</li>
+<li style="margin-top: 6px;">
+<p style="margin-top: 0px !important;margin-right: 0px;margin-bottom: 0px;margin-left: 0px;"><span leaf="">越容易替代，说明架构越健康</span></p>
+</li>
+</ul>
+<li style="margin-top: 6px;">
+<p style="margin-top: 0px !important;margin-right: 0px;margin-bottom: 8px;margin-left: 0px;"><strong style="font-weight: 600;"><span leaf="">建立“技术债”考核机制</span></strong></p>
+</li>
+<ul style="margin: 4px 0px 0px;padding-left: 18px;" class="list-paddingleft-1">
+<li>
+<p style="margin-top: 0px !important;margin-right: 0px;margin-bottom: 0px;margin-left: 0px;"><span leaf="">系统健康度纳入考核</span></p>
+</li>
+<li style="margin-top: 6px;">
+<p style="margin-top: 0px !important;margin-right: 0px;margin-bottom: 0px;margin-left: 0px;"><span leaf="">重构和文档工作要有回报</span></p>
+</li>
+</ul>
+<li style="margin-top: 6px;">
+<p style="margin-top: 0px !important;margin-right: 0px;margin-bottom: 8px;margin-left: 0px;"><strong style="font-weight: 600;"><span leaf="">给员工真正的安全感</span></strong></p>
+</li>
+<ul style="margin: 4px 0px 0px;padding-left: 18px;" class="list-paddingleft-1">
+<li>
+<p style="margin-top: 0px !important;margin-right: 0px;margin-bottom: 0px;margin-left: 0px;"><span leaf="">明确的职业发展路径</span></p>
+</li>
+<li style="margin-top: 6px;">
+<p style="margin-top: 0px !important;margin-right: 0px;margin-bottom: 0px;margin-left: 0px;"><span leaf="">合理的技术成果激励</span></p>
+</li>
+</ul>
+</ol>
+<h3 style="font: var(--dsw-font-markdown-h3);margin: 32px 0px 16px;"><span leaf=""><span textstyle="" style="font-weight: bold;">给员工的建议</span></span></h3>
+<ol style="margin: 16px 0px;padding-left: 18px;" class="list-paddingleft-1" start="1">
+<li>
+<p style="margin-top: 0px !important;margin-right: 0px;margin-bottom: 8px;margin-left: 0px;"><strong style="font-weight: 600;"><span leaf="">别把“防御性编程”当护身符</span></strong></p>
+</li>
+<ul style="margin: 4px 0px 0px;padding-left: 18px;" class="list-paddingleft-1">
+<li>
+<p style="margin-top: 0px !important;margin-right: 0px;margin-bottom: 0px;margin-left: 0px;"><span leaf="">短期保住了岗位，长期废掉了自己</span></p>
+</li>
+</ul>
+<li style="margin-top: 6px;">
+<p style="margin-top: 0px !important;margin-right: 0px;margin-bottom: 8px;margin-left: 0px;"><strong style="font-weight: 600;"><span leaf="">把安全感建立在“可迁移能力”上</span></strong></p>
+</li>
+<ul style="margin: 4px 0px 0px;padding-left: 18px;" class="list-paddingleft-1">
+<li>
+<p style="margin-top: 0px !important;margin-right: 0px;margin-bottom: 0px;margin-left: 0px;"><span leaf="">系统的稳定性是公司的资产</span></p>
+</li>
+<li style="margin-top: 6px;">
+<p style="margin-top: 0px !important;margin-right: 0px;margin-bottom: 0px;margin-left: 0px;"><span leaf="">你的架构能力才是你自己的资产</span></p>
+</li>
+</ul>
+<li style="margin-top: 6px;">
+<p style="margin-top: 0px !important;margin-right: 0px;margin-bottom: 8px;margin-left: 0px;"><strong style="font-weight: 600;"><span leaf="">帮助公司变得更好，而不是绑架公司</span></strong></p>
+</li>
+<ul style="margin: 4px 0px 0px;padding-left: 18px;" class="list-paddingleft-1">
+<li>
+<p style="margin-top: 0px !important;margin-right: 0px;margin-bottom: 0px;margin-left: 0px;"><span leaf="">双赢才能长久</span></p>
+</li>
+<li style="margin-top: 6px;">
+<p style="margin-top: 0px !important;margin-right: 0px;margin-bottom: 0px;margin-left: 0px;"><span leaf="">零和游戏最后谁都赢不了</span></p>
+</li>
+</ul>
+</ol>
+<hr style="background: var(--dsw-alias-border-l2);border: none;height: 1px;margin: 32px 0px;display: block;"  />
+<h2 style="font: var(--dsw-font-markdown-h2);margin: 32px 0px 16px;"><span leaf=""><span textstyle="" style="font-weight: bold;">📚 一句话总结</span></span></h2>
+<blockquote style="border-left: 2px solid var(--dsw-alias-label-caption);margin: 16px 0px 0px;padding-left: 14px;">
+<p style="margin-top: 0px !important;margin-right: 0px;margin-bottom: 16px;margin-left: 0px;"><strong style="font-weight: 600;"><span leaf="">防御性编程是一场员工和公司的“互相伤害”：员工为了自保制造垃圾，公司为了降本裁掉能人。</span></strong></p>
+<p style="margin: 16px 0px;"><strong style="font-weight: 600;"><span leaf="">打破这个死循环的唯一办法，是公司善待员工、员工善待系统。</span></strong></p>
+<p style="margin-top: 16px;margin-right: 0px;margin-bottom: 0px !important;margin-left: 0px;"><strong style="font-weight: 600;"><span leaf="">安全感不是来自“你离不开我”，而是来自“我走到哪里都有价值”。</span></strong></p>
+</blockquote>
+<h2 style="font: var(--dsw-font-markdown-h2);margin: 32px 0px 16px;"><span leaf=""><br  /></span></h2>
+<p style="display: none;"><mp-style-type data-value="3"></mp-style-type></p>
+<p><!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/2026/11/15/gh-hot-b30/">开源语音克隆工具：配音、克隆、视频转译全部免费不限量</a></li>
+<li><a href="https://www.pingquan.vip/2026/11/15/gh-hot-b29/">腾讯 WeKnora 0.8.0：让 AI 知识库真的能干活能落地</a></li>
+<li><a href="https://www.pingquan.vip/2026/11/15/gh-hot-b28/">EyeWeapon 1.4.0 发布：局域网离线也能远程控制设备</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/2026/05/28/%e9%98%b2%e5%be%a1%e5%bc%8f%e7%bc%96%e7%a8%8b%e6%8b%96%e6%85%a2%e8%bf%ad%e4%bb%a3%ef%bc%8c%e4%bc%81%e4%b8%9a%e8%af%a5%e9%80%89%e7%bb%b4%e7%a8%b3%e8%80%85%e8%bf%98%e6%98%af%e6%9e%b6%e6%9e%84%e5%b8%88/），并保留原文链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/2022/06/24/%e9%98%b2%e5%be%a1%e5%bc%8f%e7%bc%96%e7%a8%8b%e6%8b%96%e6%85%a2%e8%bf%ad%e4%bb%a3%ef%bc%8c%e4%bc%81%e4%b8%9a%e8%af%a5%e9%80%89%e7%bb%b4%e7%a8%b3%e8%80%85%e8%bf%98%e6%98%af%e6%9e%b6%e6%9e%84%e5%b8%88/" title="防御式编程拖慢迭代，企业该选维稳者还是架构师" target="_blank" rel="external">https://www.pingquan.vip/2022/06/24/%e9%98%b2%e5%be%a1%e5%bc%8f%e7%bc%96%e7%a8%8b%e6%8b%96%e6%85%a2%e8%bf%ad%e4%bb%a3%ef%bc%8c%e4%bc%81%e4%b8%9a%e8%af%a5%e9%80%89%e7%bb%b4%e7%a8%b3%e8%80%85%e8%bf%98%e6%98%af%e6%9e%b6%e6%9e%84%e5%b8%88/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/724/">/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/724/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/1297/" title="40-50 岁，人生不是下坡路，而是你唯一能「翻盘」的黄金十年备选标题："><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/663/" title="视频剪辑|开源平替来袭！OpenCut vs 剪映，普通人该怎么选？"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+</body>
+</html>

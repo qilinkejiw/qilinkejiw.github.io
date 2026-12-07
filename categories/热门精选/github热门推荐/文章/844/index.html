@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
+  <meta name="renderer" content="webkit">
+  <meta name="format-detection" content="telephone=no,email=no,adress=no">
+  <meta name="theme-color" content="#08a283" />
+  <title>LLM-Wiki：把大模型当知识编译器 | 麒麟科技</title>
+  <meta name="description" content="写给想搭建个人知识库、又不想被双向链接维护拖垮的自学者：先分清“查询时临时理解”和“入库时提前编译”，再看实现、成本与适用边界。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="LLM-Wiki：把大模型当知识编译器">
+  <meta property="og:url" content="https://www.pingquan.vip/2021/09/25/karpathy-%e6%8e%80%e7%bf%bb-rag-%e8%8c%83%e5%bc%8f%ef%bc%9allm-wiki-%e8%ae%a9%e4%bd%a0%e7%9a%84%e7%ac%94%e8%ae%b0%e6%b4%bb%e6%88%90%e5%a4%8d%e5%88%a9%e5%bc%8f%e7%ac%ac%e4%ba%8c%e5%a4%a7%e8%84%91/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="写给想搭建个人知识库、又不想被双向链接维护拖垮的自学者：先分清“查询时临时理解”和“入库时提前编译”，再看实现、成本与适用边界。">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://www.pingquan.vip/2021/09/25/karpathy-%e6%8e%80%e7%bf%bb-rag-%e8%8c%83%e5%bc%8f%ef%bc%9allm-wiki-%e8%ae%a9%e4%bd%a0%e7%9a%84%e7%ac%94%e8%ae%b0%e6%b4%bb%e6%88%90%e5%a4%8d%e5%88%a9%e5%bc%8f%e7%ac%ac%e4%ba%8c%e5%a4%a7%e8%84%91/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { margin: 0 -1%; }
+    .gh-grid:after { content: ""; display: table; clear: both; }
+    .gh-card {
+      float: left; width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 150px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt { flex: 1; margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.75; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-pager { margin-top: 28px; }
+    .gh-pager .bar-right { color: #8b9a96; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { float: none; width: auto; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { width: 48%; }
+    }
+  </style>
+  <meta property="og:image" content="https://www.pingquan.vip/wp-content/uploads/2026/07/karpathy-e68e80e7bfbb-rag-e88c83e5bc8fefbc9allm-wiki-e8aea9e4bda0e79a84e7ac94e8aeb0e6b4bbe68890e5a48de588a9e5bc8fe7acace4ba8ce5a4a7e88491-diagram.png">
+  <meta property="article:published_time" content="2021-09-25T09:00:00">
+  <meta property="article:modified_time" content="2026-11-20T09:23:15">
+  <meta property="article:author" content="Mr.wang">
+  <meta property="article:tag" content="LLM-Wiki">
+  <meta property="article:tag" content="RAG">
+  <meta property="article:tag" content="个人知识库">
+  <meta property="article:tag" content="前沿方向">
+  <meta property="article:tag" content="知识库">
+  <meta property="article:tag" content="知识管理">
+  <meta property="article:tag" content="笔记方法">
+  <meta name="twitter:image" content="https://www.pingquan.vip/wp-content/uploads/2026/07/karpathy-e68e80e7bfbb-rag-e88c83e5bc8fefbc9allm-wiki-e8aea9e4bda0e79a84e7ac94e8aeb0e6b4bbe68890e5a48de588a9e5bc8fe7acace4ba8ce5a4a7e88491-diagram.png">
+</head>
+
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://github.com/cofess" target="_blank">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm">昵称</h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md">Web Developer &amp; Designer</h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><i class="icon icon-map-marker"></i> beijing, China</small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+        <li class="menu-item menu-item-github-hot">
+          <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">
+            
+            <i class="icon icon-github"></i>
+            
+            <span class="menu-title">GitHub热门</span>
+          </a>
+        </li>
+        
+        
+        
+        <li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="/books">
+            
+            <i class="icon icon-book-fill"></i>
+            
+            <span class="menu-title">书单</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links">
+          <a href="/links">
+            
+            <i class="icon icon-friendship"></i>
+            
+            <span class="menu-title">友链</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-844" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name">LLM-Wiki：把大模型当知识编译器</h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/2021/09/25/karpathy-%e6%8e%80%e7%bf%bb-rag-%e8%8c%83%e5%bc%8f%ef%bc%9allm-wiki-%e8%ae%a9%e4%bd%a0%e7%9a%84%e7%ac%94%e8%ae%b0%e6%b4%bb%e6%88%90%e5%a4%8d%e5%88%a9%e5%bc%8f%e7%ac%ac%e4%ba%8c%e5%a4%a7%e8%84%91/" target="_blank">
+            <time datetime="2021-09-25T09:00:00" itemprop="datePublished">2021-09-25</time>
+          </a>
+        </span>
+        <span class="article-category">
+          <i class="icon icon-folder"></i> <a class="article-category-link" href="https://www.pingquan.vip/category/%e6%8e%a8%e8%8d%90/" target="_blank">热门精选</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e6%8e%a8%e8%8d%90/github%e7%83%ad%e9%97%a8%e6%8e%a8%e8%8d%90/" target="_blank">github热门推荐</a>►<a class="article-category-link" href="https://www.pingquan.vip/category/%e6%8e%a8%e8%8d%90/github%e7%83%ad%e9%97%a8%e6%8e%a8%e8%8d%90/wenzhang/" target="_blank">文章</a>
+        </span>
+        <span class="article-tag">
+          <i class="icon icon-tags"></i>
+          <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/llm-wiki/" rel="tag" target="_blank">LLM-Wiki</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/rag/" rel="tag" target="_blank">RAG</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e4%b8%aa%e4%ba%ba%e7%9f%a5%e8%af%86%e5%ba%93/" rel="tag" target="_blank">个人知识库</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e5%89%8d%e6%b2%bf%e6%96%b9%e5%90%91/" rel="tag" target="_blank">前沿方向</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%9f%a5%e8%af%86%e5%ba%93/" rel="tag" target="_blank">知识库</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%9f%a5%e8%af%86%e7%ae%a1%e7%90%86/" rel="tag" target="_blank">知识管理</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%e7%ac%94%e8%ae%b0%e6%96%b9%e6%b3%95/" rel="tag" target="_blank">笔记方法</a> 
+        </span>
+        <span class="post-comment">
+          <i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/2021/09/25/karpathy-%e6%8e%80%e7%bf%bb-rag-%e8%8c%83%e5%bc%8f%ef%bc%9allm-wiki-%e8%ae%a9%e4%bd%a0%e7%9a%84%e7%ac%94%e8%ae%b0%e6%b4%bb%e6%88%90%e5%a4%8d%e5%88%a9%e5%bc%8f%e7%ac%ac%e4%ba%8c%e5%a4%a7%e8%84%91/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自 <a href="https://www.pingquan.vip/2021/09/25/karpathy-%e6%8e%80%e7%bf%bb-rag-%e8%8c%83%e5%bc%8f%ef%bc%9allm-wiki-%e8%ae%a9%e4%bd%a0%e7%9a%84%e7%ac%94%e8%ae%b0%e6%b4%bb%e6%88%90%e5%a4%8d%e5%88%a9%e5%bc%8f%e7%ac%ac%e4%ba%8c%e5%a4%a7%e8%84%91/" target="_blank" rel="noopener">www.pingquan.vip</a>，正文中的链接与图片均指向源站。点击 <a href="https://www.pingquan.vip/2021/09/25/karpathy-%e6%8e%80%e7%bf%bb-rag-%e8%8c%83%e5%bc%8f%ef%bc%9allm-wiki-%e8%ae%a9%e4%bd%a0%e7%9a%84%e7%ac%94%e8%ae%b0%e6%b4%bb%e6%88%90%e5%a4%8d%e5%88%a9%e5%bc%8f%e7%ac%ac%e4%ba%8c%e5%a4%a7%e8%84%91/" target="_blank" rel="noopener">查看原文</a>。
+      </div>
+      <p><em>写给想搭建个人知识库、又不想被双向链接维护拖垮的自学者：先分清“查询时临时理解”和“入库时提前编译”，再看实现、成本与适用边界。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能解释 RAG 与编译式知识库的本质差别，并判断一个场景该选哪种。</li>
+<li>能画出 Raw、Wiki、规则层的最小数据流。</li>
+<li>能写出“单篇入库、抽取、查重、合并、校验”的原型骨架。</li>
+<li>能识别错并、漏引、冲突误判和页面过期四类失败。</li>
+<li>能为个人或小团队设定导入节奏、审阅点和回滚办法。</li>
+</ul>
+</p>
+<h2>先建立直觉：笔记为什么容易“躺平”</h2>
+<p>收藏一篇文章，只完成了“把书搬进仓库”；双链、分类、摘要、冲突核对才是“编目”。Obsidian 和 Notion 能把仓库摆得很整齐，却不会替你持续编目。新增一篇材料，可能要回改十几处旧笔记；积累到上百篇后，图谱看着很大，内容却可能陈旧、断裂、互相矛盾，最后只能停止更新。</p>
+<p>传统 RAG 像每次点菜都临时买菜：提问时才切分文档、做向量检索、拼出答案；回答结束，这次建立的关联就丢了。两次相似问题要重复读资料，也不会自动记住前后矛盾。真正压垮个人知识库的，通常不是缺少灵感，而是整理、串联、更新的人力成本。</p>
+<details>
+<summary>先想 10 秒：为什么“收藏”不等于“已消化”？</summary>
+<p>收藏只完成了搬运；检索、去重、关联、核对都没有发生。下次仍要重新理解，成本没有下降。</p>
+</details>
+</p>
+<h2>从最小的例子开始</h2>
+<p>先只准备三个目录：<code>raw/</code> 放原始素材，<code>wiki/</code> 放生成页面，<code>rules/</code> 放整理规范。只导入一篇讲“端侧推理”的文章，模型抽出“边缘推理”概念页、相关芯片实体页、该文摘要页；第二篇文章给出相反的功耗结论时，再生成一张对比页，把两种说法、条件和出处并排保留。</p>
+<p>这个最小系统的价值不在“存了更多字”，而在下一次提问时先读已经整理好的页面，而不是重读原文。三层各管什么，可以先用下表记：</p>
+<table>
+<thead>
+<tr>
+<th>层</th>
+<th>存放内容</th>
+<th>维护者</th>
+<th>关键约束</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Raw 原始层</td>
+<td>论文、文章、截图 OCR、播客转写、网页快照</td>
+<td>人选材并导入</td>
+<td>只读，保留一手出处</td>
+</tr>
+<tr>
+<td>Wiki 编译层</td>
+<td>概念、实体、单篇摘要、对比分析四类 Markdown 页</td>
+<td>AI 生成，人抽检</td>
+<td>可审阅、可回滚，引用回 Raw</td>
+</tr>
+<tr>
+<td>规则指令层</td>
+<td>命名、链接格式、可信度分级、引用与冲突策略</td>
+<td>人制定并版本化</td>
+<td>规则变更后能重编译</td>
+</tr>
+</tbody>
+</table>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/07/karpathy-e68e80e7bfbb-rag-e88c83e5bc8fefbc9allm-wiki-e8aea9e4bda0e79a84e7ac94e8aeb0e6b4bbe68890e5a48de588a9e5bc8fe7acace4ba8ce5a4a7e88491-diagram.png" alt="再往下看：编译式知识库怎样工作（示意图）" width="2000" height="1200" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：再往下看：编译式知识库怎样工作</figcaption></figure>
+<h2>再往下看：编译式知识库怎样工作</h2>
+<p>把 LLM-Wiki 想成数据库里的“物化视图”：查询前先算好并保存结果，查询时直接读。原始文档是源代码，Wiki 页面是编译产物。每次导入只做一次昂贵工作：抽取主张、识别实体、查重、合并旧页、补双向链接、更新索引、标注矛盾；以后多次查询复用这些产物。</p>
+<p>但“编译”不是训练模型。模型参数没变，变的是一组外部 Markdown 文件，所以换模型也能读，出错也能改。要让它可靠，至少要有：稳定的来源 ID 和引用；写入前先检索已有页面，避免重复造页；用脚本检查引用、链接和格式，失败就回滚；保留版本，能看出哪次合并改了哪段。</p>
+<p>这套方案通常概括为三层：Raw 原始层只读；Wiki 编译层由 AI 维护四类页面；规则指令层约束命名、链接、可信度和冲突处理。AI 还会自动补双向链接、更新索引、标注分歧。两条运行规则很关键：一次只导入一份素材，避免批量堆料造成混乱；新增任何页面都必须检索存量 Wiki，补上双向关联。</p>
+<details>
+<summary>先想 10 秒：编译式 Wiki 会让模型“记住”这些知识吗？</summary>
+<p>不会。它改变的是外部工件，不是模型参数；换一个模型也能读。正因如此，页面必须可查、可改、可回滚。</p>
+</details>
+<h2>对比：RAG 与编译式 Wiki 怎么选</h2>
+<p>两者不是路线之争，而是成本发生的位置不同。判断关键是：同一批资料会被反复问多少次。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>传统 RAG</th>
+<th>编译式 Wiki</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>整理时机</td>
+<td>查询时切分、检索、拼装</td>
+<td>入库时抽取、合并、链接</td>
+</tr>
+<tr>
+<td>成本结构</td>
+<td>导入便宜，重复查询重复付费</td>
+<td>首次编译贵，重复查询便宜</td>
+</tr>
+<tr>
+<td>知识留存</td>
+<td>本次综合逻辑不保留</td>
+<td>页面、链接、索引持久化</td>
+</tr>
+<tr>
+<td>查询速度</td>
+<td>每次检索加推理，通常更慢</td>
+<td>直接读页，通常更快</td>
+</tr>
+<tr>
+<td>人力投入</td>
+<td>导入省事，核对与维护靠人</td>
+<td>规则和抽检较重，日常整理自动化</td>
+</tr>
+<tr>
+<td>可审阅性</td>
+<td>原始块可查，综合过程不持久</td>
+<td>Markdown、双链、引用可逐步审</td>
+</tr>
+<tr>
+<td>冲突处理</td>
+<td>容易前后不一致</td>
+<td>可建对比页，但仍需裁决</td>
+</tr>
+<tr>
+<td>适用规模</td>
+<td>大库、频繁更新、一次性问答</td>
+<td>中小规模、长期复用主题</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>一次性问答选检索，长期复利选编译；先看复用次数，再谈规模。</strong></p>
+<h2>实战或最小原型：搭一个可运行的编译流水线</h2>
+<p>下面只保留最关键的防错骨架；抽取、合并函数需接入你的模型或人工规则，在本地或目标设备执行。</p>
+<pre><code class="language-python">from pathlib import Path
+import hashlib, json
+
+ROOT = Path("kb")
+RAW, WIKI = ROOT / "raw", ROOT / "wiki"
+STATE = ROOT / "state.json"
+
+def compile_one(raw_file: Path, rules: dict, state: dict) -> None:
+    digest = hashlib.sha256(raw_file.read_bytes()).hexdigest()
+    if state.get(str(raw_file)) == digest:
+        return  # 内容未变，不重复编译
+    source = raw_file.read_text(encoding="utf-8")
+    facts = llm_extract(source, schema=rules["schema"])
+    patch = llm_merge(find_pages(facts["title"]), facts, rules=rules)
+    missing = check_citations(patch, source)
+    if missing:
+        raise ValueError(f"引用缺失: {missing}")
+    write_atomic(patch, WIKI)
+    state[str(raw_file)] = digest
+
+state = json.loads(STATE.read_text()) if STATE.exists() else {}
+rules = json.loads((ROOT / "rules.json").read_text(encoding="utf-8"))
+for raw_file in sorted(RAW.glob("*.md")):
+    compile_one(raw_file, rules, state)  # 逐份处理，不批量堆料
+    STATE.write_text(json.dumps(state, ensure_ascii=False, indent=2))</code></pre>
+<p>这段骨架做了四件事：用内容哈希跳过未变化的素材；单篇编译；引用不全就抛错；原子写入后再记状态。正式使用还应把规则、模型版本和每次 diff 一起留档。</p>
+<table>
+<thead>
+<tr>
+<th>使用场景</th>
+<th>优先方案</th>
+<th>关键理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>个人长期学习、论文阅读、写作</td>
+<td>编译式 Wiki</td>
+<td>同一主题会反复查询，整理成本可摊薄</td>
+</tr>
+<tr>
+<td>一次性阅读一份报告或合同</td>
+<td>RAG 或直接长上下文</td>
+<td>没有复用价值，预编译反而增加开销</td>
+</tr>
+<tr>
+<td>百万级企业文档、强实时更新</td>
+<td>通常选 RAG + 搜索与权限系统</td>
+<td>全量编译维护难，页面过期风险高</td>
+</tr>
+<tr>
+<td>需要严格审阅的团队知识库</td>
+<td>混合：Wiki 入口 + RAG 长尾</td>
+<td>稳定页面便于审阅，检索补最新与边缘材料</td>
+</tr>
+</tbody>
+</table>
+<p>速记：先看复用次数，再看更新速度和规模。</p>
+<h2>局限、风险与成本</h2>
+<p>它更适合个人长期学习、论文阅读、行业资料积累、写作素材库和独立研究；不适合百万级企业文档、强实时数据库，或只问一次就丢的临时文件——这些场景用 RAG 或直接长上下文更轻。</p>
+<p>成本不只在模型调用：首次编译、规则维护、抽样审阅、源文件变更后的重编译都要人管。页面越多，错并、重复和权限问题越复杂。自动标注冲突也不等于自动判断真相，对比页应保留双方证据、时间和适用条件。隐私敏感资料应使用受控环境或本地模型；规则或模型升级前，要先用小评测集比较引用覆盖率、过期率和重复率，再决定是否全量重编译。</p>
+<p>落地门槛也真实存在：目前成熟成品较少，常见做法是用 Claude Code、本地模型和脚本自行编排；GitHub 上可能有复刻实现，但质量与维护状态需要自行核验。是否值得，取决于资料复用频率、审阅能力和隐私要求。</p>
+<h2>再深入一点：从个人维基到团队知识系统</h2>
+<p>团队版不能只让 AI“自由整理”。需要权限分层、页面负责人、来源保留、冲突裁决规则和变更日志；高风险页面应人工批准。更稳的形态可能是混合式：用编译页做稳定入口，用 RAG 补长尾文件和最新材料。输出仍是标准 Markdown 双链，可继续在 Obsidian、Logseq 中查看图谱；人的重心则从手工整理转向选材、提问和抽检。</p>
+<p>可落地检查的是：页面是否有 Raw 引用、链接是否双向可解析、变更是否能重编译、失败是否能回滚。“第二大脑”和“从检索走向编译”是目标与趋势判断，是否成立取决于模型可靠性、成本、工具生态和使用习惯。</p>
+<h2>一句话记住</h2>
+<blockquote>
+<p>把“每次查资料时临时理解”改成“资料入库时编译成可追溯、可增量更新的维基”，用一次整理换多次复用；它降低重复劳动，但不替你做真假判断。</p>
+</blockquote>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://arxiv.org/abs/2005.11401" rel="noopener nofollow" target="_blank">RAG 原始论文：Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks</a></li>
+</ul>
+<details>
+<summary>原文章节清单（13）</summary>
+<ul>
+<li>一、痛点：我们的知识库，全是不会呼吸的 “赛博木乃伊”</li>
+<li>1. 传统笔记工具（Obsidian/Notion）：维护成本压垮人</li>
+<li>2. 主流 RAG 检索：每次提问都从零返工</li>
+<li>二、范式革命：LLM-Wiki，把大模型当成知识编译器</li>
+<li>LLM-Wiki 三层极简架构（全程 AI 自动维护）</li>
+<li>两大核心运行规则</li>
+<li>三、LLM-Wiki VS RAG 核心差异对比表</li>
+<li>四、为什么说它能成为真正的 “第二大脑”？</li>
+<li>五、局限与落地思考：LLM-Wiki 不是万能解药</li>
+<li>更适合使用场景</li>
+<li>不占优势场景</li>
+<li>落地门槛</li>
+<li>总结：知识管理的下一个十年，从 “检索” 走向 “编译”</li>
+</ul>
+</details>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（/2026/07/11/karpathy-%e6%8e%80%e7%bf%bb-rag-%e8%8c%83%e5%bc%8f%ef%bc%9allm-wiki-%e8%ae%a9%e4%bd%a0%e7%9a%84%e7%ac%94%e8%ae%b0%e6%b4%bb%e6%88%90%e5%a4%8d%e5%88%a9%e5%bc%8f%e7%ac%ac%e4%ba%8c%e5%a4%a7%e8%84%91/），并保留原文链接。</p>
+</div>
+<p><!--wap-refs--></p>
+<h2>参考资料</h2>
+<ul class="ref-list">
+<li><a href="https://arxiv.org/abs/2005.11401" target="_blank" rel="noopener nofollow">在 arxiv.org 查看</a></li>
+</ul>
+<p><!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/2026/11/15/gh-hot-b30/">开源语音克隆工具：配音、克隆、视频转译全部免费不限量</a></li>
+<li><a href="https://www.pingquan.vip/2026/11/15/gh-hot-b29/">腾讯 WeKnora 0.8.0：让 AI 知识库真的能干活能落地</a></li>
+<li><a href="https://www.pingquan.vip/2026/11/15/gh-hot-b28/">EyeWeapon 1.4.0 发布：局域网离线也能远程控制设备</a></li>
+</ul>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/2021/09/25/karpathy-%e6%8e%80%e7%bf%bb-rag-%e8%8c%83%e5%bc%8f%ef%bc%9allm-wiki-%e8%ae%a9%e4%bd%a0%e7%9a%84%e7%ac%94%e8%ae%b0%e6%b4%bb%e6%88%90%e5%a4%8d%e5%88%a9%e5%bc%8f%e7%ac%ac%e4%ba%8c%e5%a4%a7%e8%84%91/" title="LLM-Wiki：把大模型当知识编译器" target="_blank" rel="external">https://www.pingquan.vip/2021/09/25/karpathy-%e6%8e%80%e7%bf%bb-rag-%e8%8c%83%e5%bc%8f%ef%bc%9allm-wiki-%e8%ae%a9%e4%bd%a0%e7%9a%84%e7%ac%94%e8%ae%b0%e6%b4%bb%e6%88%90%e5%a4%8d%e5%88%a9%e5%bc%8f%e7%ac%ac%e4%ba%8c%e5%a4%a7%e8%84%91/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/844/">/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/844/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自 <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+
+  <nav class="bar bar-footer clearfix" data-stick-bottom>
+    <div class="bar-inner">
+      <ul class="pager pull-left">
+        <li class="prev"><a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/987/" title="31.5k star| ZeroClaw 轻量化自主 AI 智能体开发平台"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li>
+        <li class="next"><a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/560/" title="开源 AI 工具 Toonflow，小说一键生成动画短剧，普通人 0 绘画基础涨粉 460 万"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li>
+      </ul>
+      <div class="bar-right">
+        <a href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">返回分类列表</a>
+      </div>
+    </div>
+  </nav>
+  </div>
+</main>
+
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="https://github.com/cofess" target="_blank" title="Github" data-toggle=tooltip data-placement=top><i class="icon icon-github"></i></a></li>
+        
+        <li><a href="http://weibo.com/cofess" target="_blank" title="Weibo" data-toggle=tooltip data-placement=top><i class="icon icon-weibo"></i></a></li>
+        
+        <li><a href="https://twitter.com/iwebued" target="_blank" title="Twitter" data-toggle=tooltip data-placement=top><i class="icon icon-twitter"></i></a></li>
+        
+        <li><a href="https://www.behance.net/cofess" target="_blank" title="Behance" data-toggle=tooltip data-placement=top><i class="icon icon-behance"></i></a></li>
+        
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by <a href="https://github.com/cofess" target="_blank"> cofess </a>base on <a href="https://github.com/cofess/hexo-theme-pure" target="_blank">pure</a>.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+</body>
+</html>
