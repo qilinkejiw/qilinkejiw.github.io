@@ -8,8 +8,9 @@
 - 源站：<https://www.pingquan.vip/>
 - 源分类：<https://www.pingquan.vip/category/%e6%8e%a8%e8%8d%90/github%e7%83%ad%e9%97%a8%e6%8e%a8%e8%8d%90/wenzhang/>
 
-列表中的标题和“源站原文”按钮会跳转到 `www.pingquan.vip` 上对应的文章；
-镜像页正文中的站内链接、图片等也都已改写为源站绝对地址。
+列表中的标题和“阅读全文”按钮打开本地镜像页，“源站原文”按钮跳转到
+`www.pingquan.vip` 上对应的文章；镜像页正文中的站内链接、图片等也都已改写为
+源站绝对地址。
 
 重新生成：
 
