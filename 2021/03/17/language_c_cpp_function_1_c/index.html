@@ -2,52 +2,111 @@
 <html lang=zh>
 <head>
   <meta charset="utf-8">
-  
   <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
   <meta name="renderer" content="webkit">
-  <meta http-equiv="Cache-Control" content="no-transform" />
-  <meta http-equiv="Cache-Control" content="no-siteapp" />
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="format-detection" content="telephone=no,email=no,adress=no">
-  <!-- Color theme for statusbar -->
-  <meta name="theme-color" content="#000000" />
-  <!-- 强制页面在当前窗口以独立页面显示,防止别人在框架里调用页面 -->
-  <meta http-equiv="window-target" content="_top" />
-  
-  
-  <title>函数 | 麒麟科技</title>
+  <meta name="theme-color" content="#08a283" />
+  <title>拷贝构造函数详解 | 麒麟科技</title>
+  <meta name="description" content="这篇讲解适合已经会用 C++ 类、但还说不清“对象复制到底发生了什么”的自学者：先按顺序读懂最小例子，再回到调用时机与内存模型，最后用对比表检查自己是否真正掌握。 学完你能做什么 说清普通变量复制与类对象复制为什么不同，解释拷贝构造函数存在的理由。 写出带 const 引用参数的拷贝构造函数，并预测复制过程的输出。…">
   <meta property="og:type" content="article">
-<meta property="og:title" content="函数">
-<meta property="og:url" content="http://example.com/2021/03/17/language_c_cpp_function_1_c/index.html">
-<meta property="og:site_name" content="����Ƽ�">
-<meta property="og:locale" content="zh_CN">
-<meta property="article:published_time" content="2021-03-17T00:55:39.668Z">
-<meta property="article:modified_time" content="2021-03-17T00:56:42.460Z">
-<meta property="article:author" content="Mr.wang">
-<meta property="article:tag" content="c++&amp;c语言">
-<meta name="twitter:card" content="summary">
-  <!-- Canonical links -->
-  <link rel="canonical" href="http://example.com/2021/03/17/language_c_cpp_function_1_c/index.html">
-  
-    <link rel="alternate" href="/atom.xml" title="����Ƽ�" type="application/atom+xml">
-  
-  
-    <link rel="icon" href="/favicon.png" type="image/x-icon">
-  
-  
-<link rel="stylesheet" href="/css/style.css">
+  <meta property="og:title" content="拷贝构造函数详解">
+  <meta property="og:url" content="https://qilinkejiw.github.io/2021/03/17/language_c_cpp_function_1_c/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇讲解适合已经会用 C++ 类、但还说不清“对象复制到底发生了什么”的自学者：先按顺序读懂最小例子，再回到调用时机与内存模型，最后用对比表检查自己是否真正掌握。 学完你能做什么 说清普通变量复制与类对象复制为什么不同，解释拷贝构造函数存在的理由。 写出带 const 引用参数的拷贝构造函数，并预测复制过程的输出。…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://qilinkejiw.github.io/2021/03/17/language_c_cpp_function_1_c/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="article:published_time" content="2024-05-03T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T04:01:42">
+  <meta property="article:author" content="一木科技">
+</head>
 
-  
-  
-  
-  
-<meta name="generator" content="Hexo 5.4.0"></head>
-
-
-<body class="main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
-  <header class="header" itemscope itemtype="http://schema.org/WPHeader">
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
   <div class="slimContent">
     <div class="navbar-header">
       
@@ -187,321 +246,274 @@
   </div>
 </header>
 
-  
-    <aside class="sidebar" itemscope itemtype="http://schema.org/WPSideBar">
-  <div class="slimContent">
-    
-      <div class="widget">
-    <h3 class="widget-title">公告</h3>
-    <div class="widget-body">
-        <div id="board">
-            <div class="content">
-                <p>欢迎交流与分享经验!</p>
-            </div>
-        </div>
-    </div>
-</div>
-
-    
-      
-  <div class="widget">
-    <h3 class="widget-title">分类</h3>
-    <div class="widget-body">
-      <ul class="category-list"><li class="category-list-item" data-gh-import="1"><a class="category-list-link" href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/">热门精选</a><span class="category-list-count">261</span><ul class="category-list-child"><li class="category-list-item"><a class="category-list-link" href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/">github热门推荐</a><span class="category-list-count">261</span><ul class="category-list-child"><li class="category-list-item"><a class="category-list-link" href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">文章</a><span class="category-list-count">261</span></li></ul></li></ul></li><li class="category-list-item"><a class="category-list-link" href="/categories/idea/">idea</a><span class="category-list-count">1</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/management/">management</a><span class="category-list-count">1</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a><span class="category-list-count">7</span><ul class="category-list-child"><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/">clucene</a><span class="category-list-count">1</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/">elasticsearch</a><span class="category-list-count">1</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/indextank/">indextank</a><span class="category-list-count">1</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/kingso/">kingso</a><span class="category-list-count">1</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/lucene/">lucene</a><span class="category-list-count">1</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/">sphinx</a><span class="category-list-count">2</span></li></ul></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%9D%A5%E6%BA%90/">来源</a><span class="category-list-count">9</span><ul class="category-list-child"><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%9D%A5%E6%BA%90/%E5%8E%9F%E5%88%9B/">原创</a><span class="category-list-count">2</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%9D%A5%E6%BA%90/%E8%BD%AC%E8%BD%BD/">转载</a><span class="category-list-count">7</span></li></ul></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E7%94%9F%E6%B4%BB/">生活</a><span class="category-list-count">1</span><ul class="category-list-child"><li class="category-list-item"><a class="category-list-link" href="/categories/%E7%94%9F%E6%B4%BB/%E4%B8%8A%E5%AD%A6%E7%9A%84%E6%84%8F%E4%B9%89/">上学的意义</a><span class="category-list-count">1</span></li></ul></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a><span class="category-list-count">20</span><ul class="category-list-child"><li class="category-list-item"><a class="category-list-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&c语言</a><span class="category-list-count">20</span></li></ul></li></ul>
-    </div>
-  </div>
-
-
-    
-      
-  <div class="widget">
-    <h3 class="widget-title">标签</h3>
-    <div class="widget-body">
-      <ul class="tag-list" itemprop="keywords"><li class="tag-list-item"><a class="tag-list-link" href="/tags/c-c%E8%AF%AD%E8%A8%80/" rel="tag">c++&c语言</a><span class="tag-list-count">21</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/clucene/" rel="tag">clucene</a><span class="tag-list-count">1</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/elasticsearch/" rel="tag">elasticsearch</a><span class="tag-list-count">1</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/idea/" rel="tag">idea</a><span class="tag-list-count">1</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/indextank/" rel="tag">indextank</a><span class="tag-list-count">1</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/kingso/" rel="tag">kingso</a><span class="tag-list-count">1</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/lucene/" rel="tag">lucene</a><span class="tag-list-count">1</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/management/" rel="tag">management</a><span class="tag-list-count">1</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/sphinx/" rel="tag">sphinx</a><span class="tag-list-count">2</span></li></ul>
-    </div>
-  </div>
-
-
-    
-      
-  <div class="widget">
-    <h3 class="widget-title">标签云</h3>
-    <div class="widget-body tagcloud">
-      <a href="/tags/c-c%E8%AF%AD%E8%A8%80/" style="font-size: 14px;">c++&c语言</a> <a href="/tags/clucene/" style="font-size: 13px;">clucene</a> <a href="/tags/elasticsearch/" style="font-size: 13px;">elasticsearch</a> <a href="/tags/idea/" style="font-size: 13px;">idea</a> <a href="/tags/indextank/" style="font-size: 13px;">indextank</a> <a href="/tags/kingso/" style="font-size: 13px;">kingso</a> <a href="/tags/lucene/" style="font-size: 13px;">lucene</a> <a href="/tags/management/" style="font-size: 13px;">management</a> <a href="/tags/sphinx/" style="font-size: 13.5px;">sphinx</a>
-    </div>
-  </div>
-
-    
-      
-  <div class="widget">
-    <h3 class="widget-title">归档</h3>
-    <div class="widget-body">
-      <ul class="archive-list"><li class="archive-list-item"><a class="archive-list-link" href="/archives/2021/03/">三月 2021</a><span class="archive-list-count">45</span></li></ul>
-    </div>
-  </div>
-
-
-    
-      
-  <div class="widget">
-    <h3 class="widget-title">最新文章</h3>
-    <div class="widget-body">
-      <ul class="recent-post-list list-unstyled no-thumbnail">
-        
-          <li>
-            
-            <div class="item-inner">
-              <p class="item-category">
-                <a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a><i class="icon icon-angle-right"></i><a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&c语言</a>
-              </p>
-              <p class="item-title">
-                <a href="/2021/03/24/language_c_cpp_keyword_sizeof_3/" class="title">设置字节对齐</a>
-              </p>
-              <p class="item-date">
-                <time datetime="2021-03-23T23:15:54.507Z" itemprop="datePublished">2021-03-24</time>
-              </p>
-            </div>
-          </li>
-          
-          <li>
-            
-            <div class="item-inner">
-              <p class="item-category">
-                <a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a><i class="icon icon-angle-right"></i><a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&c语言</a>
-              </p>
-              <p class="item-title">
-                <a href="/2021/03/17/language_c_cpp_keyword_sizeof_2/" class="title">内存对齐</a>
-              </p>
-              <p class="item-date">
-                <time datetime="2021-03-17T13:52:29.627Z" itemprop="datePublished">2021-03-17</time>
-              </p>
-            </div>
-          </li>
-          
-          <li>
-            
-            <div class="item-inner">
-              <p class="item-category">
-                <a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a><i class="icon icon-angle-right"></i><a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&c语言</a>
-              </p>
-              <p class="item-title">
-                <a href="/2021/03/17/language_c_cpp_f_1_c/" class="title">函数</a>
-              </p>
-              <p class="item-date">
-                <time datetime="2021-03-17T01:17:54.001Z" itemprop="datePublished">2021-03-17</time>
-              </p>
-            </div>
-          </li>
-          
-          <li>
-            
-            <div class="item-inner">
-              <p class="item-category">
-                <a class="category-link" href="/categories/%E6%9D%A5%E6%BA%90/">来源</a><i class="icon icon-angle-right"></i><a class="category-link" href="/categories/%E6%9D%A5%E6%BA%90/%E8%BD%AC%E8%BD%BD/">转载</a><i class="icon icon-angle-right"></i><a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a><i class="icon icon-angle-right"></i><a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&c语言</a>
-              </p>
-              <p class="item-title">
-                <a href="/2021/03/17/language_c_cpp_skills_bit_2/" class="title">按位指定结构体中变量的大小</a>
-              </p>
-              <p class="item-date">
-                <time datetime="2021-03-17T01:16:54.603Z" itemprop="datePublished">2021-03-17</time>
-              </p>
-            </div>
-          </li>
-          
-          <li>
-            
-            <div class="item-inner">
-              <p class="item-category">
-                <a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a><i class="icon icon-angle-right"></i><a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&c语言</a>
-              </p>
-              <p class="item-title">
-                <a href="/2021/03/17/language_c_cpp_function_1_c/" class="title">函数</a>
-              </p>
-              <p class="item-date">
-                <time datetime="2021-03-17T00:55:39.668Z" itemprop="datePublished">2021-03-17</time>
-              </p>
-            </div>
-          </li>
-          
-      </ul>
-    </div>
-  </div>
-  
-
-    
-  </div>
-</aside>
-
-  
-  
 <main class="main" role="main">
   <div class="content">
-  <article id="post-language_c_cpp_function_1_c" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
-    
+  <article id="post-15672" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
     <div class="article-header">
-      
-        
-  
-    <h1 class="article-title" itemprop="name">
-      函数
-    </h1>
-  
-
-      
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/" target="_blank" rel="noopener" title="查看一木科技 C++ 编程栏目">拷贝构造函数详解</a></h1>
       <div class="article-meta">
-        <span class="article-date">
-    <i class="icon icon-calendar-check"></i>
-	<a href="/2021/03/17/language_c_cpp_function_1_c/" class="article-date">
-	  <time datetime="2021-03-17T00:55:39.668Z" itemprop="datePublished">2021-03-17</time>
-	</a>
-</span>
-        
-  <span class="article-category">
-    <i class="icon icon-folder"></i>
-    <a class="article-category-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a>►<a class="article-category-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&c语言</a>
-  </span>
-
-        
-  <span class="article-tag">
-    <i class="icon icon-tags"></i>
-	<a class="article-tag-link-link" href="/tags/c-c%E8%AF%AD%E8%A8%80/" rel="tag">c++&c语言</a>
-  </span>
-
-
-        
-
-        <span class="post-comment"><i class="icon icon-comment"></i> <a href="/2021/03/17/language_c_cpp_function_1_c/#comments" class="article-comment-link">评论</a></span>
-        
+        <span class="article-date"><i class="icon icon-calendar-check"></i><time datetime="2024-05-03T09:00:00" itemprop="datePublished">2024-05-03</time></span>
+        <span class="article-category"><i class="icon icon-folder"></i><a class="article-category-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a>►<a class="article-category-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&amp;c语言</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><span class="article-tag-link-link">C++</span> <span class="article-tag-link-link">C++进阶</span> <span class="article-tag-link-link">拷贝控制</span> <span class="article-tag-link-link">类与对象</span></span>
+        <span class="post-comment"><i class="icon icon-link"></i><a class="article-comment-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/" target="_blank" rel="noopener">C++ 编程栏目</a></span>
       </div>
     </div>
     <div class="article-entry marked-body" itemprop="articleBody">
-      
-        
-      
+      <p><em>这篇讲解适合已经会用 C++ 类、但还说不清“对象复制到底发生了什么”的自学者：先按顺序读懂最小例子，再回到调用时机与内存模型，最后用对比表检查自己是否真正掌握。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>说清普通变量复制与类对象复制为什么不同，解释拷贝构造函数存在的理由。</li>
+<li>写出带 <code>const</code> 引用参数的拷贝构造函数，并预测复制过程的输出。</li>
+<li>辨认“传值参数、按值返回、用旧对象初始化”三种触发时机。</li>
+<li>修复静态计数未增加、动态内存重复释放两类复制隐患。</li>
+<li>用私有声明禁止对象被按值传递或按值返回。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/10/e68bb7e8b49de69e84e980a0e587bde695b0e8afa6e8a7a3-diagram.png" alt="先建立直觉：对象复制是在复制“整套数据”（示意图）" width="2000" height="1200" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：对象复制是在复制“整套数据”</figcaption></figure>
+<h2>先建立直觉：对象复制是在复制“整套数据”</h2>
+<p>普通类型像一张只写了一个数字的便签：<code>int b = a;</code> 把那个数字直接抄过去就够了。类对象更像一叠填好的表格，里面除了数字，还可能有指针等字段；静态计数属于整个类，不算对象字段；所谓“复制一个对象”，是造一张内容相同的新表，而不是给旧表换名字。</p>
+<p>所以 C++ 给类准备了一种专门在“创建新对象时复制旧对象”的函数，这就是<strong>拷贝构造函数</strong>：它的名字与类名相同，第一个参数必须是本类对象的引用。</p>
+<h2>从最简单的用法开始</h2>
+<p>先看一个只含整数成员的例子。下面两种写法等价，都是让新对象 <code>B</code> 以 <code>A</code> 为蓝本初始化：</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+using namespace std;
+
+class CExample {
+    int a;
+public:
+    CExample(int b) { a = b; }
+    CExample(const CExample&amp; C) { a = C.a; }
+    void Show() { cout &lt;&lt; a &lt;&lt; endl; }
+};
+
+int main() {
+    CExample A(100);
+    CExample B = A;  // 同 CExample B(A);
+    B.Show();
+    return 0;
+}</code></pre>
+<p>程序输出 <code>100</code>。<code>B = A</code> 出现在变量定义语句里，所以它不是“赋值”，而是用旧对象初始化一个尚未存在的 <code>B</code>，因此进入构造过程。</p>
+<p><code>const CExample&amp; C</code> 读作“对本类已有对象的只读引用”：通过它读取旧对象，又避免把对象整个按值传进来。函数体 <code>a = C.a;</code> 把旧对象里的成员值抄进新对象。即使不写这个函数，编译器也会自动生成一个默认拷贝构造函数，逐个复制非静态成员；显式写出来是为了看清规则，也方便后面修补。</p>
+<table>
+<thead>
+<tr>
+<th>触发时机</th>
+<th>新建的对象</th>
+<th>拷贝构造发生在</th>
+<th>观察要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>按值传参</td>
+<td>函数形参</td>
+<td>进入函数、用实参初始化形参时</td>
+<td>函数结束时形参被析构</td>
+</tr>
+<tr>
+<td>按值返回</td>
+<td>返回值位置的临时对象</td>
+<td>函数返回、构造临时对象时</td>
+<td>局部对象与临时对象按各自生命周期析构</td>
+</tr>
+<tr>
+<td>用旧对象初始化新对象</td>
+<td>新定义的同类对象</td>
+<td>变量定义语句执行时</td>
+<td><code>CExample B(A);</code> 与定义语句中的 <code>CExample B = A;</code> 等价</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：传参、返回、定义初始化，都是“造新对象”，不是给旧对象改名。</p>
+<h2>再往下看：构造发生在三个时刻</h2>
+<p>只要“用同类型对象制造一个<strong>新的</strong>对象”，就可能调用拷贝构造函数。常见三种：</p>
+<ol>
+<li><strong>按值传参</strong>：实参进函数时，形参是一个新建的局部对象，系统用拷贝构造把实参抄给形参；函数结束时形参被析构。</li>
+<li><strong>按值返回</strong>：函数内局部对象返回时，可能需要构造返回值位置的临时对象，随后局部对象和临时对象按各自生命周期析构。</li>
+<li><strong>用旧对象初始化新对象</strong>：如 <code>CExample B(A);</code> 或定义语句里的 <code>CExample B = A;</code>。</li>
+</ol>
+<p>下面的代码用打印观察按值传参：</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+using namespace std;
+
+class Box {
+    int value;
+public:
+    Box(int v): value(v) { cout &lt;&lt; "create " &lt;&lt; value &lt;&lt; endl; }
+    Box(const Box&amp; other): value(other.value) { cout &lt;&lt; "copy " &lt;&lt; value &lt;&lt; endl; }
+    ~Box() { cout &lt;&lt; "delete " &lt;&lt; value &lt;&lt; endl; }
+};
+
+void pass(Box x) { cout &lt;&lt; "inside pass" &lt;&lt; endl; }
+
+int main() {
+    Box a(7);
+    pass(a);
+    return 0;
+}</code></pre>
+<p>常见输出顺序：<code>create 7</code>、<code>copy 7</code>、<code>inside pass</code>、两个 <code>delete 7</code>。第一个 <code>delete</code> 清理形参 <code>x</code>，第二个清理 <code>a</code>。</p>
+<h2>对比：默认拷贝与自定义拷贝</h2>
+<table>
+<thead>
+<tr>
+<th>对比维度</th>
+<th>默认拷贝</th>
+<th>自定义拷贝</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>谁来提供</td>
+<td>编译器自动生成</td>
+<td>程序员编写</td>
+</tr>
+<tr>
+<td>复制内容</td>
+<td>非静态数据成员逐个赋值</td>
+<td>可以指定每个成员怎么处理</td>
+</tr>
+<tr>
+<td>静态计数成员</td>
+<td>不处理</td>
+<td>可在函数体里增加计数</td>
+</tr>
+<tr>
+<td>指针成员</td>
+<td>复制指针值，两对象共享同一块堆内存</td>
+<td>可另分配内存并复制所指内容</td>
+</tr>
+<tr>
+<td>适用场景</td>
+<td>成员都是简单值且无资源所有权</td>
+<td>需要深拷贝或维护不变量</td>
+</tr>
+</tbody>
+</table>
+<p>一句话：<strong>默认拷贝抄“地址簿”，自定义拷贝才能另买一本并抄下内容。</strong></p>
+<h2>实战：修好静态计数与动态内存</h2>
+<p>下面的类同时有两个复制隐患：静态计数需要记录活对象数量，指针成员拥有堆内存。自定义拷贝构造一次把它们都修好：</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+using namespace std;
+
+class Tracker {
+    int* p;
+    static int count;
+public:
+    Tracker(): p(new int(42)) { ++count; }
+    Tracker(const Tracker&amp; other): p(new int(*other.p)) { ++count; }
+    ~Tracker() { delete p; --count; }
+    static int live() { return count; }
+};
+int Tracker::count = 0;
+
+int main() {
+    Tracker a;
+    Tracker b = a;
+    cout &lt;&lt; Tracker::live() &lt;&lt; endl;
+    return 0;
+}</code></pre>
+<p>程序输出 <code>2</code>。<code>count</code> 是静态成员，属于整个类而不属于某个对象；默认拷贝不会执行 <code>++count</code>，所以不修补时两个对象仍会被记成 1 个。<code>p</code> 是动态内存的拥有者；若只是浅拷贝，两个对象会保存同一个地址，析构时对同一块内存释放两次。这里用 <code>new int(*other.p)</code> 为新对象另开空间并复制所指内容，两边才真正独立。</p>
+<details>
+<summary>先想 10 秒：默认拷贝为什么会漏掉静态计数？</summary>
+<p>静态成员不属于某个对象，而属于整个类。默认拷贝按“对象成员”逐个复制，并不调用普通构造函数，所以不会执行 <code>++count</code>；自定义拷贝需要手动补上。</p>
+</details>
+<details>
+<summary>先想 10 秒：两个指针指向同一块堆内存，销毁时为什么崩？</summary>
+<p>析构函数只看到自己持有指针，会执行 <code>delete</code>。若两个对象都存同一个地址，第二次 <code>delete</code> 就是对已释放内存重复释放，行为未定义。</p>
+</details>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>错误：</strong><code>CExample B; B = A;</code> 调用拷贝构造函数。<strong>正确：</strong><code>B</code> 已经默认构造出来，之后的 <code>=</code> 调用的是赋值运算符，不是拷贝构造。</li>
+<li><strong>错误：</strong><code>CExample(const CExample C)</code> 也是拷贝构造函数。<strong>正确：</strong>第一个参数必须是引用；按值参数又需要复制自身，概念上会无限递归。</li>
+<li><strong>错误：</strong>默认拷贝会处理静态成员。<strong>正确：</strong>默认拷贝只逐个复制非静态数据成员。</li>
+<li><strong>错误：</strong>深拷贝就是复制指针变量的值。<strong>正确：</strong>深拷贝应为新对象另开堆空间，再复制 <code>*p</code> 指向的内容。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>写法 / 场景</th>
+<th>是否合法</th>
+<th>原因或结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CExample(const CExample&amp; C)</code></td>
+<td>合法</td>
+<td>标准拷贝构造：只读引用既能绑定普通对象，也能绑定 <code>const</code> 对象</td>
+</tr>
+<tr>
+<td><code>CExample(CExample C)</code></td>
+<td>不合法</td>
+<td>第一个参数必须引用；按值传参会再次触发复制，概念上无限递归</td>
+</tr>
+<tr>
+<td>同时声明 <code>X(const X&amp;)</code> 与 <code>X(X&amp;)</code></td>
+<td>合法</td>
+<td>拷贝构造函数可重载，编译器按实参是否为 <code>const</code> 选择</td>
+</tr>
+<tr>
+<td>只提供 <code>X(X&amp;)</code>，再写 <code>const X cx; X x = cx;</code></td>
+<td>编译失败</td>
+<td>非 <code>const</code> 引用不能绑定到 <code>const</code> 对象</td>
+</tr>
+<tr>
+<td><code>private:</code> 中只声明拷贝构造、不定义</td>
+<td>合法</td>
+<td>外部按值传参或按值返回时，因无法访问私有构造函数而编译失败</td>
+</tr>
+</tbody>
+</table>
+<p>速记：第一个参数必须是引用；常用 <code>const</code> 引用最通用；私有只声明可拦截复制。</p>
+<h2>再深入一点：签名规则与私有拦截</h2>
+<p>拷贝构造函数仍是本类的成员函数，所以能直接访问同类其他对象的 <code>private</code> 成员。它的第一个参数可以是 <code>X&amp;</code>、<code>const X&amp;</code>、<code>volatile X&amp;</code> 或 <code>const volatile X&amp;</code>；其他参数若有，必须全部带默认值。因此一个类可以同时存在多个拷贝构造函数：</p>
+<pre><code class="language-cpp">class X {
+public:
+    X() {}
+    X(const X&amp;);
+    X(X&amp;);
+};</code></pre>
+<p>但要小心：如果只提供非 <code>const</code> 版本 <code>X(X&amp;)</code>，就不能从 <code>const X</code> 对象复制，因为非 <code>const</code> 引用不能绑定到 <code>const</code> 对象：</p>
+<pre><code class="language-cpp">const X cx;
+X x = cx;  // 编译失败：非 const 引用不能绑定 const 对象</code></pre>
+<p>如果类没有定义任何拷贝构造函数，编译器通常会自动生成一个默认版本；但 C++11 起若用户声明了移动构造或移动赋值，拷贝构造函数会被定义为删除。想禁止按值传递或按值返回，可以把拷贝构造函数声明为 <code>private</code> 且不定义：</p>
+<pre><code class="language-cpp">class CExample {
+    int a;
+public:
+    CExample(int b) { a = b; }
+private:
+    CExample(const CExample&amp;);  // 只声明，不定义
+};</code></pre>
+<p>这样外部代码试图传值或按值返回时会因为无法访问私有构造函数而编译失败。</p>
+<h2>一句话记住</h2>
+<p><strong>用对象造新对象时，默认只是“浅抄成员值”；一旦有指针或全局计数，就要自己把“共享”改成“独立”。</strong></p>
+<h2>延伸阅读</h2>
+<p><a href="https://zh.cppreference.com/w/cpp/language/copy_constructor">拷贝构造函数（cppreference 中文）</a></p>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：15672），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
     </div>
     <div class="article-footer">
       <blockquote class="mt-2x">
-  <ul class="post-copyright list-unstyled">
-    
-    <li class="post-copyright-link hidden-xs">
-      <strong>本文链接：</strong>
-      <a href="http://example.com/2021/03/17/language_c_cpp_function_1_c/" title="函数" target="_blank" rel="external">http://example.com/2021/03/17/language_c_cpp_function_1_c/</a>
-    </li>
-    
-    <li class="post-copyright-license">
-      <strong>版权声明： </strong> 本博客所有文章除特别声明外，均采用 <a href="http://creativecommons.org/licenses/by/4.0/deed.zh" target="_blank" rel="external">CC BY 4.0 CN协议</a> 许可协议。转载请注明出处！
-    </li>
-  </ul>
-</blockquote>
-
-
-<div class="panel panel-default panel-badger">
-  <div class="panel-body">
-    <figure class="media">
-      <div class="media-left">
-        <a href="https://www.pingquan.vip/" target="_blank" rel="noopener" class="img-burn thumb-sm visible-lg">
-          <img src="/images/avatar.jpg" class="img-rounded w-full" alt="一木科技">
-        </a>
-      </div>
-      <div class="media-body">
-        <h3 class="media-heading"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><span class="text-dark">一木科技</span><small class="ml-1x">搜索、索引、数据与 AI 工程</small></a></h3>
-        <div>一木科技专注搜索、索引、数据与 AI 工程，提供技术教程、开源工具评测、面试题库、学习路线与技术咨询。</div>
-      </div>
-    </figure>
-  </div>
-</div>
-
-
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs"><strong>本文链接：</strong><a href="https://qilinkejiw.github.io/2021/03/17/language_c_cpp_function_1_c/" title="拷贝构造函数详解">https://qilinkejiw.github.io/2021/03/17/language_c_cpp_function_1_c/</a></li>
+          <li class="post-copyright-license"><strong>内容来源：</strong><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/" target="_blank" rel="external">一木科技 · C++ 编程</a>（www.pingquan.vip）</li>
+          <li class="post-copyright-license"><strong>版权声明：</strong>本文内容整理自一木科技，版权归原作者所有。</li>
+        </ul>
+      </blockquote>
     </div>
   </article>
-  
-    
-  <section id="comments">
-  	
-      <div id="vcomments"></div>
-    
-  </section>
-
-
-  
-</div>
-
   <nav class="bar bar-footer clearfix" data-stick-bottom>
-  <div class="bar-inner">
-  
-  <ul class="pager pull-left">
-    
-    <li class="prev">
-      <a href="/2021/03/17/language_c_cpp_skills_bit_2/" title="按位指定结构体中变量的大小"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a>
-    </li>
-    
-    
-    <li class="next">
-      <a href="/2021/03/17/language_c_cpp_skills_union_c/" title="c，c++数值取值范围"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a>
-    </li>
-    
-    
-  </ul>
-  
-  
-  <!-- Button trigger modal -->
-  <button type="button" class="btn btn-fancy btn-donate pop-onhover bg-gradient-warning" data-toggle="modal" data-target="#donateModal"><span>赏</span></button>
-  <!-- <div class="wave-icon wave-icon-danger btn-donate" data-toggle="modal" data-target="#donateModal">
-    <div class="wave-circle"><span class="icon"><i class="icon icon-bill"></i></span></div>
-  </div> -->
-  
-  
-  <div class="bar-right">
-    
+    <div class="bar-inner"><ul class="pager pull-left"><li class="prev"><a href="/2021/03/15/language_c_cpp_keyword_sizeof_1/" title="sizeof详解"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li><li class="next"><a href="/2021/03/15/language_c_cpp_keyword_static_c/" title="static 详解"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li></ul><div class="bar-right"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a></div></div>
+  </nav>
   </div>
-  </div>
-</nav>
-  
-<!-- Modal -->
-<div class="modal modal-center modal-small modal-xs-full fade" id="donateModal" tabindex="-1" role="dialog">
-  <div class="modal-dialog" role="document">
-    <div class="modal-content donate">
-      <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
-      <div class="modal-body">
-        <div class="donate-box">
-          <div class="donate-head">
-            <p>感谢您的支持，我会继续努力的!</p>
-          </div>
-          <div class="tab-content">
-            <div role="tabpanel" class="tab-pane fade active in" id="alipay">
-              <div class="donate-payimg">
-                <img src="/images/donate/alipayimg.png" alt="扫码支持" title="扫一扫" />
-              </div>
-              <p class="text-muted mv">扫码打赏，你说多少就多少</p>
-              <p class="text-grey">打开支付宝扫一扫，即可进行扫码打赏哦</p>
-            </div>
-            <div role="tabpanel" class="tab-pane fade" id="wechatpay">
-              <div class="donate-payimg">
-                <img src="/images/donate/wechatpayimg.png" alt="扫码支持" title="扫一扫" />
-              </div>
-              <p class="text-muted mv">扫码打赏，你说多少就多少</p>
-              <p class="text-grey">打开微信扫一扫，即可进行扫码打赏哦</p>
-            </div>
-          </div>
-          <div class="donate-footer">
-            <ul class="nav nav-tabs nav-justified" role="tablist">
-              <li role="presentation" class="active">
-                <a href="#alipay" id="alipay-tab" role="tab" data-toggle="tab" aria-controls="alipay" aria-expanded="true"><i class="icon icon-alipay"></i> 支付宝</a>
-              </li>
-              <li role="presentation" class="">
-                <a href="#wechatpay" role="tab" id="wechatpay-tab" data-toggle="tab" aria-controls="wechatpay" aria-expanded="false"><i class="icon icon-wepay"></i> 微信支付</a>
-              </li>
-            </ul>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
-
-
-
 </main>
+
+
 
   <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
 	
@@ -567,37 +579,46 @@ window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
 
 
 
-   
-    
-  <script src="//cdn1.lncld.net/static/js/3.0.4/av-min.js"></script>
-  <script src="//cdn.jsdelivr.net/npm/valine"></script>
-  <script type="text/javascript">
-  var GUEST = ['nick', 'mail', 'link'];
-  var meta = 'nick,mail,link';
-  meta = meta.split(',').filter(function(item) {
-    return GUEST.indexOf(item) > -1;
-  });
-  new Valine({
-    el: '#vcomments',
-    verify: false,
-    notify: false,
-    appId: '',
-    appKey: '',
-    placeholder: 'Just go go',
-    avatar: 'mm',
-    meta: meta,
-    pageSize: '10' || 10,
-    visitor: false
-  });
-  </script>
-
-     
 
 
 
 
 
-
-
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
 </body>
 </html>

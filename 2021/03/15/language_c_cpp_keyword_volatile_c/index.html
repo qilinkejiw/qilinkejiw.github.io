@@ -2,54 +2,111 @@
 <html lang=zh>
 <head>
   <meta charset="utf-8">
-  
   <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
   <meta name="renderer" content="webkit">
-  <meta http-equiv="Cache-Control" content="no-transform" />
-  <meta http-equiv="Cache-Control" content="no-siteapp" />
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="format-detection" content="telephone=no,email=no,adress=no">
-  <!-- Color theme for statusbar -->
-  <meta name="theme-color" content="#000000" />
-  <!-- 强制页面在当前窗口以独立页面显示,防止别人在框架里调用页面 -->
-  <meta http-equiv="window-target" content="_top" />
-  
-  
+  <meta name="theme-color" content="#08a283" />
   <title>volatile 关键字详解 | 麒麟科技</title>
-  <meta name="description" content="最近在讨论多线程编程中的一个可能的 false sharing 问题时，有人提出加 volatile 可能可以解决问题。这种错误的认识荼毒多年，促使我写下这篇文章。 约定Volatile 这个话题，涉及到计算机科学多个领域多个层次的诸多细节。仅靠一篇博客，很难穷尽这些细节。因此，若不对讨论范围做一些约定，很容易就有诸多漏洞。到时误人子弟，就不好了。以下是一些基本的约定： 这篇博文讨论的 volat">
-<meta property="og:type" content="article">
-<meta property="og:title" content="volatile 关键字详解">
-<meta property="og:url" content="http://example.com/2021/03/15/language_c_cpp_keyword_volatile_c/index.html">
-<meta property="og:site_name" content="����Ƽ�">
-<meta property="og:description" content="最近在讨论多线程编程中的一个可能的 false sharing 问题时，有人提出加 volatile 可能可以解决问题。这种错误的认识荼毒多年，促使我写下这篇文章。 约定Volatile 这个话题，涉及到计算机科学多个领域多个层次的诸多细节。仅靠一篇博客，很难穷尽这些细节。因此，若不对讨论范围做一些约定，很容易就有诸多漏洞。到时误人子弟，就不好了。以下是一些基本的约定： 这篇博文讨论的 volat">
-<meta property="og:locale" content="zh_CN">
-<meta property="article:published_time" content="2021-03-15T14:15:54.572Z">
-<meta property="article:modified_time" content="2021-03-17T00:15:34.164Z">
-<meta property="article:author" content="Mr.wang">
-<meta property="article:tag" content="c++&amp;c语言">
-<meta name="twitter:card" content="summary">
-  <!-- Canonical links -->
-  <link rel="canonical" href="http://example.com/2021/03/15/language_c_cpp_keyword_volatile_c/index.html">
-  
-    <link rel="alternate" href="/atom.xml" title="����Ƽ�" type="application/atom+xml">
-  
-  
-    <link rel="icon" href="/favicon.png" type="image/x-icon">
-  
-  
-<link rel="stylesheet" href="/css/style.css">
+  <meta name="description" content="这篇写给已经会写 C/C++ 程序、想真正搞清 volatile 能做什么不能做什么的读者：先用直觉理解它管的是“程序之外的改动”，再用可运行代码验证正确用法与多线程替代方案。 学完你能做什么 用一句话说清 volatile 在 C/C++ 标准里的确切作用 说出 volatile 真正适用的三种场景：信号处理、内存…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="volatile 关键字详解">
+  <meta property="og:url" content="https://qilinkejiw.github.io/2021/03/15/language_c_cpp_keyword_volatile_c/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇写给已经会写 C/C++ 程序、想真正搞清 volatile 能做什么不能做什么的读者：先用直觉理解它管的是“程序之外的改动”，再用可运行代码验证正确用法与多线程替代方案。 学完你能做什么 用一句话说清 volatile 在 C/C++ 标准里的确切作用 说出 volatile 真正适用的三种场景：信号处理、内存…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://qilinkejiw.github.io/2021/03/15/language_c_cpp_keyword_volatile_c/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="article:published_time" content="2019-02-09T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T04:28:50">
+  <meta property="article:author" content="一木科技">
+</head>
 
-  
-  
-  
-  
-<meta name="generator" content="Hexo 5.4.0"></head>
-
-
-<body class="main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
-  <header class="header" itemscope itemtype="http://schema.org/WPHeader">
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
   <div class="slimContent">
     <div class="navbar-header">
       
@@ -189,370 +246,256 @@
   </div>
 </header>
 
-  
-    <aside class="sidebar" itemscope itemtype="http://schema.org/WPSideBar">
-  <div class="slimContent">
-    
-      <div class="widget">
-    <h3 class="widget-title">公告</h3>
-    <div class="widget-body">
-        <div id="board">
-            <div class="content">
-                <p>欢迎交流与分享经验!</p>
-            </div>
-        </div>
-    </div>
-</div>
-
-    
-      
-  <div class="widget">
-    <h3 class="widget-title">分类</h3>
-    <div class="widget-body">
-      <ul class="category-list"><li class="category-list-item" data-gh-import="1"><a class="category-list-link" href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/">热门精选</a><span class="category-list-count">261</span><ul class="category-list-child"><li class="category-list-item"><a class="category-list-link" href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/">github热门推荐</a><span class="category-list-count">261</span><ul class="category-list-child"><li class="category-list-item"><a class="category-list-link" href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">文章</a><span class="category-list-count">261</span></li></ul></li></ul></li><li class="category-list-item"><a class="category-list-link" href="/categories/idea/">idea</a><span class="category-list-count">1</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/management/">management</a><span class="category-list-count">1</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a><span class="category-list-count">7</span><ul class="category-list-child"><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/">clucene</a><span class="category-list-count">1</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/">elasticsearch</a><span class="category-list-count">1</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/indextank/">indextank</a><span class="category-list-count">1</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/kingso/">kingso</a><span class="category-list-count">1</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/lucene/">lucene</a><span class="category-list-count">1</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/">sphinx</a><span class="category-list-count">2</span></li></ul></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%9D%A5%E6%BA%90/">来源</a><span class="category-list-count">9</span><ul class="category-list-child"><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%9D%A5%E6%BA%90/%E5%8E%9F%E5%88%9B/">原创</a><span class="category-list-count">2</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%9D%A5%E6%BA%90/%E8%BD%AC%E8%BD%BD/">转载</a><span class="category-list-count">7</span></li></ul></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E7%94%9F%E6%B4%BB/">生活</a><span class="category-list-count">1</span><ul class="category-list-child"><li class="category-list-item"><a class="category-list-link" href="/categories/%E7%94%9F%E6%B4%BB/%E4%B8%8A%E5%AD%A6%E7%9A%84%E6%84%8F%E4%B9%89/">上学的意义</a><span class="category-list-count">1</span></li></ul></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a><span class="category-list-count">20</span><ul class="category-list-child"><li class="category-list-item"><a class="category-list-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&c语言</a><span class="category-list-count">20</span></li></ul></li></ul>
-    </div>
-  </div>
-
-
-    
-      
-  <div class="widget">
-    <h3 class="widget-title">标签</h3>
-    <div class="widget-body">
-      <ul class="tag-list" itemprop="keywords"><li class="tag-list-item"><a class="tag-list-link" href="/tags/c-c%E8%AF%AD%E8%A8%80/" rel="tag">c++&c语言</a><span class="tag-list-count">21</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/clucene/" rel="tag">clucene</a><span class="tag-list-count">1</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/elasticsearch/" rel="tag">elasticsearch</a><span class="tag-list-count">1</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/idea/" rel="tag">idea</a><span class="tag-list-count">1</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/indextank/" rel="tag">indextank</a><span class="tag-list-count">1</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/kingso/" rel="tag">kingso</a><span class="tag-list-count">1</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/lucene/" rel="tag">lucene</a><span class="tag-list-count">1</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/management/" rel="tag">management</a><span class="tag-list-count">1</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/sphinx/" rel="tag">sphinx</a><span class="tag-list-count">2</span></li></ul>
-    </div>
-  </div>
-
-
-    
-      
-  <div class="widget">
-    <h3 class="widget-title">标签云</h3>
-    <div class="widget-body tagcloud">
-      <a href="/tags/c-c%E8%AF%AD%E8%A8%80/" style="font-size: 14px;">c++&c语言</a> <a href="/tags/clucene/" style="font-size: 13px;">clucene</a> <a href="/tags/elasticsearch/" style="font-size: 13px;">elasticsearch</a> <a href="/tags/idea/" style="font-size: 13px;">idea</a> <a href="/tags/indextank/" style="font-size: 13px;">indextank</a> <a href="/tags/kingso/" style="font-size: 13px;">kingso</a> <a href="/tags/lucene/" style="font-size: 13px;">lucene</a> <a href="/tags/management/" style="font-size: 13px;">management</a> <a href="/tags/sphinx/" style="font-size: 13.5px;">sphinx</a>
-    </div>
-  </div>
-
-    
-      
-  <div class="widget">
-    <h3 class="widget-title">归档</h3>
-    <div class="widget-body">
-      <ul class="archive-list"><li class="archive-list-item"><a class="archive-list-link" href="/archives/2021/03/">三月 2021</a><span class="archive-list-count">45</span></li></ul>
-    </div>
-  </div>
-
-
-    
-      
-  <div class="widget">
-    <h3 class="widget-title">最新文章</h3>
-    <div class="widget-body">
-      <ul class="recent-post-list list-unstyled no-thumbnail">
-        
-          <li>
-            
-            <div class="item-inner">
-              <p class="item-category">
-                <a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a><i class="icon icon-angle-right"></i><a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&c语言</a>
-              </p>
-              <p class="item-title">
-                <a href="/2021/03/24/language_c_cpp_keyword_sizeof_3/" class="title">设置字节对齐</a>
-              </p>
-              <p class="item-date">
-                <time datetime="2021-03-23T23:15:54.507Z" itemprop="datePublished">2021-03-24</time>
-              </p>
-            </div>
-          </li>
-          
-          <li>
-            
-            <div class="item-inner">
-              <p class="item-category">
-                <a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a><i class="icon icon-angle-right"></i><a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&c语言</a>
-              </p>
-              <p class="item-title">
-                <a href="/2021/03/17/language_c_cpp_keyword_sizeof_2/" class="title">内存对齐</a>
-              </p>
-              <p class="item-date">
-                <time datetime="2021-03-17T13:52:29.627Z" itemprop="datePublished">2021-03-17</time>
-              </p>
-            </div>
-          </li>
-          
-          <li>
-            
-            <div class="item-inner">
-              <p class="item-category">
-                <a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a><i class="icon icon-angle-right"></i><a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&c语言</a>
-              </p>
-              <p class="item-title">
-                <a href="/2021/03/17/language_c_cpp_f_1_c/" class="title">函数</a>
-              </p>
-              <p class="item-date">
-                <time datetime="2021-03-17T01:17:54.001Z" itemprop="datePublished">2021-03-17</time>
-              </p>
-            </div>
-          </li>
-          
-          <li>
-            
-            <div class="item-inner">
-              <p class="item-category">
-                <a class="category-link" href="/categories/%E6%9D%A5%E6%BA%90/">来源</a><i class="icon icon-angle-right"></i><a class="category-link" href="/categories/%E6%9D%A5%E6%BA%90/%E8%BD%AC%E8%BD%BD/">转载</a><i class="icon icon-angle-right"></i><a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a><i class="icon icon-angle-right"></i><a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&c语言</a>
-              </p>
-              <p class="item-title">
-                <a href="/2021/03/17/language_c_cpp_skills_bit_2/" class="title">按位指定结构体中变量的大小</a>
-              </p>
-              <p class="item-date">
-                <time datetime="2021-03-17T01:16:54.603Z" itemprop="datePublished">2021-03-17</time>
-              </p>
-            </div>
-          </li>
-          
-          <li>
-            
-            <div class="item-inner">
-              <p class="item-category">
-                <a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a><i class="icon icon-angle-right"></i><a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&c语言</a>
-              </p>
-              <p class="item-title">
-                <a href="/2021/03/17/language_c_cpp_function_1_c/" class="title">函数</a>
-              </p>
-              <p class="item-date">
-                <time datetime="2021-03-17T00:55:39.668Z" itemprop="datePublished">2021-03-17</time>
-              </p>
-            </div>
-          </li>
-          
-      </ul>
-    </div>
-  </div>
-  
-
-    
-  </div>
-</aside>
-
-  
-  
 <main class="main" role="main">
   <div class="content">
-  <article id="post-language_c_cpp_keyword_volatile_c" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
-    
+  <article id="post-4149" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
     <div class="article-header">
-      
-        
-  
-    <h1 class="article-title" itemprop="name">
-      volatile 关键字详解
-    </h1>
-  
-
-      
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/" target="_blank" rel="noopener" title="查看一木科技 C++ 编程栏目">volatile 关键字详解</a></h1>
       <div class="article-meta">
-        <span class="article-date">
-    <i class="icon icon-calendar-check"></i>
-	<a href="/2021/03/15/language_c_cpp_keyword_volatile_c/" class="article-date">
-	  <time datetime="2021-03-15T14:15:54.572Z" itemprop="datePublished">2021-03-15</time>
-	</a>
-</span>
-        
-  <span class="article-category">
-    <i class="icon icon-folder"></i>
-    <a class="article-category-link" href="/categories/%E6%9D%A5%E6%BA%90/">来源</a>►<a class="article-category-link" href="/categories/%E6%9D%A5%E6%BA%90/%E8%BD%AC%E8%BD%BD/">转载</a>►<a class="article-category-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a>►<a class="article-category-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&c语言</a>
-  </span>
-
-        
-  <span class="article-tag">
-    <i class="icon icon-tags"></i>
-	<a class="article-tag-link-link" href="/tags/c-c%E8%AF%AD%E8%A8%80/" rel="tag">c++&c语言</a>
-  </span>
-
-
-        
-
-        <span class="post-comment"><i class="icon icon-comment"></i> <a href="/2021/03/15/language_c_cpp_keyword_volatile_c/#comments" class="article-comment-link">评论</a></span>
-        
+        <span class="article-date"><i class="icon icon-calendar-check"></i><time datetime="2019-02-09T09:00:00" itemprop="datePublished">2019-02-09</time></span>
+        <span class="article-category"><i class="icon icon-folder"></i><a class="article-category-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a>►<a class="article-category-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&amp;c语言</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><span class="article-tag-link-link">C++</span> <span class="article-tag-link-link">C++进阶</span> <span class="article-tag-link-link">并发编程</span></span>
+        <span class="post-comment"><i class="icon icon-link"></i><a class="article-comment-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/" target="_blank" rel="noopener">C++ 编程栏目</a></span>
       </div>
     </div>
     <div class="article-entry marked-body" itemprop="articleBody">
-      
-        <p>最近在讨论多线程编程中的一个可能的 false sharing 问题时，有人提出加 volatile 可能可以解决问题。这种错误的认识荼毒多年，促使我写下这篇文章。</p>
-<p>约定<br>Volatile 这个话题，涉及到计算机科学多个领域多个层次的诸多细节。仅靠一篇博客，很难穷尽这些细节。因此，若不对讨论范围做一些约定，很容易就有诸多漏洞。到时误人子弟，就不好了。以下是一些基本的约定：</p>
-<p>这篇博文讨论的 volatile 关键字，是 C 和 C++ 语言中的关键字。Java 等语言中，也有 volatile 关键字。但它们和 C/C++ 里的 volatile 不完全相同，不在这篇博文的讨论范围内。<br>这篇博文讨论的 volatile 关键字，是限定在 C/C++ 标准之下的。这也就是说，我们讨论的内容应该是与平台无关的，同时也是与编译器扩展无关的。<br>相应的，这篇文章讨论的「标准」指的是 C/C++ 的标准，而不是其他什么东西。<br>我们希望编写的代码是 (1) 符合标准的，(2) 性能良好的，(3) 可移植的。这里 (1) 保证了代码执行结果的正确性，(2) 保证了高效性，(3) 体现了平台无关性（以及编译器扩展等的无关性）。<br>含义<br>单词 volatile 的含义<br>在谈及 C/C++ 中的 volatile 关键字时，总有人会拿 volatile 这个英文单词的中文解释说事。他们把 volatile 翻译作「易变的」。但事实上，对于翻译来说，很多时候目标语言很难找到一个词能够反映源语言中单词的全部含义和细节。此处「易变的」就无法做到这一点。</p>
-<p>Volatile 的意思，若要详细理解，还是应该查阅权威的英英字典。在柯林斯高阶学习词典中，volatile 是这样解释的：</p>
-<p>A situation that is volatile is likely to change suddenly and unexpectedly.<br>这里对 volatile 的解释有三个精髓的形容词和副词，体现了 volatile 的含义。</p>
-<p>likely：可能的。这意味着被 volatile 形容的对象「有可能也有可能不」发生改变，因此我们不能对这样的对象的状态做出任何假设。<br>suddenly：突然地。这意味着被 volatile 形容的对象可能发生瞬时改变。<br>unexpectedly：不可预期地。这与 likely 相互呼应，意味着被 volatile 形容的对象可能以各种不可预期的方式和时间发生更改。<br>因此，volatile 其实就是告诉我们，被它修饰的对象出现任何情况都不要奇怪，我们不能对它们做任何假设。</p>
-<p>程序中 volatile 的含义<br>对于程序员来说，程序本身的任何行为都必须是可预期的。那么，在程序当中，什么才叫 volatile 呢？这个问题的答案也很简单：程序可能受到程序之外的因素影响。</p>
-<p>考虑以下 C/C++ 代码。</p>
-<p>volatile int <em>p = /</em> … */;<br>int a, b;<br>a = *p;<br>b = *p;<br>若忽略 volatile，那么 p 就只是一个「指向 int 类型的指针」。这样一来，a = *p; 和 b = *p; 两句，就只需要从内存中读取一次就够了。因为从内存中读取一次之后，CPU 的寄存器中就已经有了这个值；把这个值直接复用就可以了。这样一来，编译器就会做优化，把两次访存的操作优化成一次。这样做是基于一个假设：我们在代码里没有改变 p 指向内存地址的值，那么这个值就一定不会发生改变。</p>
-<p>此处说的「读取内存」，包括了读取 CPU 缓存和读取计算机主存。<br>然而，由于 MMIP（Memory mapped I/O）的存在，这个假设不一定是真的。例如说，假设 p 指向的内存是一个硬件设备。这样一来，从 p 指向的内存读取数据可能伴随着可观测的副作用：硬件状态的修改。此时，代码的原意可能是将硬件设备返回的连续两个 int 分别保存在 a 和 b 当中。这种情况下，编译器的优化就会导致程序行为不符合预期了。</p>
-<p>总结来说，被 volatile 修饰的变量，在对其进行读写操作时，会引发一些可观测的副作用。而这些可观测的副作用，是由程序之外的因素决定的。</p>
-<p>关键字 volatile 的含义<br>CPP reference 网站是对 C 和 C++ 语言标准的整理。因此，绝大多数时候，我们可以通过这个网站对语言标准进行查询。关于 volatile 关键字，有 C 语言标准和 C++ 语言标准可查。这里摘录两份标准对 volatile 访问的描述。</p>
-<p>C 语言：Every access (both read and write) made through an lvalue expression of volatile-qualified type is considered an observable side effect for the purpose of optimization and is evaluated strictly according to the rules of the abstract machine (that is, all writes are completed at some time before the next sequence point). This means that within a single thread of execution, a volatile access cannot be optimized out or reordered relative to another visible side effect that is separated by a sequence point from the volatile access.<br>C++ 语言：Every access (read or write operation, member function call, etc.) made through a glvalue expression of volatile-qualified type is treated as a visible side-effect for the purposes of optimization (that is, within a single thread of execution, volatile accesses cannot be optimized out or reordered with another visible side effect that is sequenced-before or sequenced-after the volatile access. This makes volatile objects suitable for communication with a signal handler, but not with another thread of execution, see std::memory_order). Any attempt to refer to a volatile object through a non-volatile glvalue (e.g. through a reference or pointer to non-volatile type) results in undefined behavior.<br>这里首先解释两组概念：值类型和序列点（执行序列）。</p>
-<p>值类型指的是左值（lvalue）右值（rvalue）这些概念。关于左值和右值，前作有过介绍。简单的理解，左值可以出现在赋值等号的左边，使用时取的是作为对象的身份；右值不可以出现在赋值等号的左边，使用时取的是对象的值。除了 lvalue 和 rvalue，C++ 还定义了其他的值类型。其中，xvalue 大体可以理解为返回右值引用的函数调用或表达式，而 glvalue 则是 lvalue 和 xvalue 之和。</p>
-<p>序列点则是 C/C++ 中讨论执行顺序时会提到的概念。对于 C/C++ 的表达式来说，执行表达式有两种类型的动作：(1) 计算某个值、(2) 副作用（例如访问 volatile 对象，原子同步，修改文件等）。因此，如果在两个表达式 E1 和 E2 中间有一个序列点，或者在 C++ 中 E1 于序列中在 E2 之前，则 E1 的求值动作和副作用都会在 E2的求值动作和副作用之前。关于序列点和序列顺序规则，可以参考：这里和这里。</p>
-<p>因此我们讲，在 C/C++ 中，对 volatile 对象的访问，有编译器优化上的副作用：</p>
-<p>不允许被优化消失（optimized out）；<br>于序列上在另一个对 volatile 对象的访问之前。<br>这里提及的「不允许被优化」表示对 volatile 变量的访问，编译器不能做任何假设和推理，都必须按部就班地与「内存」进行交互。因此，上述例中「复用寄存器中的值」就是不允许的。</p>
-<p>需要注意的是，无论是 C 还是 C++ 的标准，对于 volatile 访问的序列性，都有单线程执行的前提。其中 C++ 标准特别提及，这个顺序性在多线程环境里不一定成立。</p>
-<p>volatile 与多线程<br>volatile 可以解决多线程中的某些问题，这一错误认识荼毒多年。例如，在知乎「volatile」话题下的介绍就是「多线程开发中保持可见性的关键字」。为了拨乱反正，这里先给出结论（注意这些结论都基于本文第一节提出的约定之上）：</p>
-<p>volatile 不能解决多线程中的问题。<br>按照 Hans Boehm &amp; Nick Maclaren 的总结，volatile 只在三种场合下是合适的。<br>和信号处理（signal handler）相关的场合；<br>和内存映射硬件（memory mapped hardware）相关的场合；<br>和非本地跳转（setjmp 和 longjmp）相关的场合。</p>
-<p>以下我们尝试来用 volatile 关键字解决多线程同步的一个基本问题：happens-before。</p>
-<p>naïve case<br>首先我们考虑这样一段（伪）代码。</p>
-<p>// global shared data<br>bool flag = false;</p>
-<p>thread1() {<br>    flag = false;<br>    Type* value = new Type(/* parameters */);<br>    thread2(value);<br>    while (true) {<br>        if (flag == true) {<br>            apply(value);<br>            break;<br>        }<br>    }<br>    thread2.join();<br>    if (nullptr != value) { delete value; }<br>    return;<br>}</p>
-<p>thread2(Type* value) {<br>    // do some evaluations<br>    value-&gt;update(/* parameters */);<br>    flag = true;<br>    return;<br>}<br>这段代码将 thread1 作为主线程，等待 thread2 准备好 value。因此，thread2 在更新 value 之后将 flag 置为真，而 thread1 死循环地检测 flag。简单来说，这段代码的意图希望实现 thread2 在 thread1 使用 value 之前执行完毕这样的语义。</p>
-<p>对多线程编程稍有了解的人应该知道，这段代码是有问题的。问题主要出在两个方面。其一，在 thread1 中，flag = false 到 while 死循环里，没有任何机会对 flag 的值做修改，因此编译器可能会将 if (flag == true) 的内容全部优化掉。其二，在 thread2 中，尽管逻辑上 update 需要发生在 flag = true 之前，但编译器和 CPU 并不知道；因此 flag = true 可能发生在 update 完成之前，因此 thread1 执行 apply(value) 时可能 value 还未准备好。</p>
-<p>加一个 volatile 试试？<br>在错误的理解中，此时就到了 volatile 登场的时候了。</p>
-<p>首先我们考虑这样一段（伪）代码。</p>
-<p>// global shared data<br>volatile bool flag = false;  // 1.</p>
-<p>thread1() {<br>    flag = false;<br>    Type* value = new Type(/* parameters */);<br>    thread2(value);<br>    while (true) {<br>        if (flag == true) {  // 2.<br>            apply(value);<br>            break;<br>        }<br>    }<br>    thread2.join();<br>    if (nullptr != value) { delete value; }<br>    return;<br>}</p>
-<p>thread2(Type* value) {<br>    // do some evaluations<br>    value-&gt;update(/* parameters */);<br>    flag = true;<br>    return;<br>}<br>这里，在 (1) 处，我们将 flag 声明为 volatile-qualified。因此，在 (2) 处，由于 flag == true 是对 volatile 变量的访问，故而 if-block 不会被优化消失。然而，尽管 flag 是 volatile-qualified，但 value并不是。因此，编译器仍有可能在优化时将 thread2 中的 update 和对 flag 的赋值交换顺序。此外，由于 volatile 禁止了编译器对 flag 的优化，这样使用 volatile 不仅无法达成目的，反而会导致性能下降。</p>
-<p>再加一个 volatile 呢？<br>在错误的理解中，可能会对 value 也加以 volatile 关键字修饰；颇有些「没有什么是一个 volatile 解决不了的；如果不行，那就两个」的意思。</p>
-<p>// global shared data<br>volatile bool flag = false;</p>
-<p>thread1() {<br>    flag = false;<br>    volatile Type* value = new Type(/* parameters */);   // 1.<br>    thread2(value);<br>    while (true) {<br>        if (flag == true) {<br>            apply(value);<br>            break;<br>        }<br>    }<br>    thread2.join();<br>    if (nullptr != value) { delete value; }<br>    return;<br>}</p>
-<p>thread2(volatile Type* value) {<br>    // do some evaluations<br>    value-&gt;update(/* parameters */);                    // 2.<br>    flag = true;<br>    return;<br>}<br>在上一节代码的基础上，(1) 将 value 声明为 volatile-qualified。因此 (2) 处对两个 volatile-qualified 变量进行访问时，编译器不会交换他们的顺序。看起来就万事大吉了。</p>
-<p>然而，volatile 只作用在编译器上，但我们的代码最终是要运行在 CPU 上的。尽管编译器不会将 (2) 处换序，但 CPU 的乱序执行（out-of-order execution）已是几十年的老技术了；在 CPU 执行时，value 和 flag 的赋值仍有可能是被换序了的（store-store）。此外，(2) 处的 value = new Type() 一行代码并不如想象中那么简单。它实际上大概做了三件事情</p>
-<p>分配一块 sizeof(Type) 大小的内存；<br>在这块内存上，执行 Type 类型的初始化；<br>将这块内存的首地址赋值给 value。<br>对于编译器来说，这些工作都是改表达式语句的求值和副作用，因此不会与 flag 赋值语句换序。但是，在 CPU 乱序执行之下，甚至有可能发生 value 和 flag 已赋值完毕，但内存里尚未完成 Type 初始化的情况。此时若 thread1 中使用 value，则程序可能崩溃。</p>
-<p>也许有人会说，x86 和 AMD64 架构的 CPU（大多数个人机器和服务器使用这两种架构的 CPU）只允许 sotre-load 乱序，而不会发生 store-store 乱序；或者在诸如 IA64 架构的处理器上，对 volatile-qualified 变量的访问采用了专门的指令。因而，在这些条件下，这段代码是安全的。尽管如此，使用 volatile 会禁止编译器优化相关变量，从而降低性能，所以也不建议依赖 volatile 在这种情况下做线程同步。另一方面，这严重依赖具体的硬件规范，超出了本文的约定讨论范围。<br>到底应该怎样做？<br>回顾一下，我们最初遇到的问题其实需要解决两件事情。一是 flag 相关的代码块不能被轻易优化消失，二是要保证线程同步的 happens-before 语义。但本质上，设计使用 flag 本身也就是为了构建 happens-before 语义。这也就是说，两个问题，后者才是核心；如有其他不用 flag 的办法解决问题，那么 flag 就不重要。</p>
-<p>对于当前问题，最简单的办法是使用原子操作。</p>
-<p>// global shared data<br>std::atomic<bool> flag = false;  // #include <atomic></p>
-<p>thread1() {<br>    flag = false;<br>    Type* value = new Type(/* parameters */);<br>    thread2(value);<br>    while (true) {<br>        if (flag == true) {<br>            apply(value);<br>            break;<br>        }<br>    }<br>    thread2.join();<br>    if (nullptr != value) { delete value; }<br>    return;<br>}</p>
-<p>thread2(Type* value) {<br>    // do some evaluations<br>    value-&gt;update(/* parameters */);<br>    flag = true;<br>    return;<br>}<br>由于对 std::atomic<bool> 的操作是原子的，同时构建了良好的内存屏障，因此整个代码的行为在标准下是良定义的。</p>
-<p>除此之外，还可以结合使用互斥量和条件变量。</p>
-<p>// global shared data<br>std::mutex m;                   // #include <mutex><br>std::condition_variable cv;     // #include <condition_variable><br>bool flag = false;</p>
-<p>thread1() {<br>    flag = false;<br>    Type* value = new Type(/* parameters */);<br>    thread2(value);<br>    std::unique_lock<a href="std::mutex">std::mutex</a> lk(m);<br>    cv.wait(lk, <a href=""></a>{ return flag; });<br>    apply(value);<br>    lk.unlock();<br>    thread2.join();<br>    if (nullptr != value) { delete value; }<br>    return;<br>}</p>
-<p>thread2(Type* value) {<br>    std::lock_guard<a href="std::mutex">std::mutex</a> lk(m);<br>    // do some evaluations<br>    value-&gt;update(/* parameters */);<br>    flag = true;<br>    cv.notify_one();<br>    return;<br>}<br>这样一来，由线程之间的同步由互斥量和条件变量来保证，同时也避免了 while (true) 死循环空耗 CPU 的情况。</p>
-<p>原文地址：<a target="_blank" rel="noopener" href="https://zhuanlan.zhihu.com/p/33074506">https://zhuanlan.zhihu.com/p/33074506</a> </p>
-<p><a target="_blank" rel="noopener" href="https://www.jb51.net/article/179240.htm">https://www.jb51.net/article/179240.htm</a><br><a target="_blank" rel="noopener" href="https://www.huaweicloud.com/articles/e4e3ee53e594c40a9ad3da9687f94bc7.html">https://www.huaweicloud.com/articles/e4e3ee53e594c40a9ad3da9687f94bc7.html</a><br><a target="_blank" rel="noopener" href="https://www.yht7.com/news/29698">https://www.yht7.com/news/29698</a><br><a target="_blank" rel="noopener" href="https://blog.csdn.net/qq100440110/article/details/51858626">https://blog.csdn.net/qq100440110/article/details/51858626</a><br><a target="_blank" rel="noopener" href="https://www.jianshu.com/p/380b041b5aa6">https://www.jianshu.com/p/380b041b5aa6</a></p>
-<p><a target="_blank" rel="noopener" href="https://blog.csdn.net/gjq_1988/article/details/39520729">https://blog.csdn.net/gjq_1988/article/details/39520729</a><br><a target="_blank" rel="noopener" href="https://segmentfault.com/a/1190000025183443">https://segmentfault.com/a/1190000025183443</a><br><a target="_blank" rel="noopener" href="https://blog.csdn.net/dd864140130/article/details/56494925">https://blog.csdn.net/dd864140130/article/details/56494925</a></p>
+      <p><em>这篇写给已经会写 C/C++ 程序、想真正搞清 volatile 能做什么不能做什么的读者：先用直觉理解它管的是“程序之外的改动”，再用可运行代码验证正确用法与多线程替代方案。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>用一句话说清 volatile 在 C/C++ 标准里的确切作用</li>
+<li>说出 volatile 真正适用的三种场景：信号处理、内存映射硬件、非本地跳转</li>
+<li>解释为什么 volatile 不能做多线程同步，并给出原子量与锁两类正确替代</li>
+<li>独立写出一个可编译运行的多线程同步示例并说明预期输出</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/language_c_cpp_keyword_volatile_c-diagram.png" alt="先建立直觉：它像一块会自己变的仪表盘（示意图）" width="2000" height="1280" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：它像一块会自己变的仪表盘</figcaption></figure>
+</p>
+<h2>先建立直觉：它像一块会自己变的仪表盘</h2>
+<p>英文 volatile 在词典里的解释是 likely to change suddenly and unexpectedly——“可能、突然、无法预料地变化”。精髓在“可能”：被它修饰的对象随时可能变，我们不能对它当下的状态做任何假设。</p>
+<p>类比一下：普通变量像你抄在纸条上的读数，抄完就照纸条用；volatile 变量像墙上的仪表盘，每次都必须再探头看一眼，因为看它这件事本身，也可能在程序之外引起状态变化。</p>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>先看一个模拟硬件寄存器的程序：每次读取都返回一个更大的值。设备寄存器与普通内存不同，读取常常伴随副作用，比如清空标志位、弹出数据。</p>
+<pre><code class="language-cpp">#include &lt;cstdio&gt;
 
-      
+struct Sensor {
+    int n = 1;
+    int read() volatile { return n++; }  // 模拟“读一次，状态前进一步”
+};
+
+int main() {
+    Sensor s;
+    volatile Sensor *p = &amp;s;   // volatile 指针：约束每次都要真读
+    int a = p-&gt;read();
+    int b = p-&gt;read();
+    std::printf(&quot;a=%d b=%dn&quot;, a, b);
+    return 0;
+}</code></pre>
+<p>预期输出：<code>a=1 b=2</code>。两次读取得到不同结果，所以编译器不能把第二次读“合并”成第一次的副本。这里的“再读一次”约束的是编译器优化：它不负责 CPU 缓存一致性，也不保证绕过缓存或从主存取数。</p>
+<details>
+<summary>先想 10 秒：为什么普通 int 的两次读取可以被合并？</summary>
+<p>因为两次读取之间程序没有写这个变量，编译器基于“程序内没有改动就等于不变”做了优化。这个假设对普通内存成立，对被程序外因素改动的硬件寄存器就不成立。</p>
+</details>
+</p>
+<h2>再往下看：volatile 在标准里的确切含义</h2>
+<p>编译器优化常做两件事：删掉“看起来没用”的访存、调整访存顺序。C 和 C++ 的标准字句略有差别，但核心一致：通过 volatile 类型进行的访问属于“可见的副作用”，要严格按抽象机求值，不能优化删除，也不能相对被序列点隔开的另一个可见副作用换序。</p>
+<p>这里先解释两个词。值类别：左值是能放到赋值号左边、具有“身份”的对象，右值只有“值”；C++ 里 glvalue 是 lvalue 与 xvalue 的合称。序列点：表达式里既有“求值”又有“副作用”，序列点规定它们谁先谁后。</p>
+<p>因此对 volatile 对象的访问有两条铁律：不能优化消失；相对另一个 volatile 访问的前后顺序要保留。“不能优化”的意思是编译器不许做任何假设推理，必须按部就班和内存交互，复用寄存器旧值就是被禁止的。</p>
+<p>注意两条铁律都有同一个前提——单线程。C++ 标准还明确写：volatile 适合与信号处理器通信，但不适合与另一个线程通信（那要去看内存模型）。另外，用非 volatile 的引用或指针去指 volatile 对象，属于未定义行为。</p>
+<p>这也解释了内存映射输入输出（MMIO）：设备被映射进地址空间，读它可能改变硬件状态。若两次读取被合并，程序就拿不到设备连续给出的两个数值。</p>
+</p>
+<h2>对比：volatile 与线程安全的距离</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>普通变量</th>
+<th>volatile</th>
+<th>std::atomic&lt;bool&gt;</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>作用层级</td>
+<td>编译器</td>
+<td>编译器</td>
+<td>编译器 + CPU 内存模型</td>
+</tr>
+<tr>
+<td>阻止删除访存</td>
+<td>否</td>
+<td>是</td>
+<td>是</td>
+</tr>
+<tr>
+<td>单线程内保序</td>
+<td>程序顺序语义下保证</td>
+<td>仅 volatile 访问间保证</td>
+<td>保证</td>
+</tr>
+<tr>
+<td>建立线程间 happens-before</td>
+<td>不保证</td>
+<td>不保证</td>
+<td>保证</td>
+</tr>
+<tr>
+<td>是否原子操作</td>
+<td>否</td>
+<td>否</td>
+<td>是</td>
+</tr>
+</tbody>
+</table>
+<p>一句口诀：volatile 管“编译器别漏读”，不管“线程之间先来后到”；线程同步找原子量或锁。</p>
+</p>
+<h2>实战：一个多线程同步问题</h2>
+<p>在 false sharing（伪共享，多线程反复争用同一条缓存行）之类的讨论里，常有人提议给共享变量加 volatile。这个误会有年头了，我们把它拆开看。线程 1 创建数据后交给线程 2 初始化，自己死循环等 flag 再使用数据。这段代码有两个经典错误：线程 1 里编译器可能把“检查 flag”整体优化掉；线程 2 里写 flag 可能被换到数据初始化之前。</p>
+<p>给 flag 加 volatile 只解决第一个——if 不会被删；但 value 本身不是 volatile，初始化与写 flag 仍可能换序。再给 value 也加 volatile，编译器确实不换两个 volatile 访问的顺序，可执行时 CPU 乱序仍可能调换 store；而且 <code>new Type()</code> 实际包含分配内存、执行构造、赋地址三步，可能出现“地址已赋值、构造未完成”的崩溃窗口。正确做法是原子量，或互斥量加条件变量。下面的例子保证输出 15，并且不空转浪费 CPU：</p>
+<pre><code class="language-cpp">#include &lt;condition_variable&gt;
+#include &lt;iostream&gt;
+#include &lt;mutex&gt;
+#include &lt;thread&gt;
+
+std::mutex m;
+std::condition_variable cv;
+bool flag = false;
+int value = 0;
+
+int main() {
+    std::thread worker([&amp;] {
+        for (int i = 1; i &lt;= 5; ++i) value += i;  // 准备工作
+        {
+            std::lock_guard&lt;std::mutex&gt; lk(m);
+            flag = true;
+        }
+        cv.notify_one();
+    });
+
+    std::unique_lock&lt;std::mutex&gt; lk(m);
+    cv.wait(lk, [&amp;] { return flag; });
+    std::cout &lt;&lt; value &lt;&lt; std::endl;  // 15
+    worker.join();
+    return 0;
+}</code></pre>
+<p>预期输出：<code>15</code>。</p>
+<table>
+<thead>
+<tr>
+<th>易错写法</th>
+<th>它掩盖不了的问题</th>
+<th>正确替代</th>
+<th>一句话要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>volatile bool flag</code> 做线程就绪信号，<code>while (!flag) ;</code> 忙等</td>
+<td>不建立 happens-before，写未必及时可见；忙等空耗 CPU</td>
+<td><code>std::atomic&lt;bool&gt;</code> + acquire / release</td>
+<td>用内存序建立同步，而不是靠 volatile</td>
+</tr>
+<tr>
+<td>只给 flag 加 volatile，共享的 value 不加</td>
+<td>flag 的检查不被删，但 value 初始化与写 flag 仍可被换序</td>
+<td>互斥量 + 条件变量，或 <code>std::atomic</code></td>
+<td>要保护“发布—读取”整条依赖链，不是单个判断</td>
+</tr>
+<tr>
+<td>给 value 也加 volatile 想阻止重排</td>
+<td>只能约束编译器；CPU 仍可能乱序，且 volatile 不提供原子性</td>
+<td><code>std::atomic</code> 或 <code>std::mutex</code> + <code>std::condition_variable</code></td>
+<td>编译器保序 ≠ CPU 保序，更不等于线程同步</td>
+</tr>
+</tbody>
+</table>
+<p>速记：能编译过 ≠ 线程安全；出现多线程共享，请先想 atomic 或锁。</p>
+</p>
+<h2>易错点：先错后对</h2>
+<p>错：用 <code>volatile bool flag</code> 在两个线程间做“就绪”信号，并忙等 <code>while (!flag) ;</code>。它不建立 happens-before，另一个线程的写未必及时可见，还会空耗 CPU。</p>
+<p>对：用 <code>std::atomic&lt;bool&gt; flag{false};</code>，读端用 <code>flag.load(std::memory_order_acquire)</code>，写端用 <code>flag.store(true, std::memory_order_release)</code>；或者用上面的互斥量加条件变量，让等待线程真正休眠。</p>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>变化来源</th>
+<th>为什么需要 volatile</th>
+<th>典型写法 / 要点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>信号处理</td>
+<td>信号异步打断正常执行流</td>
+<td>防止编译器缓存或删掉对共享标志的访问</td>
+<td>用 <code>volatile sig_atomic_t</code> 与信号处理器通信</td>
+</tr>
+<tr>
+<td>内存映射硬件（MMIO）</td>
+<td>设备寄存器在程序外变化，读取可能带副作用</td>
+<td>强制每次真正读硬件，并保留 volatile 访问的相对顺序</td>
+<td>用 volatile 指针或 volatile 成员函数读取寄存器</td>
+</tr>
+<tr>
+<td><code>setjmp</code> / <code>longjmp</code></td>
+<td>非本地跳转改变控制流，寄存器旧值可能失效</td>
+<td>强制每次回内存取值，保留跨跳转的后续改动</td>
+<td>给跳转之间可能被修改的局部变量加 volatile</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：信号、硬件、长跳转才配 volatile；线程同步一律绕道。</p>
+</p>
+<h2>再深入一点：volatile 真正该出现的地方</h2>
+<p>Hans Boehm 与 Nick Maclaren 总结得很清楚：volatile 只在三种场合合适——信号处理、内存映射硬件、<code>setjmp</code>/<code>longjmp</code> 相关代码。它们的共同点是：变化来自执行流程边上（信号）或程序之外（硬件），而不是来自另一个通过普通内存竞争的线程。</p>
+<p>有人会说 x86/AMD64 只允许 store-load 乱序、不发生 store-store 乱序，IA64 上对 volatile 访问甚至用专门指令，所以那些例子“碰巧安全”。这有两个问题：一是依赖特定硬件规范，二是为了不存在的同步效果还牺牲编译优化。本文结论都限定在 C/C++ 标准之内，与平台和编译器扩展无关；我们的目标是写符合标准、性能良好、可移植的代码。另外，本文只谈 C/C++ 的 volatile，Java 的 volatile 语义不同，不在此范围内。</p>
+<details>
+<summary>先想 10 秒：setjmp/longjmp 为什么需要 volatile？</summary>
+<p>longjmp 跳回 setjmp 后，局部非 volatile 变量可能因编译器把值放在寄存器里而丢失后续改动；声明为 volatile 能强制每次都回内存重新取值，保证跨跳转的状态正确。</p>
+</details>
+</p>
+<h2>一句话记住</h2>
+<p>volatile 让编译器对“每次访问”都不敢偷懒，解决的是单线程内程序外部带来的改变；线程之间的先来后到，交给原子量或锁。</p>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/language/cv">cppreference：cv（const 与 volatile）限定符</a></li>
+<li><a href="https://zh.cppreference.com/w/cpp/atomic/memory_order">cppreference：std::memory_order 内存模型</a></li>
+<li><a href="https://zhuanlan.zhihu.com/p/33074506">https://zhuanlan.zhihu.com/p/33074506</a></li>
+<li><a href="https://www.jb51.net/article/179240.htm">https://www.jb51.net/article/179240.htm</a></li>
+<li><a href="https://www.huaweicloud.com/articles/e4e3ee53e594c40a9ad3da9687f94bc7.html">https://www.huaweicloud.com/articles/e4e3ee53e594c40a9ad3da9687f94bc7.html</a></li>
+<li><a href="https://www.yht7.com/news/29698">https://www.yht7.com/news/29698</a></li>
+<li><a href="https://blog.csdn.net/qq100440110/article/details/51858626">https://blog.csdn.net/qq100440110/article/details/51858626</a></li>
+<li><a href="https://www.jianshu.com/p/380b041b5aa6">https://www.jianshu.com/p/380b041b5aa6</a></li>
+<li><a href="https://blog.csdn.net/gjq_1988/article/details/39520729">https://blog.csdn.net/gjq_1988/article/details/39520729</a></li>
+<li><a href="https://blog.csdn.net/dd864140130/article/details/56494925">https://blog.csdn.net/dd864140130/article/details/56494925</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：4149），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
     </div>
     <div class="article-footer">
       <blockquote class="mt-2x">
-  <ul class="post-copyright list-unstyled">
-    
-    <li class="post-copyright-link hidden-xs">
-      <strong>本文链接：</strong>
-      <a href="http://example.com/2021/03/15/language_c_cpp_keyword_volatile_c/" title="volatile 关键字详解" target="_blank" rel="external">http://example.com/2021/03/15/language_c_cpp_keyword_volatile_c/</a>
-    </li>
-    
-    <li class="post-copyright-license">
-      <strong>版权声明： </strong> 本博客所有文章除特别声明外，均采用 <a href="http://creativecommons.org/licenses/by/4.0/deed.zh" target="_blank" rel="external">CC BY 4.0 CN协议</a> 许可协议。转载请注明出处！
-    </li>
-  </ul>
-</blockquote>
-
-
-<div class="panel panel-default panel-badger">
-  <div class="panel-body">
-    <figure class="media">
-      <div class="media-left">
-        <a href="https://www.pingquan.vip/" target="_blank" rel="noopener" class="img-burn thumb-sm visible-lg">
-          <img src="/images/avatar.jpg" class="img-rounded w-full" alt="一木科技">
-        </a>
-      </div>
-      <div class="media-body">
-        <h3 class="media-heading"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><span class="text-dark">一木科技</span><small class="ml-1x">搜索、索引、数据与 AI 工程</small></a></h3>
-        <div>一木科技专注搜索、索引、数据与 AI 工程，提供技术教程、开源工具评测、面试题库、学习路线与技术咨询。</div>
-      </div>
-    </figure>
-  </div>
-</div>
-
-
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs"><strong>本文链接：</strong><a href="https://qilinkejiw.github.io/2021/03/15/language_c_cpp_keyword_volatile_c/" title="volatile 关键字详解">https://qilinkejiw.github.io/2021/03/15/language_c_cpp_keyword_volatile_c/</a></li>
+          <li class="post-copyright-license"><strong>内容来源：</strong><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/" target="_blank" rel="external">一木科技 · C++ 编程</a>（www.pingquan.vip）</li>
+          <li class="post-copyright-license"><strong>版权声明：</strong>本文内容整理自一木科技，版权归原作者所有。</li>
+        </ul>
+      </blockquote>
     </div>
   </article>
-  
-    
-  <section id="comments">
-  	
-      <div id="vcomments"></div>
-    
-  </section>
-
-
-  
-</div>
-
   <nav class="bar bar-footer clearfix" data-stick-bottom>
-  <div class="bar-inner">
-  
-  <ul class="pager pull-left">
-    
-    <li class="prev">
-      <a href="/2021/03/15/language_c_cpp_keyword_convert/" title="c++强制类型转换"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a>
-    </li>
-    
-    
-    <li class="next">
-      <a href="/2021/03/15/language_c_cpp_keyword_static_c/" title="static详解(转)"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a>
-    </li>
-    
-    
-  </ul>
-  
-  
-  <!-- Button trigger modal -->
-  <button type="button" class="btn btn-fancy btn-donate pop-onhover bg-gradient-warning" data-toggle="modal" data-target="#donateModal"><span>赏</span></button>
-  <!-- <div class="wave-icon wave-icon-danger btn-donate" data-toggle="modal" data-target="#donateModal">
-    <div class="wave-circle"><span class="icon"><i class="icon icon-bill"></i></span></div>
-  </div> -->
-  
-  
-  <div class="bar-right">
-    
+    <div class="bar-inner"><ul class="pager pull-left"><li class="prev"><a href="/2021/03/17/language_c_cpp_skills_union_c/" title="联合体与匿名联合体"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li><li class="next"><a href="/2021/03/10/language_c_cpp_keyword_using/" title="using 声明与 using namespace：两种作用域引入方式"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li></ul><div class="bar-right"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a></div></div>
+  </nav>
   </div>
-  </div>
-</nav>
-  
-<!-- Modal -->
-<div class="modal modal-center modal-small modal-xs-full fade" id="donateModal" tabindex="-1" role="dialog">
-  <div class="modal-dialog" role="document">
-    <div class="modal-content donate">
-      <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
-      <div class="modal-body">
-        <div class="donate-box">
-          <div class="donate-head">
-            <p>感谢您的支持，我会继续努力的!</p>
-          </div>
-          <div class="tab-content">
-            <div role="tabpanel" class="tab-pane fade active in" id="alipay">
-              <div class="donate-payimg">
-                <img src="/images/donate/alipayimg.png" alt="扫码支持" title="扫一扫" />
-              </div>
-              <p class="text-muted mv">扫码打赏，你说多少就多少</p>
-              <p class="text-grey">打开支付宝扫一扫，即可进行扫码打赏哦</p>
-            </div>
-            <div role="tabpanel" class="tab-pane fade" id="wechatpay">
-              <div class="donate-payimg">
-                <img src="/images/donate/wechatpayimg.png" alt="扫码支持" title="扫一扫" />
-              </div>
-              <p class="text-muted mv">扫码打赏，你说多少就多少</p>
-              <p class="text-grey">打开微信扫一扫，即可进行扫码打赏哦</p>
-            </div>
-          </div>
-          <div class="donate-footer">
-            <ul class="nav nav-tabs nav-justified" role="tablist">
-              <li role="presentation" class="active">
-                <a href="#alipay" id="alipay-tab" role="tab" data-toggle="tab" aria-controls="alipay" aria-expanded="true"><i class="icon icon-alipay"></i> 支付宝</a>
-              </li>
-              <li role="presentation" class="">
-                <a href="#wechatpay" role="tab" id="wechatpay-tab" data-toggle="tab" aria-controls="wechatpay" aria-expanded="false"><i class="icon icon-wepay"></i> 微信支付</a>
-              </li>
-            </ul>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
-
-
-
 </main>
+
+
 
   <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
 	
@@ -618,37 +561,46 @@ window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
 
 
 
-   
-    
-  <script src="//cdn1.lncld.net/static/js/3.0.4/av-min.js"></script>
-  <script src="//cdn.jsdelivr.net/npm/valine"></script>
-  <script type="text/javascript">
-  var GUEST = ['nick', 'mail', 'link'];
-  var meta = 'nick,mail,link';
-  meta = meta.split(',').filter(function(item) {
-    return GUEST.indexOf(item) > -1;
-  });
-  new Valine({
-    el: '#vcomments',
-    verify: false,
-    notify: false,
-    appId: '',
-    appKey: '',
-    placeholder: 'Just go go',
-    avatar: 'mm',
-    meta: meta,
-    pageSize: '10' || 10,
-    visitor: false
-  });
-  </script>
-
-     
 
 
 
 
 
-
-
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
 </body>
 </html>

@@ -2,54 +2,111 @@
 <html lang=zh>
 <head>
   <meta charset="utf-8">
-  
   <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
   <meta name="renderer" content="webkit">
-  <meta http-equiv="Cache-Control" content="no-transform" />
-  <meta http-equiv="Cache-Control" content="no-siteapp" />
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="format-detection" content="telephone=no,email=no,adress=no">
-  <!-- Color theme for statusbar -->
-  <meta name="theme-color" content="#000000" />
-  <!-- 强制页面在当前窗口以独立页面显示,防止别人在框架里调用页面 -->
-  <meta http-equiv="window-target" content="_top" />
-  
-  
-  <title>inline(内联) 详解 | 麒麟科技</title>
-  <meta name="description" content="几个关键字的关系 inline function_declarator;__inline function_declarator;   &#x2F;&#x2F; Microsoft相关__forceinline function_declarator;   &#x2F;&#x2F; Microsoft相关  __inline 与inline等同。inline和__inline通知编译器将该函数的内容拷贝一份放在调用函数的地方，这称之为内">
-<meta property="og:type" content="article">
-<meta property="og:title" content="inline(内联) 详解">
-<meta property="og:url" content="http://example.com/2021/03/10/language_c_cpp_keyword_inline/index.html">
-<meta property="og:site_name" content="����Ƽ�">
-<meta property="og:description" content="几个关键字的关系 inline function_declarator;__inline function_declarator;   &#x2F;&#x2F; Microsoft相关__forceinline function_declarator;   &#x2F;&#x2F; Microsoft相关  __inline 与inline等同。inline和__inline通知编译器将该函数的内容拷贝一份放在调用函数的地方，这称之为内">
-<meta property="og:locale" content="zh_CN">
-<meta property="article:published_time" content="2021-03-10T14:23:55.829Z">
-<meta property="article:modified_time" content="2021-03-16T13:59:09.853Z">
-<meta property="article:author" content="Mr.wang">
-<meta property="article:tag" content="c++&amp;c语言">
-<meta name="twitter:card" content="summary">
-  <!-- Canonical links -->
-  <link rel="canonical" href="http://example.com/2021/03/10/language_c_cpp_keyword_inline/index.html">
-  
-    <link rel="alternate" href="/atom.xml" title="����Ƽ�" type="application/atom+xml">
-  
-  
-    <link rel="icon" href="/favicon.png" type="image/x-icon">
-  
-  
-<link rel="stylesheet" href="/css/style.css">
+  <meta name="theme-color" content="#08a283" />
+  <title>inline 内联：ODR、链接与优化边界 | 麒麟科技</title>
+  <meta name="description" content="这篇讲解适合已经会写函数、但还不确定 inline 到底是“命令”还是“建议”的 C/C++ 学习者，建议按“小例子 → 原理 → 链接边界”的顺序阅读。 学完你能做什么 用 inline 正确改写短小的热点函数，并说明它省掉了哪些开销。 把内联函数定义安全地放进头文件，避免多个编译单元链接冲突。 说出至少三类编译器…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="inline 内联：ODR、链接与优化边界">
+  <meta property="og:url" content="https://qilinkejiw.github.io/2021/03/10/language_c_cpp_keyword_inline/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇讲解适合已经会写函数、但还不确定 inline 到底是“命令”还是“建议”的 C/C++ 学习者，建议按“小例子 → 原理 → 链接边界”的顺序阅读。 学完你能做什么 用 inline 正确改写短小的热点函数，并说明它省掉了哪些开销。 把内联函数定义安全地放进头文件，避免多个编译单元链接冲突。 说出至少三类编译器…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://qilinkejiw.github.io/2021/03/10/language_c_cpp_keyword_inline/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="article:published_time" content="2014-06-21T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T04:02:15">
+  <meta property="article:author" content="一木科技">
+</head>
 
-  
-  
-  
-  
-<meta name="generator" content="Hexo 5.4.0"></head>
-
-
-<body class="main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
-  <header class="header" itemscope itemtype="http://schema.org/WPHeader">
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
   <div class="slimContent">
     <div class="navbar-header">
       
@@ -189,408 +246,280 @@
   </div>
 </header>
 
-  
-    <aside class="sidebar" itemscope itemtype="http://schema.org/WPSideBar">
-  <div class="slimContent">
-    
-      <div class="widget">
-    <h3 class="widget-title">公告</h3>
-    <div class="widget-body">
-        <div id="board">
-            <div class="content">
-                <p>欢迎交流与分享经验!</p>
-            </div>
-        </div>
-    </div>
-</div>
-
-    
-      
-  <div class="widget">
-    <h3 class="widget-title">分类</h3>
-    <div class="widget-body">
-      <ul class="category-list"><li class="category-list-item" data-gh-import="1"><a class="category-list-link" href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/">热门精选</a><span class="category-list-count">261</span><ul class="category-list-child"><li class="category-list-item"><a class="category-list-link" href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/">github热门推荐</a><span class="category-list-count">261</span><ul class="category-list-child"><li class="category-list-item"><a class="category-list-link" href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">文章</a><span class="category-list-count">261</span></li></ul></li></ul></li><li class="category-list-item"><a class="category-list-link" href="/categories/idea/">idea</a><span class="category-list-count">1</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/management/">management</a><span class="category-list-count">1</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a><span class="category-list-count">7</span><ul class="category-list-child"><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/">clucene</a><span class="category-list-count">1</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/">elasticsearch</a><span class="category-list-count">1</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/indextank/">indextank</a><span class="category-list-count">1</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/kingso/">kingso</a><span class="category-list-count">1</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/lucene/">lucene</a><span class="category-list-count">1</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/">sphinx</a><span class="category-list-count">2</span></li></ul></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%9D%A5%E6%BA%90/">来源</a><span class="category-list-count">9</span><ul class="category-list-child"><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%9D%A5%E6%BA%90/%E5%8E%9F%E5%88%9B/">原创</a><span class="category-list-count">2</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%9D%A5%E6%BA%90/%E8%BD%AC%E8%BD%BD/">转载</a><span class="category-list-count">7</span></li></ul></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E7%94%9F%E6%B4%BB/">生活</a><span class="category-list-count">1</span><ul class="category-list-child"><li class="category-list-item"><a class="category-list-link" href="/categories/%E7%94%9F%E6%B4%BB/%E4%B8%8A%E5%AD%A6%E7%9A%84%E6%84%8F%E4%B9%89/">上学的意义</a><span class="category-list-count">1</span></li></ul></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a><span class="category-list-count">20</span><ul class="category-list-child"><li class="category-list-item"><a class="category-list-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&c语言</a><span class="category-list-count">20</span></li></ul></li></ul>
-    </div>
-  </div>
-
-
-    
-      
-  <div class="widget">
-    <h3 class="widget-title">标签</h3>
-    <div class="widget-body">
-      <ul class="tag-list" itemprop="keywords"><li class="tag-list-item"><a class="tag-list-link" href="/tags/c-c%E8%AF%AD%E8%A8%80/" rel="tag">c++&c语言</a><span class="tag-list-count">21</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/clucene/" rel="tag">clucene</a><span class="tag-list-count">1</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/elasticsearch/" rel="tag">elasticsearch</a><span class="tag-list-count">1</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/idea/" rel="tag">idea</a><span class="tag-list-count">1</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/indextank/" rel="tag">indextank</a><span class="tag-list-count">1</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/kingso/" rel="tag">kingso</a><span class="tag-list-count">1</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/lucene/" rel="tag">lucene</a><span class="tag-list-count">1</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/management/" rel="tag">management</a><span class="tag-list-count">1</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/sphinx/" rel="tag">sphinx</a><span class="tag-list-count">2</span></li></ul>
-    </div>
-  </div>
-
-
-    
-      
-  <div class="widget">
-    <h3 class="widget-title">标签云</h3>
-    <div class="widget-body tagcloud">
-      <a href="/tags/c-c%E8%AF%AD%E8%A8%80/" style="font-size: 14px;">c++&c语言</a> <a href="/tags/clucene/" style="font-size: 13px;">clucene</a> <a href="/tags/elasticsearch/" style="font-size: 13px;">elasticsearch</a> <a href="/tags/idea/" style="font-size: 13px;">idea</a> <a href="/tags/indextank/" style="font-size: 13px;">indextank</a> <a href="/tags/kingso/" style="font-size: 13px;">kingso</a> <a href="/tags/lucene/" style="font-size: 13px;">lucene</a> <a href="/tags/management/" style="font-size: 13px;">management</a> <a href="/tags/sphinx/" style="font-size: 13.5px;">sphinx</a>
-    </div>
-  </div>
-
-    
-      
-  <div class="widget">
-    <h3 class="widget-title">归档</h3>
-    <div class="widget-body">
-      <ul class="archive-list"><li class="archive-list-item"><a class="archive-list-link" href="/archives/2021/03/">三月 2021</a><span class="archive-list-count">45</span></li></ul>
-    </div>
-  </div>
-
-
-    
-      
-  <div class="widget">
-    <h3 class="widget-title">最新文章</h3>
-    <div class="widget-body">
-      <ul class="recent-post-list list-unstyled no-thumbnail">
-        
-          <li>
-            
-            <div class="item-inner">
-              <p class="item-category">
-                <a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a><i class="icon icon-angle-right"></i><a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&c语言</a>
-              </p>
-              <p class="item-title">
-                <a href="/2021/03/24/language_c_cpp_keyword_sizeof_3/" class="title">设置字节对齐</a>
-              </p>
-              <p class="item-date">
-                <time datetime="2021-03-23T23:15:54.507Z" itemprop="datePublished">2021-03-24</time>
-              </p>
-            </div>
-          </li>
-          
-          <li>
-            
-            <div class="item-inner">
-              <p class="item-category">
-                <a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a><i class="icon icon-angle-right"></i><a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&c语言</a>
-              </p>
-              <p class="item-title">
-                <a href="/2021/03/17/language_c_cpp_keyword_sizeof_2/" class="title">内存对齐</a>
-              </p>
-              <p class="item-date">
-                <time datetime="2021-03-17T13:52:29.627Z" itemprop="datePublished">2021-03-17</time>
-              </p>
-            </div>
-          </li>
-          
-          <li>
-            
-            <div class="item-inner">
-              <p class="item-category">
-                <a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a><i class="icon icon-angle-right"></i><a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&c语言</a>
-              </p>
-              <p class="item-title">
-                <a href="/2021/03/17/language_c_cpp_f_1_c/" class="title">函数</a>
-              </p>
-              <p class="item-date">
-                <time datetime="2021-03-17T01:17:54.001Z" itemprop="datePublished">2021-03-17</time>
-              </p>
-            </div>
-          </li>
-          
-          <li>
-            
-            <div class="item-inner">
-              <p class="item-category">
-                <a class="category-link" href="/categories/%E6%9D%A5%E6%BA%90/">来源</a><i class="icon icon-angle-right"></i><a class="category-link" href="/categories/%E6%9D%A5%E6%BA%90/%E8%BD%AC%E8%BD%BD/">转载</a><i class="icon icon-angle-right"></i><a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a><i class="icon icon-angle-right"></i><a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&c语言</a>
-              </p>
-              <p class="item-title">
-                <a href="/2021/03/17/language_c_cpp_skills_bit_2/" class="title">按位指定结构体中变量的大小</a>
-              </p>
-              <p class="item-date">
-                <time datetime="2021-03-17T01:16:54.603Z" itemprop="datePublished">2021-03-17</time>
-              </p>
-            </div>
-          </li>
-          
-          <li>
-            
-            <div class="item-inner">
-              <p class="item-category">
-                <a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a><i class="icon icon-angle-right"></i><a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&c语言</a>
-              </p>
-              <p class="item-title">
-                <a href="/2021/03/17/language_c_cpp_function_1_c/" class="title">函数</a>
-              </p>
-              <p class="item-date">
-                <time datetime="2021-03-17T00:55:39.668Z" itemprop="datePublished">2021-03-17</time>
-              </p>
-            </div>
-          </li>
-          
-      </ul>
-    </div>
-  </div>
-  
-
-    
-  </div>
-</aside>
-
-  
-  
 <main class="main" role="main">
   <div class="content">
-  <article id="post-language_c_cpp_keyword_inline" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
-    
+  <article id="post-10479" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
     <div class="article-header">
-      
-        
-  
-    <h1 class="article-title" itemprop="name">
-      inline(内联) 详解
-    </h1>
-  
-
-      
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/" target="_blank" rel="noopener" title="查看一木科技 C++ 编程栏目">inline 内联：ODR、链接与优化边界</a></h1>
       <div class="article-meta">
-        <span class="article-date">
-    <i class="icon icon-calendar-check"></i>
-	<a href="/2021/03/10/language_c_cpp_keyword_inline/" class="article-date">
-	  <time datetime="2021-03-10T14:23:55.829Z" itemprop="datePublished">2021-03-10</time>
-	</a>
-</span>
-        
-  <span class="article-category">
-    <i class="icon icon-folder"></i>
-    <a class="article-category-link" href="/categories/%E6%9D%A5%E6%BA%90/">来源</a>►<a class="article-category-link" href="/categories/%E6%9D%A5%E6%BA%90/%E5%8E%9F%E5%88%9B/">原创</a>►<a class="article-category-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a>►<a class="article-category-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&c语言</a>
-  </span>
-
-        
-  <span class="article-tag">
-    <i class="icon icon-tags"></i>
-	<a class="article-tag-link-link" href="/tags/c-c%E8%AF%AD%E8%A8%80/" rel="tag">c++&c语言</a>
-  </span>
-
-
-        
-
-        <span class="post-comment"><i class="icon icon-comment"></i> <a href="/2021/03/10/language_c_cpp_keyword_inline/#comments" class="article-comment-link">评论</a></span>
-        
+        <span class="article-date"><i class="icon icon-calendar-check"></i><time datetime="2014-06-21T09:00:00" itemprop="datePublished">2014-06-21</time></span>
+        <span class="article-category"><i class="icon icon-folder"></i><a class="article-category-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a>►<a class="article-category-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&amp;c语言</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><span class="article-tag-link-link">C++</span> <span class="article-tag-link-link">inline</span> <span class="article-tag-link-link">ODR</span> <span class="article-tag-link-link">前置补强</span> <span class="article-tag-link-link">链接</span></span>
+        <span class="post-comment"><i class="icon icon-link"></i><a class="article-comment-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/" target="_blank" rel="noopener">C++ 编程栏目</a></span>
       </div>
     </div>
     <div class="article-entry marked-body" itemprop="articleBody">
-      
-        <p><strong>几个关键字的关系</strong></p>
-<p>inline function_declarator;<br>__inline function_declarator;   // Microsoft相关<br>__forceinline function_declarator;   // Microsoft相关</p>
+      <p><em>这篇讲解适合已经会写函数、但还不确定 <code>inline</code> 到底是“命令”还是“建议”的 C/C++ 学习者，建议按“小例子 → 原理 → 链接边界”的顺序阅读。</em></p>
+</p>
+<h2>学完你能做什么</h2>
 <ul>
-<li><p>__inline 与inline等同。inline和__inline通知编译器将该函数的内容拷贝一份放在调用函数的地方，这称之为内联。内联减少了函数调用的开销，但 却增加了代码量。</p>
-</li>
-<li><p>__forceinline关键字则是不基于编译器的性能和优化分析而依赖于程序员的判断进行内联，但它也不保证一定内敛，有些情况函数 是肯定不能内敛的。要慎用__forceinline，不加考虑的使用它将会造成代码量的膨胀而只得到很小的性能回报，甚至造成性能下降。(**在GCC和clang中还有__attribute__((always_inline))**。)</p>
-</li>
-<li><p>inline关键字仅用于C++；__inline和__forceinline在C和C++中都可用。</p>
-</li>
-<li><p>static ， extern与inline<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;static inline 表示只会是当前模块才会调用这个内联函数；<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;non-static inline 表示可能有其他模块会调用这个内联函数，别的模块也不能定义这个函数。<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;如果函数定义中，同时指定inline和extern，该定义仅用于内联。函数也不会独自编译（因为已经被认为可能会被其他模块调用，会在每个调用处内联、编译）</p>
-</li>
-<li><p>阻止内联<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;阻止inline，可以使用函数属性 <strong>noinline</strong> 。即使使用了建议inline关键字修饰，<strong>noinline</strong> 也会阻止真正内联。<br><strong>attribute</strong>((<strong>noinline</strong>)) inline static int f(int a, int b)<br>{<br>  return (a + b);<br>}</p>
-</li>
+<li>用 <code>inline</code> 正确改写短小的热点函数，并说明它省掉了哪些开销。</li>
+<li>把内联函数定义安全地放进头文件，避免多个编译单元链接冲突。</li>
+<li>说出至少三类编译器通常不会内联的情况。</li>
+<li>区分 <code>inline</code>、<code>__inline</code>、<code>__forceinline</code>、<code>noinline</code> 的职责与边界。</li>
+<li>通过汇编输出验证某处是否真的发生了内联。</li>
 </ul>
-<p>main()<br>{<br>  // ..<br>  f(1,2) ; // 该处函数不会真正内联<br>}</p>
-<p> <strong>在以下情况中，编译器不进行函数内联，即使是使用forceinline：</strong>__</p>
-<ul>
-<li><p>函数或其调用者使用/Ob0编译器选项进行编译(Debug模式下的默认选项)。也就是说在Debug模式下，是不会发生函数内联的。</p>
-</li>
-<li><p>当使用/clr编译器选项时，如果函数使用了安全属性，则不会进行内联。</p>
-</li>
-</ul>
-<p> <strong>注：</strong>公共语言运行时（CLR）是一套完整的、高级的虚拟机，它被设计为用来支持不同的编程语言，并支持它们之间的互操作。</p>
-<ul>
-<li><p>函数具有可变数目的参数。</p>
-</li>
-<li><p>函数使用了在线汇编(即直接在你C/C++代码里加入汇编语言代码)。但使用了编译器关于优化的选项/Og，/Ox，/O1，或/O2的情况除外。</p>
-</li>
-<li><p>是虚函数并且是虚调用。但对虚函数的直接调用可以inline。</p>
-</li>
-<li><p>通过指向该函数的函数指针进行调用。</p>
-</li>
-<li><p>函数被关键字__declspec(naked)修饰。</p>
-</li>
-</ul>
-<p><strong>需要注意的点</strong><br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;内联能提高函数的执行效率，为什么不把所有的函数都定义成内联函数？如果所有的函数都是内联函数，还用得着“内联”这个关键字吗？</p>
-<ul>
-<li><p>内联是以代码膨胀（复制）为代价，仅仅省去了函数调用的开销，从而提高函数的执行效率。如果执行函数体内代码的时间，相比于函数调用的开销较大，那么效率的收获会很少。</p>
-</li>
-<li><p>类的成员函数如果是在类定义的同时定义的，那么它默认是inline的，否则也可以使用inline指定为内联的。</p>
-</li>
-</ul>
-<p>例如<br>class A<br>{<br>    public:void Foo(int x, int y) {  } // 自动地成为内联函数<br>}<br>将成员函数的定义体放在类声明之中虽然能带来书写上的方便，但不是一种良好的编程风格，上例应该改成：<br>// 头文件<br>class A<br>{<br>    public:<br>    void Foo(int x, int y);<br>}<br>// 定义文件<br>inline void A::Foo(int x, int y){}</p>
-<ul>
-<li>关键字inline <strong>必须与函数定义体放在一起才能使函数成为内联</strong>，仅将inline 放在函数声明前面不起任何作用。</li>
-</ul>
-<p>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;如下风格的函数Foo 不能成为内联函数：</p>
-<p>inline void Foo(int x, int y); // inline 仅与函数声明放在一起</p>
-<p>void Foo(int x, int y){}</p>
-<p>而如下风格的函数Foo 则成为内联函数：</p>
-<p>void Foo(int x, int y);</p>
-<p>inline void Foo(int x, int y) // inline 与函数定义体放在一起{}</p>
-<p>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;所以说，inline 是一种“用于实现的关键字”，而不是一种“用于声明的关键字”。一般地，用户可以阅读函数的声明，但是看不到函数的定义。尽管在大多数教科书中内联函数的声明、定义体前面都加了inline 关键字，但我认为inline 不应该出现在函数的声明中。这个细节虽然不会影响函数的功能，但是体现了高质量C++/C 程序设计风格的一个基本原则：声明与定义不可混为一谈，用户没有必要、也不应该知道函数是否需要内联。<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;inline 函数对编译器而言必须是可见的，以便它能够在调用点内展开该函数。与非inline函数不同的是，inline函数必须在调用该函数的每个文本文件中定义。当然，对于同一程序的不同文件，如果inline函数出现的话，其定义必须相同。对于由两个文件compute.C和draw.C构成的程序来说，程序员不能定义这样的min()函数，它在compute.C中指一件事情，而在draw.C中指另外一件事情。如果两个定义不相同，程序将会有未定义的行为：<br>  为保证不会发生这样的事情，建议把inline函数的定义放到头文件中。在每个调用该inline函数的文件中包含该头文件。这种方法保证对每个inline函数只有一个定义，且程序员无需复制代码，并且不可能在程序的生命期中引起无意的不匹配的事情。</p>
-<ul>
-<li>如果函数使用了__forceinline关键字，但实际没有进行内联，将给出level 1警告。__</li>
-<li>可以通过使用.inl文件，把inline的源文件和头文件分开<br>例如头文件定义在a.h ,定义的函数为int f(); 在a.inl 中实现inline int f() {}即可，然后再a.h的尾部include “a.inl”</li>
-</ul>
-<p><strong>以下情况不宜使用内联：</strong></p>
-<ul>
-<li><p>如果函数体内的代码比较长，使用内联将导致内存消耗代价较高。</p>
-</li>
-<li><p>如果函数体内出现循环，那么执行函数体内代码的时间要比函数调用的开销大。</p>
-</li>
-<li><p>类的构造函数和析构函数容易让人误解成使用内联更有效。要当心构造函数和析构函数可能会隐藏一些行为，如“偷偷地”执行了基类或成员对象的构造函数和析构函数。所以不要随便地将构造函数和析构函数的定义体放在类声明中。一个好的编译器将会根据函数的定义体，自动地取消不值得的内联（这进一步说明了 inline 不应该出现在函数的声明中）。 </p>
-</li>
-<li><p>那么如果一个函数被声明为inline但是却没有被内联将会发生什么呢？理论上，当编译器拒绝内联一个函数的时候，那个函数会像普通函数一样被对待，但是还会出现一些其他的问题。例如下面这段代码：<br>//   filename   Time.h<br>#include<ctime><br>#include<iostream><br>using   namespace   std;<br>class   Time<br>{<br>public:  </p>
-<pre><code>    inline   void   Show() 
-    &#123;  
-        for (int   i   =   0;   i&lt;10;   i++)
-            cout&lt;&lt;time(0)&lt;&lt;endl;
-    &#125;  
-</code></pre>
-<p>};  </p>
-</li>
-</ul>
-<p>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;因为成员函数Time::Show()包括一个局部变量和一个for循环，所以编译器一般拒绝inline，并且把它当作一个普通的成员函数。但是这个包含类声明的头文件会被单独的#include进各个独立的编译单元中：  </p>
-<p>  //   filename   f1.cpp<br>  #include   “Time.h”<br>  void   f1()<br>  {<br>          Time   t1;<br>          t1.Show();<br>  }<br>  //   filename   f2.cpp<br>  #include   “Time.h”<br>  void   f2()<br>  {<br>          Time   t2;<br>          t2.Show();<br>  }<br>  结果编译器为这个程序生成了两个相同成员函数的拷贝：<br>  void   f1();<br>  void   f2();<br>  int   main()<br>  {<br>          f1();<br>          f2();<br>          return   0;<br>  }<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;当程序被链接的时候，linker将会面对两个相同的Time::Show()拷贝，于是函数重定义的连接错误发生。但是老一些的C++实现对付这种情况的办法是通过把一个un-inlined函数当作static来处理。因此每一份函数拷贝仅仅在自己的编译单元中可见，这样链接错误就解决了，但是在程序中却会留下多份函数拷贝。在这种情况下，程序的性能不但没有提升，反而增加了编译和链接时间以及最终可执行体的大小。但是幸运的是，新的C++标准中关于un-inlined函数的说法已经改变。一个符合标准C++实现应该只生成一份函数拷贝。然而，要想所有的编译器都支持这一点可能还需要很长时间。</p>
-<p>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;另外关于内联函数还有两个更令人头疼的问题。第一个问题是该如何进行维护。一个函数开始的时候可能以内联的形式出现，但是随着系统的扩展，函数体可能要求添加额外的功能，结果内联函数就变得不太可能，因此需要把inline   specifier去除以及把函数体放到一个单独的源文件中。另一个问题是当内联函数被应用在代码库的时候产生。当内联函数改变的时候，用户必须重新编译他们的代码以反映这种改变。然而对于一个非内联函数，用户仅仅需要重新链接就可以了。</p>
-<p>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;这里想要说的是，内联函数并不是一个增强性能的灵丹妙药。只有当函数非常短小的时候它才能得到我们想要的效果，但是如果函数并不是很短而且在很多地方都被调用的话，那么将会使得可执行体的体积增大。最令人烦恼的还是当编译器拒绝内联的时候。在老的实现中，结果很不尽人意，虽然在新的实现中有很大的改善，但是仍然还是不那么完善的。一些编译器能够足够的聪明来指出哪些函数可以内联哪些不能，但是，大多数编译器就不那么聪明了，因此这就需要我们的经验来判断。如果内联函数不能增强行能，就避免使用它！</p>
-<p><strong>用法</strong><br>1.inline<br>__inline__是ISO C90的写法<br>写法1<br>inline int foo(int *a)<br>{<br>　　return (*a) ++;<br>}<br> 写法2<br>inline foo(int *a);</p>
-<p>int foo(int *a)<br>{<br>　　return (*a) ++;<br>}</p>
-<ol start="2">
-<li>__attribute <strong>（（always_inline）） 或者_attribute</strong> ((<strong>gnu_inline</strong>))<br>适用于gcc编译器（参考gcc 参考手册）<br>inline void foo(int a) __attribute __（（always_inline））;</li>
-</ol>
-<p>或者<br> __attribute __ ((always_inline）) void foo(int a);</p>
-<p><strong>如何判断是否内联？</strong><br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;可以通过查看生成的汇编代码，比如.lst文件，assembly文件。函数调用往往包含入栈、出栈的操作（汇编指令），而内联函数没有这些。</p>
-<p><strong>参考文件</strong><br><a target="_blank" rel="noopener" href="https://www.keil.com/support/man/docs/armcc/armcc_chr1359124967692.htm">https://www.keil.com/support/man/docs/armcc/armcc_chr1359124967692.htm</a><br><a target="_blank" rel="noopener" href="https://www.coder.work/article/13148">https://www.coder.work/article/13148</a><br><a target="_blank" rel="noopener" href="https://blog.csdn.net/nanhaizhixin/article/details/7564084">https://blog.csdn.net/nanhaizhixin/article/details/7564084</a><br><a target="_blank" rel="noopener" href="https://developer.aliyun.com/article/384661">https://developer.aliyun.com/article/384661</a><br><a target="_blank" rel="noopener" href="https://www.cnblogs.com/fortunely/p/13430735.html">https://www.cnblogs.com/fortunely/p/13430735.html</a></p>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/ce8afade8a880e5ae9ee68898-e585b3e994aee5ad97-inlinee58685e88194e8afa6e8a7a3-diagram.png" alt="先建立直觉：少跑一趟，但要多贴几份（示意图）" width="2000" height="1240" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：少跑一趟，但要多贴几份</figcaption></figure>
+</p>
+<h2>先建立直觉：少跑一趟，但要多贴几份</h2>
+<p>普通函数像请同事帮忙：你要先打电话、说明参数、等他算完、再把结果传回来；这套“传参、跳转、保存现场、返回”的过程就是函数调用开销。</p>
+<p><code>inline</code> 的思路则像把菜谱直接抄到当前页面上：调用处直接展开函数体，少跑一趟。代价是如果函数被调用了 100 次，函数体就可能被复制 100 份，代码量会变大。</p>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>先写一个短小的加法函数，看看最基本用法：</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+inline int add(int a, int b) { return a + b; }
+int main() {
+    std::cout &lt;&lt; add(2, 3) &lt;&lt; "n";
+    return 0;
+}</code></pre>
+<p>预期输出：</p>
+<pre><code>5</code></pre>
+<p>这里的关键位置是 <code>inline</code> 必须放在<strong>函数定义</strong>前。只写在声明前，函数体却写在别处，通常不会让它真正成为内联候选。</p>
+</p>
+<h2>再往下看：为什么说 inline 是“请求”而非“命令”</h2>
+<p><code>inline</code> 的本质是给编译器一个优化建议：如果函数足够短、调用处也适合展开，就把函数体复制过去，省去压栈、跳转和返回。可它并不是保证，因为编译器会综合权衡代码膨胀、调试信息和函数体复杂度。</p>
+<p>微软方言里还有两个相关关键字：<code>__inline</code> 与 <code>inline</code> 基本等同；<code>__forceinline</code> 表示程序员绕过常规性能分析、更强烈地要求内联。但它同样不保证一定成功，随意使用还容易只换来代码膨胀和小幅性能回报，甚至变慢。GCC/Clang 对应的是 <code>__attribute__((always_inline))</code>。</p>
+<p>语言可用性上，微软资料通常说 <code>inline</code> 仅用于 C++，而 <code>__inline</code>、<code>__forceinline</code> 在 C 和 C++ 中都能用；不过 ISO C99 之后 C 也提供了 <code>inline</code>，所以最终以编译器方言为准。</p>
+<details>
+<summary>先想 10 秒：标了 inline 就一定会展开吗？</summary>
+<p>不会。即便写了 <code>__forceinline</code>，遇到调试编译选项、变参函数、内嵌汇编、函数指针调用等情况，编译器也可能拒绝展开。</p>
+</details>
+</p>
+<h2>对比：普通函数与几种内联写法</h2>
+<table>
+<thead>
+<tr>
+<th>对象</th>
+<th>调用方式</th>
+<th>是否保证展开</th>
+<th>代码体积</th>
+<th>语言/编译器</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>普通函数</code></td>
+<td>传参、跳转、返回</td>
+<td>不展开</td>
+<td>通常只有一份</td>
+<td>C/C++</td>
+</tr>
+<tr>
+<td><code>inline</code></td>
+<td>尽量在调用处展开</td>
+<td>不保证，只是建议</td>
+<td>可能复制多份</td>
+<td>C++；C99 起 C 也支持</td>
+</tr>
+<tr>
+<td><code>__forceinline</code></td>
+<td>程序员强烈请求展开</td>
+<td>仍可能失败</td>
+<td>最容易膨胀</td>
+<td>MSVC，C/C++ 可用</td>
+</tr>
+<tr>
+<td><code>__attribute__((always_inline))</code></td>
+<td>编译器强制倾向展开</td>
+<td>仍受语法/环境限制</td>
+<td>容易膨胀</td>
+<td>GCC/Clang</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：普通调用走栈，<code>inline</code> 是建议，<code>forceinline</code>/<code>always_inline</code> 是强请求，<code>noinline</code> 最后拍板。</p>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>正确做法</th>
+<th>常见错误</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>inline</code> 位置</td>
+<td>写在函数<strong>定义</strong>前</td>
+<td>只在声明前写，定义前漏写</td>
+</tr>
+<tr>
+<td>头文件保护</td>
+<td>用 <code>#pragma once</code> 或 include guard 防止同一编译单元重复包含</td>
+<td>头文件无保护，同一编译单元重复包含导致重定义</td>
+</tr>
+<tr>
+<td>多文件一致性</td>
+<td>让每个 <code>.cpp</code> 包含同一份完全一致的定义</td>
+<td>不同文件中的同名 <code>inline</code> 函数定义不同（未定义行为）</td>
+</tr>
+<tr>
+<td>声明与实现拆分</td>
+<td><code>.h</code> 只放声明，<code>.inl</code> 放实现，并在 <code>.h</code> 末尾 <code>#include</code> 该文件</td>
+<td>把实现单独放进 <code>.cpp</code>，调用处看不到函数体</td>
+</tr>
+<tr>
+<td>类内成员函数</td>
+<td>仅把 getter/setter 等短函数直接写在类内，默认成为 <code>inline</code></td>
+<td>把长函数、循环逻辑塞进类内，悄悄造成代码膨胀</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：定义处写 <code>inline</code>，头文件保一致，长逻辑移出类。</p>
+</p>
+<h2>实战：把短函数安全地放进头文件</h2>
+<p>内联函数必须在调用点可见，而且它出现在不同文件中的定义必须完全一致。最稳妥的做法是把定义放进头文件，让每个使用它的编译单元都包含同一份。</p>
+<pre><code class="language-cpp">// twice.h
+#pragma once
+inline int twice(int x) { return x * 2; }
 
-      
+// main.cpp
+#include &lt;iostream&gt;
+#include "twice.h"
+int main() {
+    std::cout &lt;&lt; twice(21) &lt;&lt; "n";
+    return 0;
+}</code></pre>
+<p>预期输出：</p>
+<pre><code>42</code></pre>
+<p>这样能保证不同 <code>.cpp</code> 文件看到的定义一致。若两个文件里的同名 <code>inline</code> 函数定义不同，程序属于未定义行为。也可以把头文件声明与实现分开，把实现写入 <code>a.inl</code>，再在 <code>a.h</code> 末尾 <code>#include "a.inl"</code>。</p>
+</p>
+<h2>易错点</h2>
+<ul>
+<li><strong>错：</strong>只在声明前写 <code>inline</code>，定义前却不写。<strong>对：</strong>把 <code>inline</code> 放在函数定义前，因为它是一种“用于实现的关键字”。</li>
+<li><strong>错：</strong>把很长的函数或循环函数塞进类内定义，图省事。<strong>对：</strong>类内直接定义的成员函数默认是 <code>inline</code>，长函数应移出类外，避免悄悄造成代码膨胀。</li>
+<li><strong>错：</strong>以为标了 <code>inline</code> 就绝对会展开。<strong>对：</strong>编译器可以拒绝，拒绝后函数通常仍按普通函数处理。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>写法</th>
+<th>作用</th>
+<th>典型用途</th>
+<th>注意事项</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>inline</code></td>
+<td>给编译器展开建议，并允许同一定义出现在多个编译单元</td>
+<td>头文件中的短函数</td>
+<td>各文件定义必须完全一致，否则未定义行为</td>
+</tr>
+<tr>
+<td><code>static inline</code></td>
+<td>仅当前编译单元可见，内部链接</td>
+<td>本模块专用的小工具函数</td>
+<td>每个包含头文件的编译单元可能各自复制一份</td>
+</tr>
+<tr>
+<td><code>extern inline</code></td>
+<td>强调“这个定义主要用于内联”，语义随标准/编译器版本变化</td>
+<td>兼容旧编译规则或明确内联定义</td>
+<td>不要背死结论，按实际编译器的链接规则验证</td>
+</tr>
+<tr>
+<td>类内定义成员函数</td>
+<td>自动成为 <code>inline</code> 候选</td>
+<td>简洁的 getter/setter 等</td>
+<td>构造、析构函数可能隐藏大量实际展开成本</td>
+</tr>
+<tr>
+<td><code>__attribute__((noinline))</code></td>
+<td>阻止内联，保留普通函数调用</td>
+<td>调试、控制代码体积、避免误展开</td>
+<td>即使定义前有 <code>inline</code>，也会被 <code>noinline</code> 压住</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<code>static</code> 管“只在本地”，<code>extern</code> 管“外部可见”，<code>noinline</code> 负责最后踩刹车。</p>
+</p>
+<h2>再深入一点：static、extern 与链接边界</h2>
+<p><code>static inline</code> 表示这个内联函数只供当前模块使用，链接时不会暴露给其他模块。<code>extern inline</code> 更接近“这个定义主要用于内联”，语义与编译器版本有关；理解它时不要背结论，先按编译器的实际链接规则验证。</p>
+<p>编译器通常不内联这些情况：</p>
+<ul>
+<li>使用 MSVC 的 <code>/Ob0</code> 编译，Debug 模式默认如此。</li>
+<li>使用 <code>/clr</code> 且函数带安全属性。</li>
+<li>函数参数数量可变，或使用内嵌汇编（除非启用 <code>/Og</code>、<code>/Ox</code>、<code>/O1</code>、<code>/O2</code>）。</li>
+<li>虚函数发生虚调用；不过对虚函数的直接调用仍可内联。</li>
+<li>通过函数指针调用，或函数被 <code>__declspec(naked)</code> 修饰。</li>
+</ul>
+<p>其中 CLR（公共语言运行时）可以理解为一套支持多种语言互操作的虚拟机，它会改变普通 C++ 函数调用的组织方式，因此会影响内联决策。</p>
+<p>想阻止内联时，GCC/Clang 可以用 <code>noinline</code> 属性，即使定义前有 <code>inline</code> 也会被压住：</p>
+<pre><code class="language-cpp">#include &lt;iostream&gt;
+__attribute__((noinline)) inline int add(int a, int b) { return a + b; }
+int main() {
+    std::cout &lt;&lt; add(2, 3) &lt;&lt; "n";
+    return 0;
+}</code></pre>
+<p>预期输出仍是：</p>
+<pre><code>5</code></pre>
+<p>结果没有变化，但这里 <code>add</code> 会保留普通函数调用。若使用 <code>__forceinline</code> 却没有真正内联，MSVC 通常给出 level 1 警告。</p>
+<details>
+<summary>先想 10 秒：为什么 inline 定义可以放头文件？</summary>
+<p>因为标准允许不同编译单元存在<strong>完全相同</strong>的 <code>inline</code> 定义，链接器会合并处理；如果定义不一致，就进入未定义行为。</p>
+</details>
+<p>类内直接定义成员函数会默认成为 <code>inline</code>，但这不代表应该把长逻辑都塞进类里：</p>
+<pre><code class="language-cpp">class A {
+public:
+    void Foo(int x, int y) { /* 很短时还行 */ }
+};</code></pre>
+<p>更清晰的写法是声明放头文件，短函数定义在实现文件中显式加 <code>inline</code>：</p>
+<pre><code class="language-cpp">// A.h
+class A {
+public:
+    void Foo(int x, int y) { /* 实现 */ }
+};</code></pre>
+<p>还要警惕构造、析构函数：它们可能“偷偷”调用基类或成员对象的构造、析构，函数体看似短，实际展开成本不低，不要随手内联。判断是否真的内联，可以查看 <code>.lst</code> 或汇编文件：普通调用通常能看到入栈、出栈指令，内联后这些调用序列会消失。</p>
+</p>
+<h2>一句话记住</h2>
+<p><strong><code>inline</code> 是“放在定义处的优化建议”，省函数调用、可能增代码体积，最终是否展开由编译器决定。</strong></p>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/language/inline">cppreference：inline 说明符</a></li>
+<li><a href="https://qilinkejiw.github.io/2021/03/10/language_c_cpp_keyword_inline/">inline 关键字资料</a></li>
+<li><a href="https://www.keil.com/support/man/docs/armcc/armcc_chr1359124967692.htm">Keil ARMCC inline 文档</a></li>
+<li><a href="https://blog.csdn.net/nanhaizhixin/article/details/7564084">CSDN inline 讨论</a></li>
+<li><a href="https://developer.aliyun.com/article/384661">阿里云开发者社区 inline 文章</a></li>
+<li><a href="https://www.cnblogs.com/fortunely/p/13430735.html">博客园 inline 文章</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：10479），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
     </div>
     <div class="article-footer">
       <blockquote class="mt-2x">
-  <ul class="post-copyright list-unstyled">
-    
-    <li class="post-copyright-link hidden-xs">
-      <strong>本文链接：</strong>
-      <a href="http://example.com/2021/03/10/language_c_cpp_keyword_inline/" title="inline(内联) 详解" target="_blank" rel="external">http://example.com/2021/03/10/language_c_cpp_keyword_inline/</a>
-    </li>
-    
-    <li class="post-copyright-license">
-      <strong>版权声明： </strong> 本博客所有文章除特别声明外，均采用 <a href="http://creativecommons.org/licenses/by/4.0/deed.zh" target="_blank" rel="external">CC BY 4.0 CN协议</a> 许可协议。转载请注明出处！
-    </li>
-  </ul>
-</blockquote>
-
-
-<div class="panel panel-default panel-badger">
-  <div class="panel-body">
-    <figure class="media">
-      <div class="media-left">
-        <a href="https://www.pingquan.vip/" target="_blank" rel="noopener" class="img-burn thumb-sm visible-lg">
-          <img src="/images/avatar.jpg" class="img-rounded w-full" alt="一木科技">
-        </a>
-      </div>
-      <div class="media-body">
-        <h3 class="media-heading"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><span class="text-dark">一木科技</span><small class="ml-1x">搜索、索引、数据与 AI 工程</small></a></h3>
-        <div>一木科技专注搜索、索引、数据与 AI 工程，提供技术教程、开源工具评测、面试题库、学习路线与技术咨询。</div>
-      </div>
-    </figure>
-  </div>
-</div>
-
-
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs"><strong>本文链接：</strong><a href="https://qilinkejiw.github.io/2021/03/10/language_c_cpp_keyword_inline/" title="inline 内联：ODR、链接与优化边界">https://qilinkejiw.github.io/2021/03/10/language_c_cpp_keyword_inline/</a></li>
+          <li class="post-copyright-license"><strong>内容来源：</strong><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/" target="_blank" rel="external">一木科技 · C++ 编程</a>（www.pingquan.vip）</li>
+          <li class="post-copyright-license"><strong>版权声明：</strong>本文内容整理自一木科技，版权归原作者所有。</li>
+        </ul>
+      </blockquote>
     </div>
   </article>
-  
-    
-  <section id="comments">
-  	
-      <div id="vcomments"></div>
-    
-  </section>
-
-
-  
-</div>
-
   <nav class="bar bar-footer clearfix" data-stick-bottom>
-  <div class="bar-inner">
-  
-  <ul class="pager pull-left">
-    
-    <li class="prev">
-      <a href="/2021/03/15/life_child_1/" title="上学的意义"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a>
-    </li>
-    
-    
-    <li class="next">
-      <a href="/2021/03/10/system-windows-desp/" title="system_windows_desp"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a>
-    </li>
-    
-    
-  </ul>
-  
-  
-  <!-- Button trigger modal -->
-  <button type="button" class="btn btn-fancy btn-donate pop-onhover bg-gradient-warning" data-toggle="modal" data-target="#donateModal"><span>赏</span></button>
-  <!-- <div class="wave-icon wave-icon-danger btn-donate" data-toggle="modal" data-target="#donateModal">
-    <div class="wave-circle"><span class="icon"><i class="icon icon-bill"></i></span></div>
-  </div> -->
-  
-  
-  <div class="bar-right">
-    
+    <div class="bar-inner"><ul class="pager pull-left"><li class="prev"><a href="/2021/03/15/language_c_cpp_keyword_convert/" title="c++强制类型转换"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li><li class="next"><a href="/2021/03/15/language_c_cpp_common_operator/" title="C 语言运算符优先级"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li></ul><div class="bar-right"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a></div></div>
+  </nav>
   </div>
-  </div>
-</nav>
-  
-<!-- Modal -->
-<div class="modal modal-center modal-small modal-xs-full fade" id="donateModal" tabindex="-1" role="dialog">
-  <div class="modal-dialog" role="document">
-    <div class="modal-content donate">
-      <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
-      <div class="modal-body">
-        <div class="donate-box">
-          <div class="donate-head">
-            <p>感谢您的支持，我会继续努力的!</p>
-          </div>
-          <div class="tab-content">
-            <div role="tabpanel" class="tab-pane fade active in" id="alipay">
-              <div class="donate-payimg">
-                <img src="/images/donate/alipayimg.png" alt="扫码支持" title="扫一扫" />
-              </div>
-              <p class="text-muted mv">扫码打赏，你说多少就多少</p>
-              <p class="text-grey">打开支付宝扫一扫，即可进行扫码打赏哦</p>
-            </div>
-            <div role="tabpanel" class="tab-pane fade" id="wechatpay">
-              <div class="donate-payimg">
-                <img src="/images/donate/wechatpayimg.png" alt="扫码支持" title="扫一扫" />
-              </div>
-              <p class="text-muted mv">扫码打赏，你说多少就多少</p>
-              <p class="text-grey">打开微信扫一扫，即可进行扫码打赏哦</p>
-            </div>
-          </div>
-          <div class="donate-footer">
-            <ul class="nav nav-tabs nav-justified" role="tablist">
-              <li role="presentation" class="active">
-                <a href="#alipay" id="alipay-tab" role="tab" data-toggle="tab" aria-controls="alipay" aria-expanded="true"><i class="icon icon-alipay"></i> 支付宝</a>
-              </li>
-              <li role="presentation" class="">
-                <a href="#wechatpay" role="tab" id="wechatpay-tab" data-toggle="tab" aria-controls="wechatpay" aria-expanded="false"><i class="icon icon-wepay"></i> 微信支付</a>
-              </li>
-            </ul>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
-
-
-
 </main>
+
+
 
   <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
 	
@@ -656,37 +585,46 @@ window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
 
 
 
-   
-    
-  <script src="//cdn1.lncld.net/static/js/3.0.4/av-min.js"></script>
-  <script src="//cdn.jsdelivr.net/npm/valine"></script>
-  <script type="text/javascript">
-  var GUEST = ['nick', 'mail', 'link'];
-  var meta = 'nick,mail,link';
-  meta = meta.split(',').filter(function(item) {
-    return GUEST.indexOf(item) > -1;
-  });
-  new Valine({
-    el: '#vcomments',
-    verify: false,
-    notify: false,
-    appId: '',
-    appKey: '',
-    placeholder: 'Just go go',
-    avatar: 'mm',
-    meta: meta,
-    pageSize: '10' || 10,
-    visitor: false
-  });
-  </script>
-
-     
 
 
 
 
 
-
-
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
 </body>
 </html>

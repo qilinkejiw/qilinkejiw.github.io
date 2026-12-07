@@ -2,58 +2,111 @@
 <html lang=zh>
 <head>
   <meta charset="utf-8">
-  
   <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
   <meta name="renderer" content="webkit">
-  <meta http-equiv="Cache-Control" content="no-transform" />
-  <meta http-equiv="Cache-Control" content="no-siteapp" />
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="format-detection" content="telephone=no,email=no,adress=no">
-  <!-- Color theme for statusbar -->
-  <meta name="theme-color" content="#000000" />
-  <!-- 强制页面在当前窗口以独立页面显示,防止别人在框架里调用页面 -->
-  <meta http-equiv="window-target" content="_top" />
-  
-  
+  <meta name="theme-color" content="#08a283" />
   <title>设置字节对齐 | 麒麟科技</title>
-  <meta name="description" content="在C语言中，结构是一种复合数据类型，其构成元素既能够是基本数据类型（如int、long、float等）的变量，也能够是一些复合数据类型（如数组、结构、联合等）的数据单元。linux在结构中，编译器为结构的每一个成员按其天然对界（alignment）条件分配空间。各个成员按照它们被声明的顺序在内存中顺序存储，第一个成员的地址和整个结构的地址相同。编程    例如，下面的结构各成员空间分配状况：">
-<meta property="og:type" content="article">
-<meta property="og:title" content="设置字节对齐">
-<meta property="og:url" content="http://example.com/2021/03/24/language_c_cpp_keyword_sizeof_3/index.html">
-<meta property="og:site_name" content="����Ƽ�">
-<meta property="og:description" content="在C语言中，结构是一种复合数据类型，其构成元素既能够是基本数据类型（如int、long、float等）的变量，也能够是一些复合数据类型（如数组、结构、联合等）的数据单元。linux在结构中，编译器为结构的每一个成员按其天然对界（alignment）条件分配空间。各个成员按照它们被声明的顺序在内存中顺序存储，第一个成员的地址和整个结构的地址相同。编程    例如，下面的结构各成员空间分配状况：">
-<meta property="og:locale" content="zh_CN">
-<meta property="og:image" content="https://raw.githubusercontent.com/qilinkejiw/pic/master/language/c/keyword_sizeof_page2_10.png">
-<meta property="og:image" content="https://raw.githubusercontent.com/qilinkejiw/pic/master/language/c/keyword_sizeof_page2_11.png">
-<meta property="og:image" content="https://raw.githubusercontent.com/qilinkejiw/pic/master/language/c/keyword_sizeof_page2_12.jpeg">
-<meta property="article:published_time" content="2021-03-23T23:15:54.507Z">
-<meta property="article:modified_time" content="2021-03-23T23:29:20.825Z">
-<meta property="article:author" content="Mr.wang">
-<meta property="article:tag" content="c++&amp;c语言">
-<meta name="twitter:card" content="summary">
-<meta name="twitter:image" content="https://raw.githubusercontent.com/qilinkejiw/pic/master/language/c/keyword_sizeof_page2_10.png">
-  <!-- Canonical links -->
-  <link rel="canonical" href="http://example.com/2021/03/24/language_c_cpp_keyword_sizeof_3/index.html">
-  
-    <link rel="alternate" href="/atom.xml" title="����Ƽ�" type="application/atom+xml">
-  
-  
-    <link rel="icon" href="/favicon.png" type="image/x-icon">
-  
-  
-<link rel="stylesheet" href="/css/style.css">
+  <meta name="description" content="这篇讲解面向学过 C 基础、却总被 `sizeof(struct)` 多出的字节搞糊涂的学习者；请按「直觉 → 最小例子 → 原理 → 网络实战」顺序读，文中代码均可直接编译运行。 学完你能做什么 能手算并验证常见结构体的大小和成员偏移。 能解释“成员间空隙”和“末尾补齐”从哪来。 能用 `#pragma pack`…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="设置字节对齐">
+  <meta property="og:url" content="https://qilinkejiw.github.io/2021/03/24/language_c_cpp_keyword_sizeof_3/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="这篇讲解面向学过 C 基础、却总被 `sizeof(struct)` 多出的字节搞糊涂的学习者；请按「直觉 → 最小例子 → 原理 → 网络实战」顺序读，文中代码均可直接编译运行。 学完你能做什么 能手算并验证常见结构体的大小和成员偏移。 能解释“成员间空隙”和“末尾补齐”从哪来。 能用 `#pragma pack`…">
+  <meta property="og:locale" content="zh_CN">
+  <meta name="twitter:card" content="summary">
+  <link rel="canonical" href="https://qilinkejiw.github.io/2021/03/24/language_c_cpp_keyword_sizeof_3/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-hero {
+      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
+      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
+      color: #fff;
+    }
+    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
+    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
+    .gh-hero a { color: #fff; text-decoration: underline; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
+    }
+    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
+    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
+    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-body h2 a { color: #1d2a27; }
+    .gh-body h2 a:hover { color: #08a283; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-meta time { margin-right: 8px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; min-height: 3.6em; flex: 1;
+      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+    }
+    a.gh-excerpt { text-decoration: none; }
+    a.gh-excerpt:hover { color: #08a283; }
+    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    .gh-paging {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
+      color: #6f7f7a; font-size: 13px;
+    }
+    .gh-paging.bottom { margin: 22px 0 0; }
+    .gh-paging-links a, .gh-paging-links span {
+      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
+      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
+      text-align: center; text-decoration: none;
+    }
+    .gh-paging-links a:hover { background: #eefaf6; }
+    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
+    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
+    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
+    @media (max-width: 640px) {
+      .gh-hero { padding: 22px 20px; }
+      .gh-hero h1 { font-size: 24px; }
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+  <meta property="article:published_time" content="2020-02-06T09:00:00">
+  <meta property="article:modified_time" content="2026-11-25T04:28:48">
+  <meta property="article:author" content="一木科技">
+</head>
 
-  
-  
-  
-  
-<meta name="generator" content="Hexo 5.4.0"></head>
-
-
-<body class="main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
-  <header class="header" itemscope itemtype="http://schema.org/WPHeader">
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
   <div class="slimContent">
     <div class="navbar-header">
       
@@ -193,327 +246,318 @@
   </div>
 </header>
 
-  
-    <aside class="sidebar" itemscope itemtype="http://schema.org/WPSideBar">
-  <div class="slimContent">
-    
-      <div class="widget">
-    <h3 class="widget-title">公告</h3>
-    <div class="widget-body">
-        <div id="board">
-            <div class="content">
-                <p>欢迎交流与分享经验!</p>
-            </div>
-        </div>
-    </div>
-</div>
-
-    
-      
-  <div class="widget">
-    <h3 class="widget-title">分类</h3>
-    <div class="widget-body">
-      <ul class="category-list"><li class="category-list-item" data-gh-import="1"><a class="category-list-link" href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/">热门精选</a><span class="category-list-count">261</span><ul class="category-list-child"><li class="category-list-item"><a class="category-list-link" href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/">github热门推荐</a><span class="category-list-count">261</span><ul class="category-list-child"><li class="category-list-item"><a class="category-list-link" href="/categories/%E7%83%AD%E9%97%A8%E7%B2%BE%E9%80%89/github%E7%83%AD%E9%97%A8%E6%8E%A8%E8%8D%90/%E6%96%87%E7%AB%A0/">文章</a><span class="category-list-count">261</span></li></ul></li></ul></li><li class="category-list-item"><a class="category-list-link" href="/categories/idea/">idea</a><span class="category-list-count">1</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/management/">management</a><span class="category-list-count">1</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a><span class="category-list-count">7</span><ul class="category-list-child"><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/clucene/">clucene</a><span class="category-list-count">1</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/elasticsearch/">elasticsearch</a><span class="category-list-count">1</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/indextank/">indextank</a><span class="category-list-count">1</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/kingso/">kingso</a><span class="category-list-count">1</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/lucene/">lucene</a><span class="category-list-count">1</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/">sphinx</a><span class="category-list-count">2</span></li></ul></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%9D%A5%E6%BA%90/">来源</a><span class="category-list-count">9</span><ul class="category-list-child"><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%9D%A5%E6%BA%90/%E5%8E%9F%E5%88%9B/">原创</a><span class="category-list-count">2</span></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E6%9D%A5%E6%BA%90/%E8%BD%AC%E8%BD%BD/">转载</a><span class="category-list-count">7</span></li></ul></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E7%94%9F%E6%B4%BB/">生活</a><span class="category-list-count">1</span><ul class="category-list-child"><li class="category-list-item"><a class="category-list-link" href="/categories/%E7%94%9F%E6%B4%BB/%E4%B8%8A%E5%AD%A6%E7%9A%84%E6%84%8F%E4%B9%89/">上学的意义</a><span class="category-list-count">1</span></li></ul></li><li class="category-list-item"><a class="category-list-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a><span class="category-list-count">20</span><ul class="category-list-child"><li class="category-list-item"><a class="category-list-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&c语言</a><span class="category-list-count">20</span></li></ul></li></ul>
-    </div>
-  </div>
-
-
-    
-      
-  <div class="widget">
-    <h3 class="widget-title">标签</h3>
-    <div class="widget-body">
-      <ul class="tag-list" itemprop="keywords"><li class="tag-list-item"><a class="tag-list-link" href="/tags/c-c%E8%AF%AD%E8%A8%80/" rel="tag">c++&c语言</a><span class="tag-list-count">21</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/clucene/" rel="tag">clucene</a><span class="tag-list-count">1</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/elasticsearch/" rel="tag">elasticsearch</a><span class="tag-list-count">1</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/idea/" rel="tag">idea</a><span class="tag-list-count">1</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/indextank/" rel="tag">indextank</a><span class="tag-list-count">1</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/kingso/" rel="tag">kingso</a><span class="tag-list-count">1</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/lucene/" rel="tag">lucene</a><span class="tag-list-count">1</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/management/" rel="tag">management</a><span class="tag-list-count">1</span></li><li class="tag-list-item"><a class="tag-list-link" href="/tags/sphinx/" rel="tag">sphinx</a><span class="tag-list-count">2</span></li></ul>
-    </div>
-  </div>
-
-
-    
-      
-  <div class="widget">
-    <h3 class="widget-title">标签云</h3>
-    <div class="widget-body tagcloud">
-      <a href="/tags/c-c%E8%AF%AD%E8%A8%80/" style="font-size: 14px;">c++&c语言</a> <a href="/tags/clucene/" style="font-size: 13px;">clucene</a> <a href="/tags/elasticsearch/" style="font-size: 13px;">elasticsearch</a> <a href="/tags/idea/" style="font-size: 13px;">idea</a> <a href="/tags/indextank/" style="font-size: 13px;">indextank</a> <a href="/tags/kingso/" style="font-size: 13px;">kingso</a> <a href="/tags/lucene/" style="font-size: 13px;">lucene</a> <a href="/tags/management/" style="font-size: 13px;">management</a> <a href="/tags/sphinx/" style="font-size: 13.5px;">sphinx</a>
-    </div>
-  </div>
-
-    
-      
-  <div class="widget">
-    <h3 class="widget-title">归档</h3>
-    <div class="widget-body">
-      <ul class="archive-list"><li class="archive-list-item"><a class="archive-list-link" href="/archives/2021/03/">三月 2021</a><span class="archive-list-count">45</span></li></ul>
-    </div>
-  </div>
-
-
-    
-      
-  <div class="widget">
-    <h3 class="widget-title">最新文章</h3>
-    <div class="widget-body">
-      <ul class="recent-post-list list-unstyled no-thumbnail">
-        
-          <li>
-            
-            <div class="item-inner">
-              <p class="item-category">
-                <a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a><i class="icon icon-angle-right"></i><a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&c语言</a>
-              </p>
-              <p class="item-title">
-                <a href="/2021/03/24/language_c_cpp_keyword_sizeof_3/" class="title">设置字节对齐</a>
-              </p>
-              <p class="item-date">
-                <time datetime="2021-03-23T23:15:54.507Z" itemprop="datePublished">2021-03-24</time>
-              </p>
-            </div>
-          </li>
-          
-          <li>
-            
-            <div class="item-inner">
-              <p class="item-category">
-                <a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a><i class="icon icon-angle-right"></i><a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&c语言</a>
-              </p>
-              <p class="item-title">
-                <a href="/2021/03/17/language_c_cpp_keyword_sizeof_2/" class="title">内存对齐</a>
-              </p>
-              <p class="item-date">
-                <time datetime="2021-03-17T13:52:29.627Z" itemprop="datePublished">2021-03-17</time>
-              </p>
-            </div>
-          </li>
-          
-          <li>
-            
-            <div class="item-inner">
-              <p class="item-category">
-                <a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a><i class="icon icon-angle-right"></i><a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&c语言</a>
-              </p>
-              <p class="item-title">
-                <a href="/2021/03/17/language_c_cpp_f_1_c/" class="title">函数</a>
-              </p>
-              <p class="item-date">
-                <time datetime="2021-03-17T01:17:54.001Z" itemprop="datePublished">2021-03-17</time>
-              </p>
-            </div>
-          </li>
-          
-          <li>
-            
-            <div class="item-inner">
-              <p class="item-category">
-                <a class="category-link" href="/categories/%E6%9D%A5%E6%BA%90/">来源</a><i class="icon icon-angle-right"></i><a class="category-link" href="/categories/%E6%9D%A5%E6%BA%90/%E8%BD%AC%E8%BD%BD/">转载</a><i class="icon icon-angle-right"></i><a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a><i class="icon icon-angle-right"></i><a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&c语言</a>
-              </p>
-              <p class="item-title">
-                <a href="/2021/03/17/language_c_cpp_skills_bit_2/" class="title">按位指定结构体中变量的大小</a>
-              </p>
-              <p class="item-date">
-                <time datetime="2021-03-17T01:16:54.603Z" itemprop="datePublished">2021-03-17</time>
-              </p>
-            </div>
-          </li>
-          
-          <li>
-            
-            <div class="item-inner">
-              <p class="item-category">
-                <a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a><i class="icon icon-angle-right"></i><a class="category-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&c语言</a>
-              </p>
-              <p class="item-title">
-                <a href="/2021/03/17/language_c_cpp_function_1_c/" class="title">函数</a>
-              </p>
-              <p class="item-date">
-                <time datetime="2021-03-17T00:55:39.668Z" itemprop="datePublished">2021-03-17</time>
-              </p>
-            </div>
-          </li>
-          
-      </ul>
-    </div>
-  </div>
-  
-
-    
-  </div>
-</aside>
-
-  
-  
 <main class="main" role="main">
   <div class="content">
-  <article id="post-language_c_cpp_keyword_sizeof_3" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
-    
+  <article id="post-4165" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
     <div class="article-header">
-      
-        
-  
-    <h1 class="article-title" itemprop="name">
-      设置字节对齐
-    </h1>
-  
-
-      
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/" target="_blank" rel="noopener" title="查看一木科技 C++ 编程栏目">设置字节对齐</a></h1>
       <div class="article-meta">
-        <span class="article-date">
-    <i class="icon icon-calendar-check"></i>
-	<a href="/2021/03/24/language_c_cpp_keyword_sizeof_3/" class="article-date">
-	  <time datetime="2021-03-23T23:15:54.507Z" itemprop="datePublished">2021-03-24</time>
-	</a>
-</span>
-        
-  <span class="article-category">
-    <i class="icon icon-folder"></i>
-    <a class="article-category-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a>►<a class="article-category-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&c语言</a>
-  </span>
-
-        
-  <span class="article-tag">
-    <i class="icon icon-tags"></i>
-	<a class="article-tag-link-link" href="/tags/c-c%E8%AF%AD%E8%A8%80/" rel="tag">c++&c语言</a>
-  </span>
-
-
-        
-
-        <span class="post-comment"><i class="icon icon-comment"></i> <a href="/2021/03/24/language_c_cpp_keyword_sizeof_3/#comments" class="article-comment-link">评论</a></span>
-        
+        <span class="article-date"><i class="icon icon-calendar-check"></i><time datetime="2020-02-06T09:00:00" itemprop="datePublished">2020-02-06</time></span>
+        <span class="article-category"><i class="icon icon-folder"></i><a class="article-category-link" href="/categories/%E8%AF%AD%E8%A8%80/">语言</a>►<a class="article-category-link" href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">c++&amp;c语言</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><span class="article-tag-link-link">C++</span> <span class="article-tag-link-link">C++进阶</span> <span class="article-tag-link-link">性能优化</span></span>
+        <span class="post-comment"><i class="icon icon-link"></i><a class="article-comment-link" href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/" target="_blank" rel="noopener">C++ 编程栏目</a></span>
       </div>
     </div>
     <div class="article-entry marked-body" itemprop="articleBody">
-      
-        <p>在C语言中，结构是一种复合数据类型，其构成元素既能够是基本数据类型（如int、long、float等）的变量，也能够是一些复合数据类型（如数组、结构、联合等）的数据单元。linux<br>在结构中，编译器为结构的每一个成员按其天然对界（alignment）条件分配空间。各个成员按照它们被声明的顺序在内存中顺序存储，第一个成员的地址和整个结构的地址相同。编程<br>    例如，下面的结构各成员空间分配状况：<br>        struct test<br>        {<br>             char x1;<br>             short x2;<br>             float x3;<br>             char x4;<br>        };<br>    结构的第一个成员x1，其偏移地址为0，占据了第1个字节。<br>    第二个成员x2为short类型，其起始地址必须2字节对界，所以，编译器在x2和x1之间填充了一个空字节。<br>    第三个成员x3和第四个成员x4刚好落在其天然对界地址上，在它们前面不须要额外的填充字节。<br>    在test结构中，成员x3要求4字节对界，是该结构全部成员中要求的最大对界单元，于是test结构的天然对界条件为4字节，编译器在成员x4后面填充了3个空字节。整个结构所占据空间为12字节。数组<br>更改C编译器的缺省字节对齐方式<br>在缺省状况下，C编译器为每个变量或是数据单元按其天然对界条件分配空间。通常地，能够经过下面的方法来改变缺省的对界条件：网络<br>方式一：<br>    · 使用伪指令#pragma pack (n)，C编译器将按照n个字节对齐。<br>    · 使用伪指令#pragma pack ()，取消自定义字节对齐方式。优化<br>方式二：<br>    · __attribute((aligned (n)))，让所做用的结构成员对齐在n字节天然边界上。若是结构中有成员的长度大于n，则按照最大成员的长度来对齐。<br>    · <strong>attribute</strong> ((packed))，取消结构在编译过程当中的优化对齐，按照实际占用字节数进行对齐。spa<br>以上的n = 1, 2, 4, 8, 16… 第一种方式较为常见。操作系统<br>在网络协议编程中，常常会处理不一样协议的数据报文。一种方法是经过指针偏移的方法来获得各类信息，但这样作不只编程复杂，并且一旦协议有变化，程序修改起来也比较麻烦。在了解了编译器对结构空间的分配原则以后，咱们彻底能够利用这一特性定义本身的协议结构，经过访问结构的成员来获取各类信息。这样作，不只简化了编程，并且即便协议发生变化，咱们也只需修改协议结构的定义便可，其它程序无需修改，省时省力。下面以TCP协议首部为例，说明如何定义协议结构。其协议结构定义以下：指针<br>#pragma pack(1) // 按照1字节方式进行对齐code<br>对齐原则:<br>一、基本类型变量起始地址要按必定规则对齐.<br>    char 类型,其起始地址要1字节边界上,即其地址能被1整除(即任意地址便可)<br>    short类型,其起始地址要2字节边界上,即其地址能被2整除<br>    int  类型,其起始地址要4字节边界上,即其地址能被4整除<br>    long类型,其起始地址要4字节边界上,即其地址能被4整除<br>    float类型,其起始地址要4字节边界上,即其地址能被4整除<br>    double类型,其起始地址要8字节边界上,即其地址能被8整除  blog<br>    注意：指针类型，其起始地址要在8字节边界上<br>二、结构实例起始址要在本身最大尺寸成员的对齐地址上<br>   如最大尺寸的成员是short,则要基于2对齐<br>三、结构内成员的偏移量也要参照第1条,知足相应倍数<br>    如成员是short,则偏移量也是2的倍数.<br>    这一条实际仍然是第1条规则的扩展,由于结构起始地址按最大倍数来,加上内部相应倍数,这样成员绝对地址仍然知足第1条规定<br>四、结构总尺寸也要对齐. 要为最大尺寸的成员的整数倍,<br>若是不是则要在结构最后补齐成整数倍<br>字节对齐实例<br>#include &lt;stdio.h&gt;</p>
-<p>// 使用系统默认的字节对齐方式，32位机器通常为4字节对齐；<br>struct person0{<br>    char *name;<br>    int age;<br>    char score;<br>    int id;<br>};</p>
-<p>// 取消在编译过程当中的优化对齐，按照实际占用字节数进行对齐<br>struct person1{<br>    char *name;<br>    int age;<br>    char score;<br>    int id;<br>}<strong>attribute</strong>((packed));</p>
-<p>// 构体成员对齐在4字节边界上<br>struct person2{<br>    char *name;<br>    int age;<br>    char score;<br>    int id;<br>} <strong>attribute</strong>((aligned (4)));</p>
-<p>int main(int argc, char **argv)<br>{<br>    printf(“size of (struct person0) = %lu.\n”, sizeof(struct person0));<br>    printf(“size of (struct person1) = %lu.\n”, sizeof(struct person1));<br>    printf(“size of (struct person2) = %lu.\n”, sizeof(struct person2));</p>
-<pre><code>return 0;
-</code></pre>
-<p>}<br>运行结果：<br>因64位系统，因此指针占8字节的数据内存，int 也是8字节；</p>
-<p> <img src="https://raw.githubusercontent.com/qilinkejiw/pic/master/language/c/keyword_sizeof_page2_10.png" alt="avatar"><br>getconf命令能够获取系统的基本配置信息，好比操做系统位数,内存大小<br><img src="https://raw.githubusercontent.com/qilinkejiw/pic/master/language/c/keyword_sizeof_page2_11.png" alt="avatar"><br>查看操做系统是多少位<br><img src="https://raw.githubusercontent.com/qilinkejiw/pic/master/language/c/keyword_sizeof_page2_12.jpeg" alt="avatar"></p>
-<p><strong>转载</strong><br><a target="_blank" rel="noopener" href="https://www.shangmayuan.com/a/2c6ca5ec3d724f059fe45fd7.html">https://www.shangmayuan.com/a/2c6ca5ec3d724f059fe45fd7.html</a></p>
+      <p><em>这篇讲解面向学过 C 基础、却总被 `sizeof(struct)` 多出的字节搞糊涂的学习者；请按「直觉 → 最小例子 → 原理 → 网络实战」顺序读，文中代码均可直接编译运行。</em></p>
+</p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能手算并验证常见结构体的大小和成员偏移。</li>
+<li>能解释“成员间空隙”和“末尾补齐”从哪来。</li>
+<li>能用 `#pragma pack`、`packed`、`aligned` 控制结构布局。</li>
+<li>能定义按字节对齐的网络协议结构并解析首部字段。</li>
+</ul>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/09/language_c_cpp_keyword_sizeof_3-diagram.png" alt="先建立直觉：内存像一排按格子取货的货架（示意图）" width="2000" height="1120" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：先建立直觉：内存像一排按格子取货的货架</figcaption></figure>
+</p>
+<h2>先建立直觉：内存像一排按格子取货的货架</h2>
+<p>CPU 不是一次读一个字节，而是一次读一块“字”。如果 4 字节的 `int` 从地址 1 开始，CPU 可能要读两次再拼接，效率变低，某些 CPU 还会直接报错。所谓“对齐”，就是让变量的起始地址能被它自己的大小整除。</p>
+<p>结构体是把多个数据单元组合成新类型的复合类型：成员可以是 `int`、`float` 等基本类型，也可以是数组、结构、联合等复合类型。成员按声明顺序依次存放，第一个成员的地址就是整个结构体的地址。为了让每个成员都落在自己的对齐地址上，编译器会在成员之间或结构尾部插入不存有效数据的“填充字节”。</p>
+</p>
+<h2>从最简单的用法开始</h2>
+<p>先看这个经典结构体：`char x1; short x2; float x3; char x4;`。</p>
+<pre><code class="language-cpp">#include &lt;stdio.h&gt;
+#include &lt;stddef.h&gt;
 
-      
+struct test {
+    char x1;
+    short x2;
+    float x3;
+    char x4;
+};
+
+int main(void) {
+    printf(&quot;sizeof(test)=%zun&quot;, sizeof(struct test));
+    printf(&quot;x1=%zu x2=%zu x3=%zu x4=%zun&quot;,
+           offsetof(struct test, x1),
+           offsetof(struct test, x2),
+           offsetof(struct test, x3),
+           offsetof(struct test, x4));
+    return 0;
+}</code></pre>
+<p>常见平台输出：</p>
+<pre><code class="language-text">sizeof(test)=12
+x1=0 x2=2 x3=4 x4=8</code></pre>
+<table>
+<thead>
+<tr>
+<th>成员</th>
+<th>类型</th>
+<th>偏移</th>
+<th>前面填充</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>x1</td>
+<td>char</td>
+<td>0</td>
+<td>0 字节</td>
+</tr>
+<tr>
+<td>x2</td>
+<td>short</td>
+<td>2</td>
+<td>1 字节</td>
+</tr>
+<tr>
+<td>x3</td>
+<td>float</td>
+<td>4</td>
+<td>0 字节</td>
+</tr>
+<tr>
+<td>x4</td>
+<td>char</td>
+<td>8</td>
+<td>0 字节</td>
+</tr>
+</tbody>
+</table>
+<p>`x1` 占 0 号字节；`x2` 是 `short`，起始地址必须能被 2 整除，于是 `x1` 后面空出 1 个字节；`x3` 需要 4 字节对齐，恰好落在偏移 4；`x4` 落在偏移 8。四个成员大小合计 8 字节，从偏移 0 到 `x4` 结束的已用跨度是 9 字节（含 1 字节中间填充），但最大成员 `float` 要求整体是 4 的倍数，所以末尾再补 3 个字节，总共 12 字节。</p>
+<details>
+<summary>先想 10 秒：把成员顺序改成 `char, char, short, float`，大小会是多少？</summary>
+<p>答案是 8 字节：两个 `char` 占偏移 0、1，`short` 占 2、3，`float` 占 4 到 7，末尾恰好已是 4 的倍数，不再填充。可见成员顺序会影响结构体大小。</p>
+</details>
+</p>
+<h2>再往下看：编译器按四条规则摆放成员</h2>
+<p>不同平台类型宽度可能不同，先看常见 Linux 下的自然对齐要求：</p>
+<table>
+<thead>
+<tr>
+<th>类型</th>
+<th>常见对齐字节</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>char</td>
+<td>1</td>
+</tr>
+<tr>
+<td>short</td>
+<td>2</td>
+</tr>
+<tr>
+<td>int</td>
+<td>4</td>
+</tr>
+<tr>
+<td>long</td>
+<td>64 位 Linux 常为 8；32 位常为 4</td>
+</tr>
+<tr>
+<td>float</td>
+<td>4</td>
+</tr>
+<tr>
+<td>double</td>
+<td>8</td>
+</tr>
+<tr>
+<td>指针</td>
+<td>64 位为 8；32 位为 4</td>
+</tr>
+</tbody>
+</table>
+<p>Windows 64 位的 `long` 通常仍是 4 字节，所以实际以当前平台的 `sizeof` 为准。编译器摆放结构体时遵循四条规则：</p>
+<ol>
+<li>基本类型成员的起始地址，必须能被它的对齐字节整除。</li>
+<li>结构实例的起始地址，必须按“最大成员”的对齐要求对齐。</li>
+<li>结构内每个成员的偏移，也必须满足该成员自己的对齐要求。</li>
+<li>结构总大小必须是最大成员对齐字节的整数倍，不够就在末尾补齐。</li>
+</ol>
+<p>正因为结构整体先按最大成员对齐，成员再按自身要求偏移，所以每个成员的绝对地址最终仍满足第 1 条。</p>
+</p>
+<h2>对比：三种控制对齐的写法</h2>
+<table>
+<thead>
+<tr>
+<th>写法</th>
+<th>作用</th>
+<th>关键点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>`#pragma pack(n)`</td>
+<td>把有效对齐上限压到 n 字节</td>
+<td>常用方式，`n` 可取 1、2、4、8、16…</td>
+</tr>
+<tr>
+<td>`#pragma pack()`</td>
+<td>取消自定义对齐</td>
+<td>恢复编译器缺省方式</td>
+</tr>
+<tr>
+<td>`__attribute__((packed))`</td>
+<td>取消自动填充</td>
+<td>按实际占用字节数存放</td>
+</tr>
+<tr>
+<td>`__attribute__((aligned(n)))`</td>
+<td>把最低对齐设为 n</td>
+<td>只能提高，不能低于成员自然对齐</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：`pack` 管压缩，`aligned` 管下限，默认布局看最大成员。</p>
+<pre><code class="language-cpp">#include &lt;stdio.h&gt;
+
+struct person_default {
+    char *name;
+    int age;
+    char score;
+    int id;
+};
+
+#pragma pack(1)
+struct person_pack1 {
+    char *name;
+    int age;
+    char score;
+    int id;
+};
+#pragma pack()
+
+struct person_packed {
+    char *name;
+    int age;
+    char score;
+    int id;
+} __attribute__((packed));
+
+struct person_aligned4 {
+    char *name;
+    int age;
+    char score;
+    int id;
+} __attribute__((aligned(4)));
+
+int main(void) {
+    printf(&quot;default=%zun&quot;, sizeof(struct person_default));
+    printf(&quot;pack1=%zun&quot;, sizeof(struct person_pack1));
+    printf(&quot;packed=%zun&quot;, sizeof(struct person_packed));
+    printf(&quot;aligned4=%zun&quot;, sizeof(struct person_aligned4));
+    return 0;
+}</code></pre>
+<p>64 位 Linux 输出：</p>
+<pre><code class="language-text">default=24
+pack1=17
+packed=17
+aligned4=24</code></pre>
+<p>默认布局是 `8 + 4 + 1 + 3 + 4 = 20`，再补到 8 的倍数，所以是 24；`pack1` 和 `packed` 取消填充后就是 `8 + 4 + 1 + 4 = 17`；`aligned(4)` 虽把最低对齐设为 4，但 `name` 指针天然要对齐 8，最终仍按 8 对齐，所以大小不变。常见 64 位 Linux 中 `int` 仍是 4 字节，`long` 和指针才是 8 字节；可用 `getconf LONG_BIT` 查看系统位数，但判断类型大小最可靠的是 `sizeof`。</p>
+<details>
+<summary>先想 10 秒：`aligned(4)` 为什么不能把指针成员压成 4 字节对齐？</summary>
+<p>`aligned` 只能提高对齐、不能降低。8 字节指针的自然对齐大于 4，最终取两者较大值 8；想压缩只能用 `packed` 或 `#pragma pack(1)`。</p>
+</details>
+</p>
+<h2>实战：定义网络协议结构</h2>
+<p>处理协议报文时，用指针偏移逐个读字段很啰嗦，协议一改还要到处改。利用结构布局规则，可以把报文首部定义成结构体，再按成员访问；`#pragma pack(1)` 去掉填充后，结构体大小和协议规定逐字节一致，协议变化通常只需改结构定义。</p>
+<p>以 TCP 首部为例：</p>
+<pre><code class="language-cpp">#include &lt;stdio.h&gt;
+#include &lt;stdint.h&gt;
+#include &lt;string.h&gt;
+#include &lt;arpa/inet.h&gt;
+
+#pragma pack(push, 1)
+struct tcp_header {
+    uint16_t src_port;
+    uint16_t dst_port;
+    uint32_t seq;
+    uint32_t ack;
+    uint16_t offset_flags;
+    uint16_t window;
+    uint16_t checksum;
+    uint16_t urgent;
+};
+#pragma pack(pop)
+
+int main(void) {
+    unsigned char raw[20] = {
+        0x04,0xD2, 0x01,0xBB,
+        0x00,0x00,0x00,0x01,
+        0x00,0x00,0x00,0x00,
+        0x50,0x02, 0x04,0x00,
+        0x00,0x00, 0x00,0x00
+    };
+    struct tcp_header h;
+    memcpy(&amp;h, raw, sizeof(h));
+    printf(&quot;sizeof=%zun&quot;, sizeof(h));
+    printf(&quot;src=%u dst=%u seq=%un&quot;,
+           ntohs(h.src_port), ntohs(h.dst_port),
+           ntohl(h.seq));
+    return 0;
+}</code></pre>
+<p>预期输出：</p>
+<pre><code class="language-text">sizeof=20
+src=1234 dst=443 seq=1</code></pre>
+<p>`#pragma pack(1)` 只负责让字段紧挨着摆放，不负责字节序；网络数据是大端序，所以还要用 `ntohs`、`ntohl` 转成本机字节序。</p>
+</p>
+<h2>易错点（先错后对）</h2>
+<ul>
+<li><strong>错</strong>：结构大小就是成员大小相加。<strong>对</strong>：还要算成员间填充和末尾填充，可用 `offsetof` 验证。</li>
+<li><strong>错</strong>：`__attribute__((aligned(4)))` 能把指针压到 4 对齐。<strong>对</strong>：`aligned` 只提高下限，实际取成员自然对齐和 n 的较大值。</li>
+<li><strong>错</strong>：`packed` 只是省内存，没有副作用。<strong>对</strong>：未对齐访问可能更慢，严格对齐的 CPU 还可能出错。</li>
+<li><strong>错</strong>：64 位系统里 `int` 一定是 8 字节。<strong>对</strong>：常见 64 位 Linux 的 `int` 仍为 4 字节，以 `sizeof` 为准。</li>
+</ul>
+</p>
+<h2>再深入一点：手动控制不是万能的</h2>
+<p>`#pragma pack` 和 `__attribute__` 都属于编译器扩展；GCC/Clang 支持 `__attribute__((packed))`，MSVC 更常用 `#pragma pack`。`packed` 结构体的成员地址可能不再满足类型对齐，不能随便把它当普通类型指针使用。跨编译器、跨平台保存结构体时，也不建议直接整块写入文件，因为各平台填充可能不同，应按字段或固定协议读写。</p>
+</p>
+<h2>一句话记住</h2>
+<p>`sizeof(struct)` 不是成员大小之和：先看每个成员的偏移，再看最大成员对齐，最后把总大小补成它的倍数。</p>
+</p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://zh.cppreference.com/w/cpp/language/object">cppreference：对象与对齐</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本内容已做唯一性标记（文章 ID：4165），受版权保护，未经本站书面授权，禁止任何形式的转载、复制或搬运。侵权必究，本站保留依法维权的权利。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
     </div>
     <div class="article-footer">
       <blockquote class="mt-2x">
-  <ul class="post-copyright list-unstyled">
-    
-    <li class="post-copyright-link hidden-xs">
-      <strong>本文链接：</strong>
-      <a href="http://example.com/2021/03/24/language_c_cpp_keyword_sizeof_3/" title="设置字节对齐" target="_blank" rel="external">http://example.com/2021/03/24/language_c_cpp_keyword_sizeof_3/</a>
-    </li>
-    
-    <li class="post-copyright-license">
-      <strong>版权声明： </strong> 本博客所有文章除特别声明外，均采用 <a href="http://creativecommons.org/licenses/by/4.0/deed.zh" target="_blank" rel="external">CC BY 4.0 CN协议</a> 许可协议。转载请注明出处！
-    </li>
-  </ul>
-</blockquote>
-
-
-<div class="panel panel-default panel-badger">
-  <div class="panel-body">
-    <figure class="media">
-      <div class="media-left">
-        <a href="https://www.pingquan.vip/" target="_blank" rel="noopener" class="img-burn thumb-sm visible-lg">
-          <img src="/images/avatar.jpg" class="img-rounded w-full" alt="一木科技">
-        </a>
-      </div>
-      <div class="media-body">
-        <h3 class="media-heading"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><span class="text-dark">一木科技</span><small class="ml-1x">搜索、索引、数据与 AI 工程</small></a></h3>
-        <div>一木科技专注搜索、索引、数据与 AI 工程，提供技术教程、开源工具评测、面试题库、学习路线与技术咨询。</div>
-      </div>
-    </figure>
-  </div>
-</div>
-
-
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs"><strong>本文链接：</strong><a href="https://qilinkejiw.github.io/2021/03/24/language_c_cpp_keyword_sizeof_3/" title="设置字节对齐">https://qilinkejiw.github.io/2021/03/24/language_c_cpp_keyword_sizeof_3/</a></li>
+          <li class="post-copyright-license"><strong>内容来源：</strong><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/" target="_blank" rel="external">一木科技 · C++ 编程</a>（www.pingquan.vip）</li>
+          <li class="post-copyright-license"><strong>版权声明：</strong>本文内容整理自一木科技，版权归原作者所有。</li>
+        </ul>
+      </blockquote>
     </div>
   </article>
-  
-    
-  <section id="comments">
-  	
-      <div id="vcomments"></div>
-    
-  </section>
-
-
-  
-</div>
-
   <nav class="bar bar-footer clearfix" data-stick-bottom>
-  <div class="bar-inner">
-  
-  <ul class="pager pull-left">
-    
-    
-    <li class="next">
-      <a href="/2021/03/17/language_c_cpp_keyword_sizeof_2/" title="内存对齐"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a>
-    </li>
-    
-    
-  </ul>
-  
-  
-  <!-- Button trigger modal -->
-  <button type="button" class="btn btn-fancy btn-donate pop-onhover bg-gradient-warning" data-toggle="modal" data-target="#donateModal"><span>赏</span></button>
-  <!-- <div class="wave-icon wave-icon-danger btn-donate" data-toggle="modal" data-target="#donateModal">
-    <div class="wave-circle"><span class="icon"><i class="icon icon-bill"></i></span></div>
-  </div> -->
-  
-  
-  <div class="bar-right">
-    
+    <div class="bar-inner"><ul class="pager pull-left"><li class="prev"><a href="/2021/03/17/language_c_cpp_keyword_sizeof_2/" title="内存对齐"><i class="icon icon-angle-left" aria-hidden="true"></i><span>&nbsp;&nbsp;上一篇</span></a></li><li class="next"><a href="/2021/03/17/language_c_cpp_skills_union_c/" title="联合体与匿名联合体"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right" aria-hidden="true"></i></a></li></ul><div class="bar-right"><a href="/categories/%E8%AF%AD%E8%A8%80/c-c%E8%AF%AD%E8%A8%80/">返回分类列表</a></div></div>
+  </nav>
   </div>
-  </div>
-</nav>
-  
-<!-- Modal -->
-<div class="modal modal-center modal-small modal-xs-full fade" id="donateModal" tabindex="-1" role="dialog">
-  <div class="modal-dialog" role="document">
-    <div class="modal-content donate">
-      <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
-      <div class="modal-body">
-        <div class="donate-box">
-          <div class="donate-head">
-            <p>感谢您的支持，我会继续努力的!</p>
-          </div>
-          <div class="tab-content">
-            <div role="tabpanel" class="tab-pane fade active in" id="alipay">
-              <div class="donate-payimg">
-                <img src="/images/donate/alipayimg.png" alt="扫码支持" title="扫一扫" />
-              </div>
-              <p class="text-muted mv">扫码打赏，你说多少就多少</p>
-              <p class="text-grey">打开支付宝扫一扫，即可进行扫码打赏哦</p>
-            </div>
-            <div role="tabpanel" class="tab-pane fade" id="wechatpay">
-              <div class="donate-payimg">
-                <img src="/images/donate/wechatpayimg.png" alt="扫码支持" title="扫一扫" />
-              </div>
-              <p class="text-muted mv">扫码打赏，你说多少就多少</p>
-              <p class="text-grey">打开微信扫一扫，即可进行扫码打赏哦</p>
-            </div>
-          </div>
-          <div class="donate-footer">
-            <ul class="nav nav-tabs nav-justified" role="tablist">
-              <li role="presentation" class="active">
-                <a href="#alipay" id="alipay-tab" role="tab" data-toggle="tab" aria-controls="alipay" aria-expanded="true"><i class="icon icon-alipay"></i> 支付宝</a>
-              </li>
-              <li role="presentation" class="">
-                <a href="#wechatpay" role="tab" id="wechatpay-tab" data-toggle="tab" aria-controls="wechatpay" aria-expanded="false"><i class="icon icon-wepay"></i> 微信支付</a>
-              </li>
-            </ul>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
-
-
-
 </main>
+
+
 
   <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
 	
@@ -579,37 +623,46 @@ window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
 
 
 
-   
-    
-  <script src="//cdn1.lncld.net/static/js/3.0.4/av-min.js"></script>
-  <script src="//cdn.jsdelivr.net/npm/valine"></script>
-  <script type="text/javascript">
-  var GUEST = ['nick', 'mail', 'link'];
-  var meta = 'nick,mail,link';
-  meta = meta.split(',').filter(function(item) {
-    return GUEST.indexOf(item) > -1;
-  });
-  new Valine({
-    el: '#vcomments',
-    verify: false,
-    notify: false,
-    appId: '',
-    appKey: '',
-    placeholder: 'Just go go',
-    avatar: 'mm',
-    meta: meta,
-    pageSize: '10' || 10,
-    visitor: false
-  });
-  </script>
-
-     
 
 
 
 
 
-
-
+<script>
+(function () {
+  // Native target="_blank" opens a real new tab; keep it as the primary path.
+  if ("target" in document.createElement("a")) {
+    return;
+  }
+  function isSourceHost(host) {
+    return host === "www.pingquan.vip" || host === "pingquan.vip";
+  }
+  document.addEventListener("click", function (event) {
+    if (event.defaultPrevented || event.button !== 0 ||
+        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    var link = event.target;
+    while (link && link.tagName !== "A") {
+      link = link.parentNode;
+    }
+    if (!link || !link.href || !isSourceHost(link.hostname)) {
+      return;
+    }
+    if (link.target !== "_blank") {
+      return;
+    }
+    var win = window.open(link.href, "_blank");
+    if (win) {
+      try { win.opener = null; } catch (e) {}
+      event.preventDefault();
+    } else {
+      // New tab blocked: fall back to the current tab.
+      event.preventDefault();
+      window.location.href = link.href;
+    }
+  }, false);
+})();
+</script>
 </body>
 </html>
