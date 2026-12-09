@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>哈希表：哈希函数、冲突与扩容 | 麒麟科技</title>
+  <meta name="description" content="平均 O(1) 的代价：哈希函数、冲突处理、负载因子与扩容。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="哈希表：哈希函数、冲突与扩容">
+  <meta property="og:url" content="https://www.pingquan.vip/dsa-v2-hash-table/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="平均 O(1) 的代价：哈希函数、冲突处理、负载因子与扩容。">
+  <meta property="og:locale" content="zh_CN">
+  <link rel="canonical" href="https://www.pingquan.vip/dsa-v2-hash-table/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+    }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; flex: 1; margin: 0 0 14px; color: #5d6b67;
+      font-size: 13px; line-height: 1.8;
+    }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283; margin-right: 10px;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    @media (max-width: 640px) { .gh-card { flex-basis: 100%; max-width: 100%; } }
+  </style>
+</head>
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+<li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+            <i class="icon icon-book-fill"></i>
+            <span class="menu-title">书单</span>
+          </a>
+          <ul class="menu-sub">
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96%e4%b8%93%e6%a0%8f/" target="_blank" rel="noopener">C 性能优化专栏</a></li>
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e8%bf%9b%e9%98%b6/" target="_blank" rel="noopener">C 进阶</a></li>
+          </ul>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">一木科技</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://mp.weixin.qq.com/mp/appmsgalbum?__biz=MzcwNzMxNDk5Mg==&action=getalbum&album_id=4516791809070432262&subscene=159&subscene=&scenenote=https%3A%2F%2Fmp.weixin.qq.com%2Fs%2F5UMcNX_tC-quE5JNBH94Og&mid=2247486822&idx=1&nolastread=1#wechat_redirect" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">微信公众号</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.toutiao.com/c/user/token/MS4wLjABAAAAcxnqNcwjZxuiARJFykbwjOuPpo6f-gEQ76068BByWEg/?source=tuwen_detail&entrance_gid=7716784313689244223&log_from=453246a2865c88_1796788849948" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">今日头条</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.zhihu.com/people/yong8502-18" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">知乎</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://blog.csdn.net/yong8502?spm=1000.2115.3001.10640" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">CSDN</span></a></li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-48500" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/dsa-v2-hash-table/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">哈希表：哈希函数、冲突与扩容</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/dsa-v2-hash-table/" target="_blank">
+            <time datetime="2021-09-14T09:00:00" itemprop="datePublished">2021-09-14</time>
+          </a>
+        </span>
+        <span class="article-category"><i class="icon icon-folder"></i> <a class="article-category-link" href="/categories/%E7%BC%96%E7%A8%8B/">编程</a>►<a class="article-category-link" href="/categories/%E7%BC%96%E7%A8%8B/%E6%95%B0%E6%8D%AE%E7%BB%93%E6%9E%84%E4%B8%8E%E7%AE%97%E6%B3%95/">数据结构与算法</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e5%2586%25b2%25e7%25aa%2581/" rel="tag" target="_blank">冲突</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e5%2593%2588%25e5%25b8%258c%25e5%2587%25bd%25e6%2595%25b0/" rel="tag" target="_blank">哈希函数</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e5%2593%2588%25e5%25b8%258c%25e8%25a1%25a8/" rel="tag" target="_blank">哈希表</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e5%25bc%2580%25e6%2594%25be%25e5%25af%25bb%25e5%259d%2580/" rel="tag" target="_blank">开放寻址</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e8%25b4%259f%25e8%25bd%25bd%25e5%259b%25a0%25e5%25ad%2590/" rel="tag" target="_blank">负载因子</a> </span>
+        <span class="post-comment"><i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/dsa-v2-hash-table/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自
+        <a href="https://www.pingquan.vip/dsa-v2-hash-table/" target="_blank" rel="noopener">www.pingquan.vip</a>，
+        动态图已本地化为 GIF，其余链接与图片指向源站。
+        <a href="https://www.pingquan.vip/dsa-v2-hash-table/" target="_blank" rel="noopener">查看原文</a>
+      </div>
+      </p>
+<p><em>哈希表把“按键查找”从逐个翻找变成一次地址计算，但冲突与扩容决定这份快是否稳定。</em></p>
+<p><strong>学完你能做什么：</strong></p>
+</p>
+<ul>
+<li>写出支持插入、查询、删除和扩容的链地址哈希表；</li>
+<li>给定键和桶数，手算哈希值、冲突链与负载因子；</li>
+<li>说清线性探测、平方探测、双重哈希的差别与删除陷阱；</li>
+<li>判断何时用哈希表、有序结构或密码学哈希。</li>
+</ul>
+<h2>直觉：从储物柜到键值映射</h2>
+<p>体育馆的储物柜可以这样管理：管理员用一条规则把号码牌换成柜号，例如“号码对 100 取余”。存包、取包都只算一次柜号，不必逐柜翻找。这里的号码牌是键，包是值，规则就是哈希函数：把任意键映射成数组下标的函数。</p>
+<p>好规则要满足三点：同一个键每次得到同一结果；计算足够快；不同键尽量分散。前两点保证找得到，第三点决定找得快。可柜子数有限，不同键仍可能得到同一柜号，这叫哈希冲突。冲突不会让数据消失，关键是同桶之后如何继续区分键。</p>
+</p>
+<details>
+<summary>先想 10 秒：两个不同键算出同一桶号，后一个会把前一个覆盖吗？</summary>
+<p>不会，也不应该。哈希表必须同时保存键和值；遇到同桶时，用链或探测继续区分键。只有键相等才更新值，键不等就作为冲突项共存。</p>
+</details>
+<h2>最小例子：手算一次 hash 与 chain</h2>
+<p>若键恰好是 0 到 m-1 的密集整数，直接用数组就是最简单的哈希表；键稀疏或类型复杂时，才需要哈希函数把键压进有限桶中。设桶数 <code>m=7</code>，<code>h(k)=k mod 7</code>，依次插入 10、17、24、31、5，值记作键的十倍。</p>
+<table>
+<thead>
+<tr>
+<th>桶号</th>
+<th>链上的键 → 值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3</td>
+<td>10→100 → 17→170 → 24→240 → 31→310</td>
+</tr>
+<tr>
+<td>5</td>
+<td>5→50</td>
+</tr>
+</tbody>
+</table>
+<p>查找 24 时，先算 <code>24 mod 7=3</code>，再到 3 号桶沿链比较键。这里四个键挤在同一条链上，查询 31 要比较四次。桶数有限并不必然导致这么糟，但键的取模结果若高度集中，链就会变长，查找逐步退化为线性扫描。这也说明哈希函数的质量与冲突处理同样重要。</p>
+<figure class="wap-v2-fig" style="margin:1.8rem 0;text-align:center"><img src="https://www.pingquan.vip/wp-content/uploads/2026/10/fig-hash-table.png" alt="哈希表：哈希函数、冲突与扩容 示意图" width="1000" height="560" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：哈希表：哈希函数、冲突与扩容</figcaption></figure>
+<h2>核心操作与代码：链地址法</h2>
+<p>链地址法把每个桶做成一个容器，同桶元素挂在同一条链上。常用操作有三类：插入（有则改、无则加）、查询、删除。下面的实现会在元素数将超过桶数的 75% 时，把桶数翻倍并重哈希。</p>
+<pre><code class="language-cpp">#include &lt;cstddef&gt;
+#include &lt;cstdint&gt;
+#include &lt;iostream&gt;
+#include &lt;list&gt;
+#include &lt;utility&gt;
+#include &lt;vector&gt;
+
+class IntHashMap {
+public:
+    explicit IntHashMap(std::size_t initial = 8, double maxLoad = 0.75)
+        : buckets_(initial == 0 ? 1 : initial), size_(0), maxLoad_(maxLoad) {}
+
+    void put(int key, int value) {
+        if ((size_ + 1.0) / buckets_.size() &gt; maxLoad_) {
+            rehash(buckets_.size() * 2);
+        }
+        auto&amp; bucket = buckets_[hash(key)];
+        for (auto&amp; item : bucket) {
+            if (item.first == key) {
+                item.second = value;
+                return;
+            }
+        }
+        bucket.emplace_back(key, value);
+        ++size_;
+    }
+
+    bool get(int key, int&amp; value) const {
+        const auto&amp; bucket = buckets_[hash(key)];
+        for (const auto&amp; item : bucket) {
+            if (item.first == key) {
+                value = item.second;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool erase(int key) {
+        auto&amp; bucket = buckets_[hash(key)];
+        for (auto it = bucket.begin(); it != bucket.end(); ++it) {
+            if (it-&gt;first == key) {
+                bucket.erase(it);
+                --size_;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    std::size_t size() const { return size_; }
+    std::size_t bucketCount() const { return buckets_.size(); }
+
+private:
+    std::size_t hash(int key) const {
+        std::uint32_t x = static_cast&lt;std::uint32_t&gt;(key);
+        x ^= x &gt;&gt; 16;
+        x *= 0x7feb352dU;
+        x ^= x &gt;&gt; 15;
+        x *= 0x846ca68bU;
+        x ^= x &gt;&gt; 16;
+        return x % buckets_.size();
+    }
+
+    void rehash(std::size_t newCapacity) {
+        std::vector&lt;std::list&lt;std::pair&lt;int, int&gt;&gt;&gt; old;
+        old.swap(buckets_);
+        buckets_.resize(newCapacity);
+        for (auto&amp; bucket : old) {
+            for (auto&amp; item : bucket) {
+                buckets_[hash(item.first)].push_back(item);
+            }
+        }
+    }
+
+    std::vector&lt;std::list&lt;std::pair&lt;int, int&gt;&gt;&gt; buckets_;
+    std::size_t size_;
+    double maxLoad_;
+};
+
+int main() {
+    IntHashMap map(4, 0.75);
+    for (int key : {10, 17, 24, 31}) {
+        map.put(key, key * 10);
+    }
+    std::cout &lt;&lt; map.size() &lt;&lt; " " &lt;&lt; map.bucketCount() &lt;&lt; "\n";
+
+    map.put(24, 999);
+    int value = 0;
+    std::cout &lt;&lt; map.get(24, value) &lt;&lt; " " &lt;&lt; value &lt;&lt; "\n";
+    std::cout &lt;&lt; map.get(99, value) &lt;&lt; "\n";
+    std::cout &lt;&lt; map.erase(17) &lt;&lt; " " &lt;&lt; map.size() &lt;&lt; "\n";
+    std::cout &lt;&lt; map.bucketCount() &lt;&lt; "\n";
+}</code></pre>
+<p>预期输出每项一行：<code>4 8</code>、<code>1 999</code>、<code>0</code>、<code>1 3</code>、<code>8</code>。插入第四个键时触发从 4 桶到 8 桶的扩容；随后更新与查询显示，删键后元素数变为 3。</p>
+<p><strong>动手看：</strong>把上面的过程做成可单步、可播放的动画：先观察状态怎么变，再回看代码。</p>
+<!--WAPVIZVER3--><div class="wap-viz" data-topic="hash" data-mode="chain" data-title="哈希表：哈希函数、冲突与扩容 · 交互演示" data-note="" data-height="440"><div class="wap-viz__head"><strong>哈希表：哈希函数、冲突与扩容 · 交互演示</strong><span class="wap-viz__hint">可改数据、拖动时间轴、单步回看</span></div><div class="wap-viz__stage"><svg viewBox="0 0 860 420" role="img" aria-label="哈希表：哈希函数、冲突与扩容 · 交互演示"></svg></div><div class="wap-viz__controls"></div><div class="wap-viz__caption" aria-live="polite"></div></div>
+<h2>原理与复杂度：冲突、负载因子与重哈希</h2>
+<h3>两种基本冲突处理</h3>
+</p>
+<p>链地址法删除直观、负载因子可略大于 1，但节点分散，内存访问局部性较差，还要承担指针开销。开放寻址法不建链表，所有元素都放在桶数组里：目标槽被占，就按固定规则继续找空槽。查询沿同一序列走，遇到真正的空槽才能断定不存在。</p>
+<h3>线性、平方与多次哈希</h3>
+</p>
+<p><strong>线性探测</strong>依次检查 <code>h(k)+1</code>、<code>h(k)+2</code>……连续被占的区域会越滚越大，形成一次聚集，后来的键更容易接在后面。<strong>平方探测</strong>改看 <code>h(k)+1²</code>、<code>h(k)+2²</code>……能打散连续区域，但起点相同的键仍走同一路线；桶数选素数可减少覆盖死角。<strong>多次哈希</strong>（双重哈希）用第二个函数决定步长：<code>h1(k)+i·h2(k)</code>，分布更散，代价是多次计算，且步长要与桶数互素。开放寻址删除不能直接把槽清空，因为空槽是查询终点，清空会截断别人的探测链；常用“墓碑”占位，墓碑积累多了再整理。</p>
+<h3>负载因子与扩容</h3>
+<p>负载因子 <code>α=元素数/桶数</code>。链地址法在 α 接近 1 时链开始变长；开放寻址更敏感，通常把 α 控制在 0.5 到 0.7 左右，否则探测次数迅速上升。扩容时桶数常取约两倍，并把每个键重新按新桶数计算位置，这一步叫重哈希。重哈希要搬 n 个元素，单次 O(n)，但它不会每次插入都发生，按倍增计算，插入的均摊代价仍是 O(1)。</p>
+<details>
+<summary>先想 10 秒：扩容后能不能直接把旧桶内容整条搬过去？</summary>
+<p>不能直接沿用旧下标。桶数变化后，同一个键对桶数取模的结果可能改变；必须用新桶数重新计算每个键的位置。</p>
+<p></details>
+<p><strong>复杂度：</strong>哈希均匀且负载因子有上界时，每桶平均冲突数为常数，插入、查询、删除平均 O(1)，空间 O(n)。最好情况每个键独占一桶，单次 O(1)；最坏情况所有键同链或探测扫过全表，单次 O(n)。扩容那一次要搬 n 个元素，是 O(n)，但按容量倍增发生，均摊到每次插入仍为 O(1)。若外部输入能故意制造冲突，性能会退化，这就是哈希泛洪，应给哈希加入随机种子。</p>
+<h2>对比表：冲突策略怎么选</h2>
+</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>链地址法</th>
+<th>线性探测</th>
+<th>平方探测</th>
+<th>双重哈希</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>冲突后</td>
+<td>挂到同桶链上</td>
+<td>顺序找下一槽</td>
+<td>按平方跳步</td>
+<td>按第二哈希跳步</td>
+</tr>
+<tr>
+<td>内存访问</td>
+<td>指针分散</td>
+<td>连续，较好</td>
+<td>较连续</td>
+<td>一般</td>
+</tr>
+<tr>
+<td>删除</td>
+<td>直接摘链</td>
+<td>需要墓碑</td>
+<td>需要墓碑</td>
+<td>需要墓碑</td>
+</tr>
+<tr>
+<td>主要风险</td>
+<td>链过长</td>
+<td>一次聚集</td>
+<td>同起点聚集</td>
+<td>步长不互素</td>
+</tr>
+<tr>
+<td>负载因子</td>
+<td>可略大于 1</td>
+<td>必须留空位</td>
+<td>必须留空位</td>
+<td>必须留空位</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：<strong>链法挂链易删除，线性挨着爱抱团；平方跳开仍同源，双重换步更分散。</strong></p>
+<h2>易错点：先错后对</h2>
+<p><strong>错：</strong>出现哈希冲突说明哈希函数写坏了。<strong>对：</strong>只要键的数量可能超过桶数，冲突就不可避免；好函数只是让冲突少而均匀，冲突处理机制才是兜底。</p>
+<p><strong>错：</strong>扩容就是换一个更大的数组，旧元素原样复制。<strong>对：</strong>必须用新容量重算每个键的桶号；旧下标随容量改变，照搬会让查询找不到。</p>
+<p><strong>错：</strong>线性探测删除时把槽置空即可。<strong>对：</strong>空槽是“查找终点”，置空会截断后续键的探测路径；应放墓碑或在合适时机重建表。</p>
+</p>
+<p><strong>错：</strong>两个对象哈希值相同，就说明它们相等。<strong>对：</strong>相等对象必须有相同哈希值，但相同哈希值只是碰撞，仍要用相等比较确认。</p>
+<p><strong>错：</strong>MD5、SHA 是加密算法，能解密。<strong>对：</strong>它们是无密钥的摘要算法，设计目标是难以反推和难找碰撞，不是可逆加密；MD5、SHA-1 已不适合安全场景。</p>
+<h2>实战与边界：哈希表不是哈希算法</h2>
+</p>
+<p>哈希表是数据结构，目标是让键值操作平均 O(1)；哈希算法是一段把任意长度输入压成固定长度摘要的规则。表哈希通常从“先打散、再取模”开始：整数先做位移与乘法混合，避免低位规律直接决定桶号；字符串按 <code>h=(h·base+c) mod m</code> 逐字符累积；结构体把字段哈希组合，数组或元组按位置逐个混入。常见方案有除法取模、乘法法、多项式滚动哈希、MurmurHash、xxHash。</p>
+<p>密码学哈希的目标更进一步：确定、快速、输出定长，并具备雪崩效应、抗原像和抗碰撞——输入改一位，摘要面目全非；由摘要难反推原文；难找到两个不同输入共享摘要。SHA-256、BLAKE3 常用于完整性校验与签名，CRC32 只适合差错检测。MD5、SHA-1 已不适合安全用途，它们也不是加密：没有密钥，摘要不能“解密”回原文；直接拿一次摘要存口令也不稳妥，应给每个口令加随机盐并使用慢速口令哈希。</p>
+<p>工程里优先用标准库：C++ 的 <code>std::unordered_map</code>、Java 的 <code>HashMap</code>、Python 的 <code>dict</code>、Go 的 <code>map</code>。C++ 自定义键需要一致的 <code>std::hash</code> 特化与 <code>operator==</code>；相等对象必须有相同哈希值，相同哈希值却不代表相等。键中参与哈希的字段插入后不能改，否则元素会“失踪”。各语言接口都近似平均 O(1)，但底层策略、遍历顺序、最坏表现和内存开销不同，不能把“平均快”当成“永远快”。</p>
+<p>需要有序遍历、范围查询或稳定最坏 O(log n) 时，应选平衡树；键少且编号密集时，直接数组更简单。面对不可信输入，别让攻击者直接操控弱哈希的桶分布；面对口令，别把普通摘要当加密存储。</p>
+<h2>一句话记住</h2>
+<blockquote>
+<p>哈希表用空间换时间：好哈希把键摊匀，负载因子守住稀疏，扩容重哈希保住平均 O(1)。</p>
+</blockquote>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://www.pingquan.vip" target="_blank" rel="noopener">Hello 算法：哈希表</a></li>
+</p>
+<li><a href="https://www.pingquan.vip" target="_blank" rel="noopener">VisuAlgo：哈希表可视化</a></li>
+</ul>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/?p=48500），并保留原文链接。</p>
+</div>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/dsa-v2-hash-table/" title="哈希表：哈希函数、冲突与扩容" target="_blank" rel="external">https://www.pingquan.vip/dsa-v2-hash-table/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E7%BC%96%E7%A8%8B/%E6%95%B0%E6%8D%AE%E7%BB%93%E6%9E%84%E4%B8%8E%E7%AE%97%E6%B3%95/48500/">/categories/%E7%BC%96%E7%A8%8B/%E6%95%B0%E6%8D%AE%E7%BB%93%E6%9E%84%E4%B8%8E%E7%AE%97%E6%B3%95/48500/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自
+            <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+  </div>
+</main>
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by cofess base on pure.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+</body>
+</html>
