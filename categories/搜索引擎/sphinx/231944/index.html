@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sphinx 分词器 GetToken 主循环与 CJK 仲裁（代码详解） | 麒麟科技</title>
+  <meta name="description" content="Sphinx 2.0.5 分词器 GetToken 主循环、字符仲裁与 CJK n-gram 源码详解。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Sphinx 分词器 GetToken 主循环与 CJK 仲裁（代码详解）">
+  <meta property="og:url" content="https://www.pingquan.vip/sphinx-tokenizer-gettoken/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="Sphinx 2.0.5 分词器 GetToken 主循环、字符仲裁与 CJK n-gram 源码详解。">
+  <meta property="og:locale" content="zh_CN">
+  <link rel="canonical" href="https://www.pingquan.vip/sphinx-tokenizer-gettoken/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+    }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; flex: 1; margin: 0 0 14px; color: #5d6b67;
+      font-size: 13px; line-height: 1.8;
+    }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283; margin-right: 10px;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    @media (max-width: 640px) {
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+</head>
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+<li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+            <i class="icon icon-book-fill"></i>
+            <span class="menu-title">书单</span>
+          </a>
+          <ul class="menu-sub">
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96%e4%b8%93%e6%a0%8f/" target="_blank" rel="noopener">C 性能优化专栏</a></li>
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e8%bf%9b%e9%98%b6/" target="_blank" rel="noopener">C 进阶</a></li>
+          </ul>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">一木科技</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://mp.weixin.qq.com/mp/appmsgalbum?__biz=MzcwNzMxNDk5Mg==&action=getalbum&album_id=4516791809070432262&subscene=159&subscene=&scenenote=https%3A%2F%2Fmp.weixin.qq.com%2Fs%2F5UMcNX_tC-quE5JNBH94Og&mid=2247486822&idx=1&nolastread=1#wechat_redirect" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">微信公众号</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.toutiao.com/c/user/token/MS4wLjABAAAAcxnqNcwjZxuiARJFykbwjOuPpo6f-gEQ76068BByWEg/?source=tuwen_detail&entrance_gid=7716784313689244223&log_from=453246a2865c88_1796788849948" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">今日头条</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.zhihu.com/people/yong8502-18" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">知乎</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://blog.csdn.net/yong8502?spm=1000.2115.3001.10640" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">CSDN</span></a></li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-231944" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/sphinx-tokenizer-gettoken/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">Sphinx 分词器 GetToken 主循环与 CJK 仲裁（代码详解）</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/sphinx-tokenizer-gettoken/" target="_blank">
+            <time datetime="2026-12-11T08:13:53" itemprop="datePublished">2026-12-11</time>
+          </a>
+        </span>
+        <span class="article-category"><i class="icon icon-folder"></i> <a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/">sphinx</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><a class="article-tag-link-link" href="https://www.pingquan.vip/tag/c/" rel="tag" target="_blank">C++</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/sphinx/" rel="tag" target="_blank">sphinx</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e5%2585%25a8%25e6%2596%2587%25e6%25a3%2580%25e7%25b4%25a2/" rel="tag" target="_blank">全文检索</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e5%2588%2586%25e8%25af%258d%25e5%2599%25a8/" rel="tag" target="_blank">分词器</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e6%2590%259c%25e7%25b4%25a2%25e5%25bc%2595%25e6%2593%258e/" rel="tag" target="_blank">搜索引擎</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e6%25ba%2590%25e7%25a0%2581%25e5%2588%2586%25e6%259e%2590/" rel="tag" target="_blank">源码分析</a> </span>
+        <span class="post-comment"><i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/sphinx-tokenizer-gettoken/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自
+        <a href="https://www.pingquan.vip/sphinx-tokenizer-gettoken/" target="_blank" rel="noopener">www.pingquan.vip</a>，
+        动态图已本地化为 GIF，其余链接与图片指向源站。
+        <a href="https://www.pingquan.vip/sphinx-tokenizer-gettoken/" target="_blank" rel="noopener">查看原文</a>
+      </div>
+      <style id="wpdi-style">
+.wpdi-main img.wpdi-img{max-width:100%;height:auto;display:block;margin:12px auto;border:1px solid #eee;border-radius:8px}
+.wpdi-main figure{margin:20px 0}
+.wpdi-main figcaption{text-align:center;font-size:13px;color:#64748b;margin-top:6px}
+.wpdi-main table.wpdi-table{border-collapse:collapse;width:100%;margin:14px 0;font-size:14px}
+.wpdi-main table.wpdi-table td,.wpdi-main table.wpdi-table th{border:1px solid #ddd;padding:6px 8px;vertical-align:top}
+.wpdi-main pre.wpdi-code{background:#0f172a;color:#e2e8f0;padding:16px 18px;border-radius:10px;overflow:auto;font-size:13px;line-height:1.55;border:1px solid #1e293b;margin:10px 0 18px}
+.wpdi-main pre.wpdi-code code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Microsoft YaHei","Noto Sans SC","PingFang SC",monospace;white-space:pre;color:inherit;background:none;padding:0;border:0}
+.wpdi-main .code-cap{font-size:13px;color:#64748b;margin:14px 0 -4px}
+.wpdi-main .note{background:#f1f5f9;border-left:4px solid #3b82f6;padding:10px 14px;border-radius:6px;margin:12px 0}
+.wpdi-main h2{font-size:24px;margin:28px 0 10px;padding-bottom:6px;border-bottom:1px solid #e5e7eb}
+.wpdi-main h3{font-size:19px;margin:20px 0 8px}
+.wpdi-main p,.wpdi-main li{line-height:1.8}
+.wpdi-main ul,.wpdi-main ol{padding-left:22px}
+</style>
+<article class="wpdi-main">
+<h2 id="sec-1">1. 概览：分词器在做什么</h2>
+<p>Sphinx 2.0.5 的分词器把一段连续字节切成“词元”（token）。索引期它把正文切成词写入倒排索引；查询期它把用户输入切成同样的词，保证两边能对上。核心入口是 <code>CSphTokenizer_UTF8::GetToken()</code>，它依赖编码点读取、字符集/大小写折叠和 <code>CodepointArbitration()</code> 的字符仲裁。</p>
+<figure><img decoding="async" class="wpdi-img" src="/images/wp-import/231944/sphinx-tokenizer-arch.png" alt="Sphinx 2.0.5 分词器架构"><figcaption>图 1　分词器架构：缓冲区 -> 编码点 -> 字符仲裁 -> 词元累积</figcaption></figure>
+<p>本文按调用顺序拆 6 个函数。代码来自 <code>sphinx-2.0.5-release.wy/src/</code>，原文件中文注释为 GB18030 编码，这里已转 UTF-8 保留原注释，只做排版。</p>
+<table class="wpdi-table">
+<tr>
+<th>函数</th>
+<th>位置</th>
+<th>行数</th>
+<th>作用</th>
+</tr>
+<tr>
+<td><code>SetBuffer</code></td>
+<td>sphinx.cpp:4462-4481</td>
+<td>20</td>
+<td>设置输入缓冲区，嵌入 0 改空格，重置状态</td>
+</tr>
+<tr>
+<td><code>GetCodepoint</code></td>
+<td>sphinx.cpp:1939-1956</td>
+<td>18</td>
+<td>UTF-8 / 单字节解码，EOF 返回 -1</td>
+</tr>
+<tr>
+<td><code>AccumCodepoint</code></td>
+<td>sphinx.cpp:1959-1975</td>
+<td>17</td>
+<td>把码点写回 <code>m_sAccum</code>，超长截断</td>
+</tr>
+<tr>
+<td><code>CodepointArbitration</code></td>
+<td>sphinx.cpp:3502-3643</td>
+<td>142</td>
+<td>索引期句子边界、查询期 BLEND/SPECIAL 冲突仲裁</td>
+</tr>
+<tr>
+<td><code>GetToken</code></td>
+<td>sphinx.cpp:4484-4672</td>
+<td>189</td>
+<td>主循环：读码点、仲裁、累积、冲刷</td>
+</tr>
+<tr>
+<td><code>GetTokenNgram</code></td>
+<td>sphinx.cpp:4735-4740</td>
+<td>6</td>
+<td>n-gram 变体，当前委托给基类</td>
+</tr>
+</table>
+<h2 id="sec-2">2. 输入缓冲区：SetBuffer</h2>
+<p><code>SetBuffer()</code> 是每次分词前的入口。它把外部传入的字节区间挂到 <code>m_pBuffer / m_pBufferMax / m_pCur</code> 上，并把 token 起止、混合词起止、短词计数、边界状态全部清零。</p>
+<p class="code-cap">src/sphinx.cpp:4462-4481　CSphTokenizer_UTF8::SetBuffer</p>
+<pre class="wpdi-code"><code>void CSphTokenizer_UTF8::SetBuffer ( BYTE * sBuffer, int iLength )
+{
+	// check that old one is over and that new length is sane
+	assert ( iLength&gt;=0 );
+
+	// set buffer
+	m_pBuffer = sBuffer;
+	m_pBufferMax = sBuffer + iLength;
+	m_pCur = sBuffer;
+	m_pTokenStart = m_pTokenEnd = NULL;
+	m_pBlendStart = m_pBlendEnd = NULL;
+
+	// fixup embedded zeroes with spaces（用空格替代0）
+	for ( BYTE * p = m_pBuffer; p &lt; m_pBufferMax; p++ )
+		if ( !*p )
+			*p = &#x27; &#x27;;
+
+	m_iOvershortCount = 0;
+	m_bBoundary = m_bTokenBoundary = false;
+}</code></pre>
+<div class="note"><strong>关键点：</strong>循环把缓冲区里所有 <code>\0</code> 改成空格。Sphinx 的缓冲区是 C 字符串风格，嵌入 0 会被后面的解码/字符串函数截断，所以先统一替换。注意这是<strong>原地修改</strong>调用方传入的缓冲区。</div>
+<h2 id="sec-3">3. 编码点读写：GetCodepoint / AccumCodepoint</h2>
+<p><code>GetCodepoint()</code> 负责从当前指针读一个“字符”（Unicode 码点）。UTF-8 模式下调用 <code>sphUTF8Decode()</code>，失败/到末尾返回 <code>-1</code>；非 UTF-8 模式直接取一个字节。它返回的是码点，不是字节。</p>
+<p class="code-cap">src/sphinx.cpp:1939-1956　CSphTokenizer_UTF8::GetCodepoint</p>
+<pre class="wpdi-code"><code>	inline int GetCodepoint ()
+	{
+		if ( IS_UTF8 )
+		{
+			while ( m_pCur&lt;m_pBufferMax )
+			{
+				int iCode = sphUTF8Decode ( m_pCur );//字符转换为数字
+				if ( iCode&gt;=0 )
+					return iCode; // succesful decode
+			}
+			return -1; // eof
+		} else
+		{
+			return m_pCur&gt;=m_pBufferMax
+				? -1
+				: int ( *m_pCur++ );
+		}
+	}</code></pre>
+<p><code>AccumCodepoint()</code> 做反向操作：把仲裁后的码点写回 <code>m_sAccum</code>。UTF-8 用 <code>sphUTF8Encode()</code> 编码，单字节模式直接写 <code>BYTE</code>。超过 <code>SPH_MAX_WORD_LEN</code> 的尾部会被丢弃，避免缓冲区溢出。</p>
+<p class="code-cap">src/sphinx.cpp:1959-1975　CSphTokenizer_UTF8::AccumCodepoint</p>
+<pre class="wpdi-code"><code>	inline void AccumCodepoint ( int iCode )
+	{
+		assert ( iCode&gt;0 );
+		assert ( m_iAccum&gt;=0 );
+
+		// throw away everything which is over the token size
+		if ( m_iAccum&lt;SPH_MAX_WORD_LEN )
+		{
+			if ( IS_UTF8 )
+				m_pAccum += sphUTF8Encode ( m_pAccum, iCode ); //把iCode 转换为字符保存到m_pAccum 中
+			else
+				*m_pAccum++ = BYTE(iCode);
+			assert ( m_pAccum&gt;=m_sAccum &amp;&amp; m_pAccum&lt;m_sAccum+sizeof(m_sAccum) );
+
+			m_iAccum++;
+		}
+	}</code></pre>
+<div class="note"><strong>两个计数器别混淆：</strong><code>m_pAccum</code> 是写指针，<code>m_iAccum</code> 是已累积的字符数；前者用于拼接，后者用于判断短词、边界和缓冲区上限。</div>
+<h2 id="sec-4">4. 字符仲裁：CodepointArbitration</h2>
+<p>同一个字符在索引期和查询期的语义不同，<code>CodepointArbitration()</code> 就是把“字符集表给出的原始标志”与“当前上下文”合并，输出最终标志。注释里的“公断，仲裁”说的就是这个过程。</p>
+<p class="code-cap">src/sphinx.cpp:3502-3643　CSphTokenizerTraits&lt;IS_UTF8&gt;::CodepointArbitration</p>
+<pre class="wpdi-code"><code>int CSphTokenizerTraits&lt;IS_UTF8&gt;::CodepointArbitration ( int iCode, bool bWasEscaped, BYTE uNextByte )
+{
+	/////////////////////////////
+	// indexing time arbitration(公断，仲裁)
+	/////////////////////////////
+
+	if ( !m_bQueryMode )
+	{
+		int iSymbol = iCode &amp; MASK_CODEPOINT;
+
+		// detect sentence boundaries
+		// FIXME! should use charset_table (or add a new directive) and support languages other than English
+		if ( m_bDetectSentences )
+		{
+			if ( iSymbol==&#x27;?&#x27; || iSymbol==&#x27;!&#x27; )
+			{
+				// definitely a sentence boundary
+				return MAGIC_CODE_SENTENCE | FLAG_CODEPOINT_SPECIAL;
+			}
+
+			if ( iSymbol==&#x27;.&#x27; )
+			{
+				// inline dot (&quot;in the U.K and&quot;), not a boundary
+				bool bInwordDot = ( sphIsAlpha ( m_pCur[0] ) || m_pCur[0]==&#x27;,&#x27; );
+
+				// followed by a small letter or an opening paren, not a boundary
+				// FIXME? might want to scan for more than one space
+				// Yoyodine Inc. exists ...
+				// Yoyodine Inc. (the company) ..
+				bool bInphraseDot = ( sphIsSpace ( m_pCur[0] )
+					&amp;&amp; ( ( &#x27;a&#x27;&lt;=m_pCur[1] &amp;&amp; m_pCur[1]&lt;=&#x27;z&#x27; )
+						|| ( m_pCur[1]==&#x27;(&#x27; &amp;&amp; &#x27;a&#x27;&lt;=m_pCur[2] &amp;&amp; m_pCur[2]&lt;=&#x27;z&#x27; ) ) );
+
+				// preceded by something that looks like a middle name, opening first name, salutation
+				bool bMiddleName = false;
+				switch ( m_iAccum )
+				{
+					case 1:
+						// 1-char capital letter
+						// example: J. R. R. Tolkien, who wrote Hobbit ...
+						// example: John D. Doe ...
+						bMiddleName = IsCapital ( m_pCur[-2] );
+						break;
+					case 2:
+						// 2-char token starting with a capital
+						if ( IsCapital ( m_pCur[-3] ) )
+						{
+							// capital+small
+							// example: Known as Mr. Doe ...
+							if ( !IsCapital ( m_pCur[-2] ) )
+								bMiddleName = true;
+
+							// known capital+capital (MR, DR, MS)
+							if (
+								( m_pCur[-3]==&#x27;M&#x27; &amp;&amp; m_pCur[-2]==&#x27;R&#x27; ) ||
+								( m_pCur[-3]==&#x27;M&#x27; &amp;&amp; m_pCur[-2]==&#x27;S&#x27; ) ||
+								( m_pCur[-3]==&#x27;D&#x27; &amp;&amp; m_pCur[-2]==&#x27;R&#x27; ) )
+									bMiddleName = true;
+						}
+						break;
+					case 3:
+						// preceded by a known 3-byte token (MRS, DRS)
+						// example: Survived by Mrs. Doe ...
+						if ( ( m_sAccum[0]==&#x27;m&#x27; || m_sAccum[0]==&#x27;d&#x27; ) &amp;&amp; m_sAccum[1]==&#x27;r&#x27; &amp;&amp; m_sAccum[2]==&#x27;s&#x27; )
+							bMiddleName = true;
+						break;
+				}
+
+				if ( !bInwordDot &amp;&amp; !bInphraseDot &amp;&amp; !bMiddleName )
+				{
+					// sentence boundary
+					return MAGIC_CODE_SENTENCE | FLAG_CODEPOINT_SPECIAL;
+				} else
+				{
+					// just a character
+					if ( ( iCode &amp; MASK_FLAGS )==FLAG_CODEPOINT_SPECIAL )
+						return 0; // special only, not dual? then in this context, it is a separator
+					else
+						return iCode &amp; ~( FLAG_CODEPOINT_SPECIAL | FLAG_CODEPOINT_DUAL ); // perhaps it was blended, so return the original code
+				}
+			}
+		}
+
+		// pass-through
+		return iCode;
+	}
+
+	//////////////////////////
+	// query time arbitration
+	//////////////////////////
+
+	if ( iCode &amp; FLAG_CODEPOINT_NGRAM )
+		return iCode; // ngrams are handled elsewhere
+
+	int iSymbol = iCode &amp; MASK_CODEPOINT;
+
+	// codepoints can&#x27;t be blended and special at the same time
+	if ( ( iCode &amp; FLAG_CODEPOINT_BLEND ) &amp;&amp; ( iCode &amp; FLAG_CODEPOINT_SPECIAL ) )
+	{
+		bool bBlend =
+			bWasEscaped || // escaped characters should always act as blended
+			( m_bPhrase &amp;&amp; !sphIsModifier ( iSymbol ) &amp;&amp; iSymbol!=&#x27;&quot;&#x27; ) || // non-modifier special inside phrase
+			( m_iAccum &amp;&amp; ( iSymbol==&#x27;@&#x27; || iSymbol==&#x27;/&#x27; || iSymbol==&#x27;-&#x27; ) ); // some specials in the middle of a token
+
+		// clear special or blend flags
+		iCode &amp;= bBlend
+			? ~( FLAG_CODEPOINT_DUAL | FLAG_CODEPOINT_SPECIAL )
+			: ~( FLAG_CODEPOINT_DUAL | FLAG_CODEPOINT_BLEND );
+	}
+
+	// escaped specials are not special
+	// dash and dollar inside the word are not special (however, single opening modifier is not a word!)
+	// non-modifier specials within phrase are not special
+	bool bDashInside = ( m_iAccum &amp;&amp; iSymbol==&#x27;-&#x27; &amp;&amp; !( m_iAccum==1 &amp;&amp; sphIsModifier ( m_sAccum[0] ) ));
+	if ( iCode &amp; FLAG_CODEPOINT_SPECIAL )
+		if ( bWasEscaped
+			|| bDashInside
+			|| ( m_iAccum &amp;&amp; iSymbol==&#x27;$&#x27; &amp;&amp; !IsBoundary ( uNextByte, m_bPhrase ) )
+			|| ( m_bPhrase &amp;&amp; iSymbol!=&#x27;&quot;&#x27; &amp;&amp; !sphIsModifier ( iSymbol ) ) )
+	{
+		if ( iCode &amp; FLAG_CODEPOINT_DUAL )
+			iCode &amp;= ~( FLAG_CODEPOINT_SPECIAL | FLAG_CODEPOINT_DUAL );
+		else if ( bDashInside &amp;&amp; ( iCode &amp; FLAG_CODEPOINT_SYNONYM ) )
+			// if we return zero here, we will break the tokens like &#x27;Ms-Dos&#x27;
+			iCode &amp;= ~( FLAG_CODEPOINT_SPECIAL );
+		else
+			iCode = 0;
+	}
+
+	// if we didn&#x27;t remove special by now, it must win
+	if ( iCode &amp; FLAG_CODEPOINT_DUAL )
+	{
+		assert ( iCode &amp; FLAG_CODEPOINT_SPECIAL );
+		iCode = iSymbol | FLAG_CODEPOINT_SPECIAL;
+	}
+
+	// ideally, all conflicts must be resolved here
+	// well, at least most
+	assert ( sphBitCount ( iCode &amp; MASK_FLAGS )&lt;=1
+		|| ( iCode &amp; FLAG_CODEPOINT_SYNONYM ) );
+	return iCode;
+}</code></pre>
+<h3>索引期</h3>
+<ul>
+<li>只有 <code>m_bDetectSentences</code> 打开时才做句子边界检测（对应 <code>index_sp</code>）。</li>
+<li><code>?</code>、<code>!</code> 直接判为句子边界；<code>.</code> 要看前后文：缩写（U.K.）、句中点、姓名缩写（J. R. R.、Mr.、Mrs.）都不算边界。</li>
+<li>不是边界时，把 <code>SPECIAL</code>/<code>DUAL</code> 标志剥掉，退化成普通字符；否则返回 <code>MAGIC_CODE_SENTENCE | FLAG_CODEPOINT_SPECIAL</code>。</li>
+</ul>
+<h3>查询期</h3>
+<ul>
+<li><code>FLAG_CODEPOINT_NGRAM</code> 直接放行，n-gram 在别处处理。</li>
+<li>一个码点同时带 <code>BLEND</code> 和 <code>SPECIAL</code> 时，按“转义字符 / phrase 内非修饰符 / 词中间的 <code>@ / -</code>”决定保留哪一边，再把 <code>DUAL</code> 清掉。</li>
+<li>转义过的特殊符、词中间的 <code>-</code>、词中间的 <code>$</code>、phrase 内的非引号特殊符，都不再当特殊符。</li>
+<li>如果最后仍带 <code>DUAL</code>，说明特殊符赢了，强制返回 <code>iSymbol | FLAG_CODEPOINT_SPECIAL</code>。</li>
+<li>末尾断言要求“最终最多只剩一个标志位”（同义词标志除外），把冲突尽量在这一层解决干净。</li>
+</ul>
+<h2 id="sec-5">5. 主循环：GetToken</h2>
+<p><code>GetToken()</code> 是分词器的心脏。它不是“读一个词”，而是“从当前位置推进到下一个词元边界”，返回 <code>m_sAccum</code>；没有更多词元时返回 <code>NULL</code>。</p>
+<p class="code-cap">src/sphinx.cpp:4484-4672　CSphTokenizer_UTF8::GetToken</p>
+<pre class="wpdi-code"><code>BYTE * CSphTokenizer_UTF8::GetToken ()
+{
+	m_bWasSpecial = false;
+	m_bBlended = false;
+	m_iOvershortCount = 0;
+	m_bTokenBoundary = false;
+
+	if ( m_dSynonyms.GetLength() )
+		return GetTokenSyn ();
+
+	// return pending blending variants（不确定的混合变量）
+	BYTE * pVar = GetBlendedVariant ();
+	if ( pVar )
+		return pVar;
+	m_bBlendedPart = ( m_pBlendEnd!=NULL );
+
+	// whether this tokenizer supports escaping（转换）
+	const bool bUseEscape = m_bEscaped;
+
+	// in query mode, lets capture (soft-whitespace hard-whitespace) sequences and adjust overshort counter
+	// sample queries would be (one NEAR $$$) or (one | $$$ two) where $ is not a valid character
+	bool bGotNonToken = ( !m_bQueryMode || m_bPhrase ); // only do this in query mode, never in indexing mode, never within phrases
+	bool bGotSoft = false; // hey Beavis he said soft huh huhhuh
+
+	for ( ;; )  //把字符转换为数值形式转换为btye保存
+	{
+		// get next codepoint
+		BYTE * pCur = m_pCur; // to redo special char, if there&#x27;s a token already
+		int iCodePoint = GetCodepoint(); // advances(提出) m_pCur(返回每个字符对应的编码)
+		int iCode = m_tLC.ToLower ( iCodePoint );  // 测试是否转换为小写字符
+
+		// handle escaping
+		bool bWasEscaped = ( bUseEscape &amp;&amp; iCodePoint==&#x27;\&#x27; ); // whether current codepoint was escaped（是否略过当前的字符）
+		if ( bWasEscaped )
+		{
+			iCodePoint = GetCodepoint();
+			iCode = m_tLC.ToLower ( iCodePoint );
+			if ( !Special2Simple ( iCode ) )
+				iCode = 0;
+		}
+
+		// handle eof
+		if ( iCode&lt;0 )
+		{
+			// skip trailing short word
+			FlushAccum ();
+			if ( m_iLastTokenLen&lt;m_tSettings.m_iMinWordLen )
+			{
+				if ( !m_bShortTokenFilter || !ShortTokenFilter ( m_sAccum, m_iLastTokenLen ) )
+				{
+					if ( m_iLastTokenLen )
+						m_iOvershortCount++;
+					m_iLastTokenLen = 0;
+					BlendAdjust ( pCur );
+					return NULL;
+				}
+			}
+
+			// return trailing word
+			if ( !BlendAdjust ( pCur ) )
+				return NULL;
+			m_pTokenEnd = m_pCur;
+			if ( m_bBlended )
+				return GetBlendedVariant();
+			return m_sAccum;
+		}
+
+		// handle all the flags..
+		iCode = CodepointArbitration ( iCode, bWasEscaped, *m_pCur );
+
+		// handle ignored chars
+		if ( iCode &amp; FLAG_CODEPOINT_IGNORE )
+			continue;
+
+		// handle blended characters
+		if ( iCode &amp; FLAG_CODEPOINT_BLEND )
+		{
+			if ( m_pBlendEnd )
+				iCode = 0;
+			else
+			{
+				m_bBlended = true;
+				m_pBlendStart = m_iAccum ? m_pTokenStart : pCur;
+			}
+		}
+
+		// handle soft-whitespace-only tokens
+		if ( !bGotNonToken &amp;&amp; !m_iAccum )
+		{
+			if ( !bGotSoft )
+			{
+				// detect opening soft whitespace
+				if ( ( iCode==0 &amp;&amp; !( iCode &amp; MASK_FLAGS ) &amp;&amp; !IsWhitespace ( iCodePoint ) )
+					|| ( ( iCode &amp; FLAG_CODEPOINT_BLEND ) &amp;&amp; !m_iAccum ) )
+				{
+					bGotSoft = true;
+				}
+			} else
+			{
+				// detect closing hard whitespace or special
+				// (if there was anything meaningful in the meantime, we must never get past the outer if!)
+				if ( IsWhitespace ( iCodePoint ) || ( iCode &amp; FLAG_CODEPOINT_SPECIAL ) )
+				{
+					m_iOvershortCount++;
+					bGotNonToken = true;
+				}
+			}
+		}
+
+		// handle whitespace and boundary
+		if ( m_bBoundary &amp;&amp; ( iCode==0 ) )
+		{
+			m_bTokenBoundary = true;
+			m_iBoundaryOffset = pCur - m_pBuffer - 1;
+		}
+		m_bBoundary = ( iCode &amp; FLAG_CODEPOINT_BOUNDARY )!=0;
+
+		if ( iCode==0 || m_bBoundary )
+		{
+			FlushAccum ();
+			if ( !BlendAdjust ( pCur ) )
+				continue;
+
+			if ( m_iLastTokenLen&lt;m_tSettings.m_iMinWordLen
+				&amp;&amp; !( m_bShortTokenFilter &amp;&amp; ShortTokenFilter ( m_sAccum, m_iLastTokenLen ) ) )
+			{
+				if ( m_iLastTokenLen )
+					m_iOvershortCount++;
+				continue;
+			} else
+			{
+				m_pTokenEnd = pCur;
+				if ( m_bBlended )
+					return GetBlendedVariant();
+				return m_sAccum;
+			}
+		}
+
+		// handle specials
+		if ( iCode &amp; FLAG_CODEPOINT_SPECIAL )
+		{
+			// skip short words preceding specials
+			if ( m_iAccum&lt;m_tSettings.m_iMinWordLen )
+			{
+				m_sAccum[m_iAccum] = &#x27;\0&#x27;;
+
+				if ( !m_bShortTokenFilter || !ShortTokenFilter ( m_sAccum, m_iAccum ) )
+				{
+					if ( m_iAccum )
+						m_iOvershortCount++;
+
+					FlushAccum ();
+				}
+			}
+
+			if ( m_iAccum==0 )
+			{
+				m_bNonBlended = m_bNonBlended || ( !( iCode &amp; FLAG_CODEPOINT_BLEND ) &amp;&amp; !( iCode &amp; FLAG_CODEPOINT_SPECIAL ) );
+				m_bWasSpecial = !( iCode &amp; FLAG_CODEPOINT_NGRAM );
+				m_pTokenStart = pCur;
+				m_pTokenEnd = m_pCur;
+				AccumCodepoint ( iCode &amp; MASK_CODEPOINT ); // handle special as a standalone token
+			} else
+			{
+				m_pCur = pCur; // we need to flush current accum and then redo special char again
+				m_pTokenEnd = pCur;
+			}
+
+			FlushAccum ();
+			if ( !BlendAdjust ( pCur ) )
+				continue;
+			if ( m_bBlended )
+				return GetBlendedVariant();
+			return m_sAccum;
+		}
+
+		if ( m_iAccum==0 )
+			m_pTokenStart = pCur;
+
+		// tricky bit
+		// heading modifiers must not (!) affected blended status
+		// eg. we want stuff like &#x27;=-&#x27; (w/o apostrophes) thrown away when pure_blend is on
+		if (!( m_bQueryMode &amp;&amp; !m_iAccum &amp;&amp; sphIsModifier ( iCode &amp; MASK_CODEPOINT ) ) )
+			m_bNonBlended = m_bNonBlended || !( iCode &amp; FLAG_CODEPOINT_BLEND );
+
+		// just accumulate
+		AccumCodepoint ( iCode &amp; MASK_CODEPOINT );
+	}
+}</code></pre>
+<p>按执行顺序可以拆成 8 段：</p>
+<ol>
+<li><strong>清状态</strong>：<code>m_bWasSpecial / m_bBlended / m_iOvershortCount / m_bTokenBoundary</code> 归零。</li>
+<li><strong>同义词优先</strong>：<code>m_dSynonyms</code> 非空直接走 <code>GetTokenSyn()</code>，同义词表优先于普通切分。</li>
+<li><strong>混合词变体</strong>：<code>GetBlendedVariant()</code> 有挂起的变体就先返回；同时记录当前是否处于混合词尾部。</li>
+<li><strong>转义与 EOF</strong>：转义符后的码点先做 <code>Special2Simple()</code>；读到 EOF 时先 <code>FlushAccum()</code>，再按 <code>min_word_len</code> 和短词过滤器决定丢弃还是返回尾词。</li>
+<li><strong>仲裁</strong>：<code>CodepointArbitration()</code> 返回最终标志。</li>
+<li><strong>IGNORE / BLEND</strong>：<code>IGNORE</code> 直接 <code>continue</code>；<code>BLEND</code> 第一次出现时标记 <code>m_bBlended</code> 并记录混合词起点，已经在混合词里则把当前码点当分隔符。</li>
+<li><strong>边界 / 0 / SPECIAL</strong>：<code>iCode==0</code> 或 <code>BOUNDARY</code> 触发 <code>FlushAccum()</code>，短词被过滤则继续，否则返回 <code>m_sAccum</code>；<code>SPECIAL</code> 先处理前面的短词，再让特殊符单独成词或冲刷后重读。</li>
+<li><strong>普通字符</strong>：第一次累积时记录 <code>m_pTokenStart</code>，然后 <code>AccumCodepoint()</code> 继续循环。标题修饰符在查询期不改变混合状态，这是为了避免 <code>=</code>、<code>-</code> 这类字符把混合词判断带偏。</li>
+</ol>
+<figure><img decoding="async" class="wpdi-img" src="/images/wp-import/231944/sphinx-tokenizer-flow.png" alt="GetToken 主循环流程"><figcaption>图 2　GetToken() 的分支：IGNORE / BLEND / BOUNDARY / SPECIAL / 普通字符</figcaption></figure>
+<h2 id="sec-6">6. n-gram 变体：GetTokenNgram</h2>
+<p><code>CSphTokenizer_UTF8Ngram</code> 目前只支持长度为 1 的 n-gram，所以直接断言并委托基类。CJK 的 n-gram 语义主要由字符集表给出 <code>FLAG_CODEPOINT_NGRAM</code>，再在仲裁/主循环里按标志处理。</p>
+<p class="code-cap">src/sphinx.cpp:4735-4740　CSphTokenizer_UTF8Ngram::GetToken</p>
+<pre class="wpdi-code"><code>BYTE * CSphTokenizer_UTF8Ngram::GetToken ()
+{
+	// !COMMIT support other n-gram(n 元序列) lengths than 1
+	assert ( m_iNgramLen==1 );
+	return CSphTokenizer_UTF8::GetToken ();
+}</code></pre>
+<div class="note"><strong>为什么只断言 n=1：</strong>这段代码是 2.0.5 的实现限制，注释里的 <code>!COMMIT</code> 就是“待办”。真正的多长度 n-gram 需要改累积和边界逻辑，不是简单改一个常量。</div>
+<h2 id="sec-7">7. 配置参数与代码位置对照</h2>
+<p>上面这些行为都由 index 段的参数控制，读取入口在 <code>sphConfTokenizer()</code>（sphinxutils.cpp:849-890），下一篇会逐项拆。先给对照表：</p>
+<table class="wpdi-table">
+<tr>
+<th>配置项</th>
+<th>影响</th>
+<th>代码位置</th>
+</tr>
+<tr>
+<td><code>charset_table</code></td>
+<td>决定字符是字母、分隔符还是特殊符</td>
+<td>字符集表 / 仲裁输入</td>
+</tr>
+<tr>
+<td><code>ngram_len</code></td>
+<td>CJK 按 n-gram 切分，置 <code>FLAG_CODEPOINT_NGRAM</code></td>
+<td><code>sphConfTokenizer</code> / <code>GetTokenNgram</code></td>
+</tr>
+<tr>
+<td><code>boundary</code></td>
+<td>句子边界字符集，影响 <code>m_bBoundary</code></td>
+<td><code>SetBoundary</code> / <code>GetToken</code></td>
+</tr>
+<tr>
+<td><code>blend_chars</code></td>
+<td>混合词字符（如 <code>&amp;</code>、<code>@</code>）</td>
+<td><code>SetBlendChars</code> / <code>GetToken</code></td>
+</tr>
+<tr>
+<td><code>min_word_len</code></td>
+<td>短词过滤阈值</td>
+<td><code>GetToken</code> 的 <code>m_iLastTokenLen</code> 判断</td>
+</tr>
+<tr>
+<td><code>phrase_boundary_step</code></td>
+<td>phrase 边界步长，影响短语位置</td>
+<td><code>sphConfTokenizer</code></td>
+</tr>
+<tr>
+<td><code>ignore_chars</code></td>
+<td>直接忽略的字符（如软连字符 U+00AD）</td>
+<td><code>sphConfTokenizer</code></td>
+</tr>
+<tr>
+<td><code>index_exact_words</code></td>
+<td>保留原词形，供 exact form 查询</td>
+<td><code>sphConfIndex</code></td>
+</tr>
+</table>
+<h2 id="sec-8">8. 小结与下一篇</h2>
+<p>这一篇把“一个词是怎么被切出来”的链路走完了：<code>SetBuffer</code> 准备缓冲区，<code>GetCodepoint</code> 解码，<code>CodepointArbitration</code> 结合上下文仲裁，<code>GetToken</code> 累积并在边界/特殊符处冲刷，最后输出 <code>m_sAccum</code>。理解这条链路后，再看索引构建里的 hit、docinfo、spd/spi 文件就有落脚点了。</p>
+<p>下一篇建议写“配置解析与 Tokenizer 工厂”：<code>sphConfTokenizer</code>、<code>sphConfIndex</code>、<code>sphConfDictionary</code>、<code>ISphTokenizer::Create</code>，把参数到具体 tokenizer 对象的映射补齐。</p>
+</article>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/sphinx-tokenizer-gettoken/），并保留本页链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/sphinx-tokenizer-gettoken/" title="Sphinx 分词器 GetToken 主循环与 CJK 仲裁（代码详解）" target="_blank" rel="external">https://www.pingquan.vip/sphinx-tokenizer-gettoken/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/231944/">/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/231944/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自
+            <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+  </div>
+</main>
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by cofess base on pure.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+</body>
+</html>

@@ -2,21 +2,16 @@
 <html lang=zh>
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, minimal-ui">
-  <meta name="renderer" content="webkit">
-  <meta name="format-detection" content="telephone=no,email=no,adress=no">
-  <meta name="theme-color" content="#08a283" />
-  <title>1.14 运维与调优：常见故障、参数与迁移 | 麒麟科技</title>
-  <meta name="description" content="面向会写 SQL、能读一点 C++、准备把 Sphinx 2.0.5（含 Coreseek 分支）放上生产、或者正在救火的工程师。建议按“直觉 → 最小配置 → 参数 → 故障表 → 迁移”的顺序读；线上已经报错时，可以直接跳到故障速查表。 学完你能做什么 独立完成一次全量重建，并设计出 main 加 delta 的…">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sphinx 运维手册：参数、部署监控与故障处理 | 麒麟科技</title>
+  <meta name="description" content="Sphinx 2.0.5 运维手册：生产部署、systemd 托管、关键参数、监控指标、备份回滚与常见故障处理。">
   <meta property="og:type" content="article">
-  <meta property="og:title" content="1.14 运维与调优：常见故障、参数与迁移">
-  <meta property="og:url" content="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/62064/">
+  <meta property="og:title" content="Sphinx 运维手册：参数、部署监控与故障处理">
+  <meta property="og:url" content="https://www.pingquan.vip/sphinx-ops/">
   <meta property="og:site_name" content="麒麟科技">
-  <meta property="og:description" content="面向会写 SQL、能读一点 C++、准备把 Sphinx 2.0.5（含 Coreseek 分支）放上生产、或者正在救火的工程师。建议按“直觉 → 最小配置 → 参数 → 故障表 → 迁移”的顺序读；线上已经报错时，可以直接跳到故障速查表。 学完你能做什么 独立完成一次全量重建，并设计出 main 加 delta 的…">
+  <meta property="og:description" content="Sphinx 2.0.5 运维手册：生产部署、systemd 托管、关键参数、监控指标、备份回滚与常见故障处理。">
   <meta property="og:locale" content="zh_CN">
-  <meta name="twitter:card" content="summary">
-  <link rel="canonical" href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/62064/">
+  <link rel="canonical" href="https://www.pingquan.vip/sphinx-ops/">
   <link rel="icon" href="/favicon.png" type="image/x-icon">
   <link rel="stylesheet" href="/css/style.css">
   <style>
@@ -31,66 +26,30 @@
       font-size: 14px; line-height: 1.7;
     }
     .gh-source-note a { color: #08a283; font-weight: 600; }
-    .gh-hero {
-      margin: 0 0 24px; padding: 28px 30px; border-radius: 10px;
-      background: linear-gradient(120deg, #08a283 0%, #0ac29d 100%);
-      color: #fff;
-    }
-    .gh-hero h1 { margin: 0 0 10px; font-size: 30px; color: #fff; }
-    .gh-hero p { margin: 0; color: rgba(255,255,255,.9); line-height: 1.8; }
-    .gh-hero a { color: #fff; text-decoration: underline; }
     .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
     .gh-card {
       flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
       display: flex; flex-direction: column; overflow: hidden;
       background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
-      box-shadow: 0 2px 8px rgba(0,0,0,.04); transition: box-shadow .2s, transform .2s;
     }
-    .gh-card:hover { box-shadow: 0 8px 22px rgba(8,162,131,.14); transform: translateY(-2px); }
-    .gh-thumb { display: block; height: 140px; background: #f4f7f6; overflow: hidden; }
-    .gh-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px 18px; }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px; }
     .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
-    .gh-body h2 a { color: #1d2a27; }
-    .gh-body h2 a:hover { color: #08a283; }
     .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
-    .gh-meta time { margin-right: 8px; }
     .gh-tag {
       display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
       border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
     }
     .gh-excerpt {
       display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-      overflow: hidden; min-height: 3.6em; flex: 1;
-      margin: 0 0 14px; color: #5d6b67; font-size: 13px; line-height: 1.8;
+      overflow: hidden; flex: 1; margin: 0 0 14px; color: #5d6b67;
+      font-size: 13px; line-height: 1.8;
     }
-    a.gh-excerpt { text-decoration: none; }
-    a.gh-excerpt:hover { color: #08a283; }
-    .gh-actions { display: flex; gap: 10px; flex-wrap: wrap; }
     .gh-actions a {
       padding: 6px 12px; border-radius: 4px; font-size: 13px;
-      border: 1px solid #08a283; color: #08a283;
+      border: 1px solid #08a283; color: #08a283; margin-right: 10px;
     }
     .gh-actions a.primary { background: #08a283; color: #fff; }
-    .gh-paging {
-      display: flex; align-items: center; justify-content: space-between;
-      flex-wrap: wrap; gap: 10px; margin: 0 0 18px; padding: 10px 14px;
-      background: #fff; border: 1px solid #edf0ef; border-radius: 6px;
-      color: #6f7f7a; font-size: 13px;
-    }
-    .gh-paging.bottom { margin: 22px 0 0; }
-    .gh-paging-links a, .gh-paging-links span {
-      display: inline-block; min-width: 30px; margin-left: 5px; padding: 4px 8px;
-      border: 1px solid #dce7e4; border-radius: 4px; color: #0a8f74;
-      text-align: center; text-decoration: none;
-    }
-    .gh-paging-links a:hover { background: #eefaf6; }
-    .gh-paging-links .current { background: #08a283; border-color: #08a283; color: #fff; }
-    .gh-paging-links .disabled { color: #b9c4c1; border-color: #eef0ef; }
-    .gh-original-link { margin-top: 12px; color: #8b9a96; font-size: 12px; }
     @media (max-width: 640px) {
-      .gh-hero { padding: 22px 20px; }
-      .gh-hero h1 { font-size: 24px; }
       .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
     }
     @media (min-width: 641px) and (max-width: 1000px) {
@@ -100,11 +59,7 @@
       .gh-card { flex-basis: 23%; max-width: 23%; }
     }
   </style>
-  <meta property="article:published_time" content="2026-01-03T09:00:00">
-  <meta property="article:modified_time" content="2026-11-23T14:52:44">
-  <meta property="article:author" content="一木科技">
 </head>
-
 <body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
 <header class="header" itemscope itemtype="http://schema.org/WPHeader">
   <div class="slimContent">
@@ -225,47 +180,62 @@
     </nav>
   </div>
 </header>
-
 <main class="main" role="main">
   <div class="content">
   <article id="post-62064" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
     <div class="article-header">
-      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/sphinx-ops/" target="_blank" rel="noopener" title="源站原文">1.14 运维与调优：常见故障、参数与迁移</a></h1>
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/sphinx-ops/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">Sphinx 运维手册：参数、部署监控与故障处理</a></h1>
       <div class="article-meta">
-        <span class="article-date"><i class="icon icon-calendar-check"></i><time datetime="2026-01-03T09:00:00" itemprop="datePublished">2026-01-03</time></span>
-        <span class="article-category"><i class="icon icon-folder"></i><a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/">sphinx</a></span>
-        <span class="article-tag"><i class="icon icon-tags"></i><span class="article-tag-link-link">sphinx</span> <span class="article-tag-link-link">故障排查</span> <span class="article-tag-link-link">调优</span> <span class="article-tag-link-link">迁移</span> <span class="article-tag-link-link">运维</span></span>
-        <span class="post-comment"><i class="icon icon-link"></i><a class="article-comment-link" href="https://www.pingquan.vip/sphinx-ops/" target="_blank" rel="noopener">源站原文</a></span>
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/sphinx-ops/" target="_blank">
+            <time datetime="2026-01-03T09:00:00" itemprop="datePublished">2026-01-03</time>
+          </a>
+        </span>
+        <span class="article-category"><i class="icon icon-folder"></i> <a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/">sphinx</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><a class="article-tag-link-link" href="https://www.pingquan.vip/tag/sphinx/" rel="tag" target="_blank">sphinx</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e6%2595%2585%25e9%259a%259c%25e6%258e%2592%25e6%259f%25a5/" rel="tag" target="_blank">故障排查</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e8%25b0%2583%25e4%25bc%2598/" rel="tag" target="_blank">调优</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e8%25bf%2581%25e7%25a7%25bb/" rel="tag" target="_blank">迁移</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e8%25bf%2590%25e7%25bb%25b4/" rel="tag" target="_blank">运维</a> </span>
+        <span class="post-comment"><i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/sphinx-ops/" target="_blank" rel="noopener">源站原文</a>
+        </span>
       </div>
     </div>
-    <div class="article-entry marked-body" itemprop="articleBody"><p><em>面向会写 SQL、能读一点 C++、准备把 Sphinx 2.0.5（含 Coreseek 分支）放上生产、或者正在救火的工程师。建议按“直觉 → 最小配置 → 参数 → 故障表 → 迁移”的顺序读；线上已经报错时，可以直接跳到故障速查表。</em></p>
-<p><strong>学完你能做什么</strong></p>
-<ul>
-<li>独立完成一次全量重建，并设计出 main 加 delta 的增量更新与合并流程。</li>
-<li>看懂 searchd 的关键参数，判断该调哪一个、代价在哪里。</li>
-<li>用给定命令定位六类高频故障，而不是靠重启碰运气。</li>
-<li>估算迁移到 Manticore 的工作量，并说清哪些东西必须重测。</li>
-</ul>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自
+        <a href="https://www.pingquan.vip/sphinx-ops/" target="_blank" rel="noopener">www.pingquan.vip</a>，
+        动态图已本地化为 GIF，其余链接与图片指向源站。
+        <a href="https://www.pingquan.vip/sphinx-ops/" target="_blank" rel="noopener">查看原文</a>
+      </div>
+      <p><em>面向准备把 Sphinx 2.0.5（含 Coreseek 分支）放上生产、或者正在处理线上问题的工程师。本文把部署、参数、监控、索引维护和常见故障放在一起，作为运维时的手册使用。</em></p>
 <h2>先建立直觉：正本加插页</h2>
 <p>把索引想成一本排好序的电话簿。全量重建是整本重印，结果准但耗时；增量 delta 是每天印一张“新增与修改”的插页，查询时正本和插页一起翻。插页越积越多，翻起来就越慢，所以隔一段时间要把插页并回正本，这一步就是 <code>merge</code>。</p>
-<p>运维的日常，其实就是管好这三件事：正本多久重印一次、插页多久并一次、并的时候怎么保证旧号码不重复出现。</p>
+<p>运维的日常，其实就是管好三件事：正本多久重印一次、插页多久并一次、并的时候怎么保证旧号码不重复出现。</p>
 <figure class="wp-block-image size-full"><img src="https://www.pingquan.vip/wp-content/uploads/2026/11/sphinx-ops.png" alt="图：索引构建、searchd 运行、查询慢、磁盘涨四类问题的排查路径" width="1200" height="720" loading="lazy" decoding="async" /><figcaption>图：索引构建、searchd 运行、查询慢、磁盘涨四类问题的排查路径</figcaption></figure>
-<h2>最小可跑的一套配置</h2>
-<p>下面是 2.0.5 的骨架配置，业务字段已删掉，只保留运维必须认识的指令。</p>
+<h2>生产目录、用户与权限</h2>
+<ul>
+<li><code>/etc/sphinx</code>：放 <code>sphinx.conf</code>，属于配置，权限建议 <code>0640</code>。</li>
+<li><code>/var/lib/sphinx</code>：放索引数据，包括 <code>.spa</code>、<code>.spd</code>、<code>.sph</code>、<code>.spm</code> 以及轮转时的 <code>.new</code>/<code>.old</code>。</li>
+<li><code>/var/log/sphinx</code>：放 <code>searchd.log</code> 和 <code>query.log</code>。</li>
+<li><code>/var/run/sphinx</code>：放 <code>searchd.pid</code>；如果进程从 root 启动再降权，这个目录必须让运行用户可写。</li>
+</ul>
+<p>关键纪律：<code>searchd</code> 与 <code>indexer</code> 必须用同一个用户运行（配置里的 <code>user</code>/<code>group</code>），否则索引文件属主不一致，轮转时写不进去。不要把索引和日志放进会被容器重建清掉的临时目录。</p>
+<figure class="wp-block-image size-full"><img src="https://www.pingquan.vip/wp-content/uploads/2026/11/sphinx-deploy-monitor.png" alt="图：searchd 进程、端口、日志、索引目录与监控的部署关系" width="1200" height="720" loading="lazy" decoding="async" /><figcaption>图：searchd 进程、端口、日志、索引目录与监控的部署关系</figcaption></figure>
+<h2>一套可上生产的配置骨架</h2>
+<p>下面是运维视角的骨架，业务字段已删掉，只保留需要认识的索引、RT、分布式和 searchd 指令。</p>
 <pre><code>index main
 {
     source          = src_main
-    path            = /var/data/sphinx/main
+    path            = /var/lib/sphinx/main
     docinfo         = extern
     mlock           = 0
     min_word_len    = 1
-    charset_type    = sbcs
+    charset_type    = utf-8
 }
 
 index delta : main
 {
     source          = src_delta
-    path            = /var/data/sphinx/delta
+    path            = /var/lib/sphinx/delta
 }
 
 index all
@@ -275,30 +245,56 @@ index all
     local           = delta
 }
 
-searchd
-{
-    listen          = 9312
-    listen          = 9306:mysql41
-    log             = /var/log/sphinx/searchd.log
-    query_log       = /var/log/sphinx/query.log
-    pid_file        = /var/run/sphinx/searchd.pid
-    max_matches     = 1000
-    max_query_time  = 3000
-    dist_threads    = 4
-    rt_flush_period = 36000
-}
-
 index rt_article
 {
     type            = rt
-    path            = /var/data/sphinx/rt_article
+    path            = /var/lib/sphinx/rt_article
     rt_mem_limit    = 128M
     rt_field        = title
     rt_field        = content
     rt_attr_uint    = pub_time
+}
+
+searchd
+{
+    listen           = 127.0.0.1:9312
+    listen           = 127.0.0.1:9306:mysql41
+    log              = /var/log/sphinx/searchd.log
+    query_log        = /var/log/sphinx/query.log
+    pid_file         = /var/run/sphinx/searchd.pid
+    binlog_path      = /var/lib/sphinx/binlog
+    user             = sphinx
+    group            = sphinx
+    max_children     = 64
+    read_timeout     = 5
+    client_timeout   = 300
+    max_matches      = 1000
+    max_query_time   = 3000
+    dist_threads     = 4
+    seamless_rotate  = 1
+    preopen_indexes  = 1
+    rt_flush_period  = 36000
 }</code></pre>
-<p>三个索引的关系是：<code>main</code> 存历史数据；<code>delta</code> 用 <code>: main</code> 继承字段定义，只换数据源；<code>all</code> 是分布式索引，把两者拼成一个逻辑入口，应用只查 <code>all</code>，不必关心数据落在哪一本里。</p>
-<h2>全量重建与增量更新</h2>
+<p><code>main</code> 存历史数据；<code>delta</code> 用 <code>: main</code> 继承字段定义，只换数据源；<code>all</code> 是分布式索引，把两者拼成一个逻辑入口，应用只查 <code>all</code>。<code>rt_article</code> 是实时索引，写入走 searchd，不依赖 indexer。</p>
+<h2>进程托管与端口</h2>
+<p>生产上不要让进程裸跑。systemd 可用 <code>Type=forking</code> 和 <code>PIDFile</code> 托管，停服务时用 <code>searchd --stopwait</code> 等查询处理完再退出；supervisor 同理，重点是拿到正确 pid 并优雅停止，不要直接 <code>kill -9</code>。</p>
+<pre><code>[Unit]
+Description=Sphinx searchd
+After=network.target
+
+[Service]
+Type=forking
+PIDFile=/var/run/sphinx/searchd.pid
+ExecStart=/opt/sphinx205/bin/searchd --config /etc/sphinx/sphinx.conf
+ExecStop=/opt/sphinx205/bin/searchd --config /etc/sphinx/sphinx.conf --stopwait
+User=sphinx
+Group=sphinx
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target</code></pre>
+<p><code>9312</code> 和 <code>9306</code> 都不应该暴露到公网，只允许应用服务器网段访问。如果配置了 <code>agent</code> 做分布式查询，9312 还要允许上游节点连接。</p>
+<h2>索引运维：全量、增量、合并、轮转</h2>
 <p>全量重建就是 <code>indexer --all --rotate</code>。这里的 <code>--rotate</code> 指的是先写出一份 <code>.new</code> 索引，再通知 searchd 原子切换，线上查询不中断。没有 searchd 在跑时加它会直接报错，此时去掉即可。</p>
 <p>增量分两步。定时执行 <code>indexer delta --rotate</code>，把新增和修改的数据灌进 delta；积累到一定量后执行 <code>indexer --merge main delta --rotate</code>，把 delta 并回主索引，再把 delta 的数据源游标清零、重建一次。合并时主索引会额外占用一份磁盘空间，动手前先看 <code>df -h</code>。</p>
 <p><strong>killlist</strong> 是合并时的一张“待删除文档 ID 清单”。delta 里出现过的 ID，说明主索引中的旧版本已经过期，合并时按清单把它们标记删除。所以文档 ID 必须全局唯一且稳定；在 2.0.5 中这个行为由 <code>--merge-killlists</code> 控制，且默认开启。</p>
@@ -306,7 +302,102 @@ index rt_article
 <summary>先想 10 秒：delta 合并进 main 之后，老文档为什么不会重复出现？</summary>
 <p>因为 merge 会把 delta 中的文档 ID 当作 killlist，在主索引里把这些 ID 的旧文档标记删除，再写入新版本。前提是主键全局唯一且不回收；如果主键会复用，killlist 就可能删错文档，这种场景只能靠全量重建。</p>
 </details>
-<h2>参数怎么调</h2>
+<p><code>--rotate</code> 只对普通索引有效；RT 索引靠 binlog 与内存块落盘保证持久，别指望它给你切文件。也不要在 delta 之上再套一层 delta，字段定义一旦漂移，后面的报错会非常难查。</p>
+<h2>参数总表</h2>
+<p>2.0.5 的参数很多，下面按运维最常改的部分分组。默认值和可用性以对应版本的 <code>searchd --help</code> 与官方文档为准；从新版或 Manticore 抄配置时，先逐项确认当前版本是否认识。</p>
+<h3>索引与数据源</h3>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>作用</th>
+<th>经验与代价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>source</code> / <code>type</code></td>
+<td>指定数据源，常用 <code>mysql</code> 或 <code>xmlpipe2</code></td>
+<td>SQL 源适合业务库；XML 源适合外部数据或自定义管道</td>
+</tr>
+<tr>
+<td><code>sql_query</code></td>
+<td>取数 SQL，第一列必须是唯一整数文档 ID</td>
+<td>后续文本列成为字段；列名和类型要稳定</td>
+</tr>
+<tr>
+<td><code>sql_query_pre</code></td>
+<td>取数前执行的 SQL，常用于设置字符集或记录范围</td>
+<td>多条按顺序执行；不要在这里做重事务</td>
+</tr>
+<tr>
+<td><code>sql_field_string</code></td>
+<td>把某列同时作为全文字段和字符串属性</td>
+<td>方便直接返回，但会增加索引体积</td>
+</tr>
+<tr>
+<td><code>sql_attr_uint</code> / <code>sql_attr_timestamp</code></td>
+<td>把整数、时间列声明为属性</td>
+<td>属性用于过滤、排序和返回，不参与全文相关度</td>
+</tr>
+<tr>
+<td><code>sql_attr_multi</code></td>
+<td>声明多值属性（MVA）</td>
+<td>适合标签、分类集合；写法与数据源类型有关</td>
+</tr>
+<tr>
+<td><code>path</code></td>
+<td>索引文件前缀</td>
+<td>实际生成 <code>path.*</code> 一组文件，迁移时整组复制</td>
+</tr>
+<tr>
+<td><code>docinfo</code></td>
+<td>文档信息存储方式，常用 <code>extern</code> 或 <code>inline</code></td>
+<td><code>extern</code> 便于属性和文档信息分离管理</td>
+</tr>
+<tr>
+<td><code>mlock</code></td>
+<td>是否把索引锁在内存中</td>
+<td>减少换页但占用常驻内存，内存紧张时不要开</td>
+</tr>
+<tr>
+<td><code>min_word_len</code></td>
+<td>最小词长</td>
+<td>调小召回高但索引大；中文单字方案常配合 ngram</td>
+</tr>
+<tr>
+<td><code>charset_type</code></td>
+<td>字符集类型，常用 <code>sbcs</code> 或 <code>utf-8</code></td>
+<td>只解决编码，不等于中文分词</td>
+</tr>
+<tr>
+<td><code>charset_table</code></td>
+<td>字符映射表，决定哪些字符参与切词</td>
+<td>改错会直接影响词项和召回</td>
+</tr>
+<tr>
+<td><code>morphology</code></td>
+<td>词形处理，如 <code>stem_en</code></td>
+<td>英文词干有用；中文不要套英文词干</td>
+</tr>
+<tr>
+<td><code>wordforms</code> / <code>exceptions</code> / <code>stopwords</code></td>
+<td>词形映射、例外词、停用词文件</td>
+<td>能提升可控性，但需要维护词典文件</td>
+</tr>
+<tr>
+<td><code>ngram_len</code> / <code>ngram_chars</code></td>
+<td>按字符切 n-gram，常用于 CJK</td>
+<td>召回高、索引膨胀明显；要与查询侧一致</td>
+</tr>
+<tr>
+<td><code>ignore_chars</code> / <code>blend_chars</code></td>
+<td>忽略字符或把字符混合进词项</td>
+<td>影响 <code>C++</code>、<code>node.js</code> 这类词的切分</td>
+</tr>
+</tbody>
+</table>
+<h3>searchd 运行参数</h3>
 <table>
 <thead>
 <tr>
@@ -318,65 +409,253 @@ index rt_article
 <tbody>
 <tr>
 <td><code>listen</code></td>
-<td>监听地址与协议端口，9312 为二进制协议，<code>9306:mysql41</code> 为 SphinxQL</td>
-<td>只写端口会监听所有网卡，生产建议写成 <code>127.0.0.1:9312</code>，再配合内网访问控制</td>
+<td>监听地址与协议，9312 为二进制协议，<code>9306:mysql41</code> 为 SphinxQL</td>
+<td>只写端口会监听所有网卡；生产建议绑定内网地址</td>
 </tr>
 <tr>
-<td><code>log</code> / <code>pid_file</code></td>
-<td>运行日志与进程号文件</td>
-<td>目录必须存在且 searchd 用户可写；pid 文件丢了，<code>--stop</code> 会失败</td>
+<td><code>log</code> / <code>query_log</code></td>
+<td>运行日志与逐条查询日志</td>
+<td>query_log 是算 QPS、延迟和召回的基础，注意磁盘轮转</td>
+</tr>
+<tr>
+<td><code>pid_file</code></td>
+<td>进程号文件</td>
+<td>目录必须存在且运行用户可写；pid 丢了 <code>--stop</code> 会失败</td>
+</tr>
+<tr>
+<td><code>binlog_path</code></td>
+<td>RT 索引的 binlog 目录</td>
+<td>用于崩溃恢复；目录不可写会导致启动失败</td>
+</tr>
+<tr>
+<td><code>user</code> / <code>group</code></td>
+<td>降权运行的用户和组</td>
+<td>必须与 indexer 一致，否则索引文件权限会打架</td>
+</tr>
+<tr>
+<td><code>max_children</code></td>
+<td>同时服务的子进程上限</td>
+<td>默认 0 表示不限；生产要按内存设硬上限</td>
+</tr>
+<tr>
+<td><code>read_timeout</code></td>
+<td>读完一个客户端请求的最长秒数</td>
+<td>慢网可放宽；调太大容易堆积连接</td>
+</tr>
+<tr>
+<td><code>client_timeout</code></td>
+<td>客户端连接从建立到回收的最长等待</td>
+<td>默认 300 秒；要大于应用侧超时</td>
 </tr>
 <tr>
 <td><code>max_matches</code></td>
-<td>单次查询保留的候选文档上限，2.0.5 中默认 1000</td>
-<td>调大更吃内存；深分页优先改过滤条件，而不是一味调大</td>
+<td>单次查询保留的候选文档上限</td>
+<td>调大更吃内存；深分页优先改过滤条件</td>
 </tr>
 <tr>
 <td><code>max_query_time</code></td>
 <td>单查询超时，单位毫秒，0 表示不限</td>
-<td>设成 3000 能挡住慢查询拖垮整个进程</td>
+<td>设成 3000 能挡住慢查询拖垮进程</td>
 </tr>
 <tr>
 <td><code>dist_threads</code></td>
-<td>分布式索引各本地分片的并行线程数，0 为不并行</td>
+<td>分布式索引各本地分片的并行线程数</td>
 <td>超过 CPU 核心数后收益递减，还会和写入抢资源</td>
 </tr>
 <tr>
+<td><code>seamless_rotate</code></td>
+<td>轮转时先加载新索引、旧索引延迟释放</td>
+<td>避免停服，但峰值内存和磁盘 IO 会上升</td>
+</tr>
+<tr>
+<td><code>preopen_indexes</code></td>
+<td>启动时预打开索引文件</td>
+<td>减少查询时临时开文件；与 seamless_rotate 配合</td>
+</tr>
+<tr>
+<td><code>max_filters</code> / <code>max_filter_values</code></td>
+<td>单查询过滤条件数与单个过滤值的上限</td>
+<td>复杂过滤要先确认上限，避免请求被拒</td>
+</tr>
+<tr>
+<td><code>max_packet_size</code></td>
+<td>客户端请求包大小上限</td>
+<td>大批量查询或长查询串要留意</td>
+</tr>
+</tbody>
+</table>
+<h3>RT 索引参数</h3>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>作用</th>
+<th>经验与代价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>type = rt</code></td>
+<td>声明实时索引</td>
+<td>由 searchd 管理，写入走 SphinxQL</td>
+</tr>
+<tr>
 <td><code>rt_mem_limit</code></td>
-<td>单个 RT 索引内存块上限，2.0.5 中默认 128M</td>
-<td>超限会把内存块落盘，写入变慢，但查询仍可继续</td>
+<td>单个 RT 索引内存块上限，2.0.5 常用 128M</td>
+<td>超限会把内存块落盘，写入变慢但查询可继续</td>
 </tr>
 <tr>
 <td><code>rt_flush_period</code></td>
 <td>RT 内存块的落盘检查周期，单位秒</td>
-<td>宕机最多丢一个周期的数据，实时性要求高就调小</td>
+<td>宕机最多丢一个周期的数据；实时性高就调小</td>
+</tr>
+<tr>
+<td><code>rt_field</code></td>
+<td>声明可全文检索的字段</td>
+<td>字段参与倒排，不用于排序</td>
+</tr>
+<tr>
+<td><code>rt_attr_uint</code> / <code>rt_attr_bigint</code></td>
+<td>整数属性</td>
+<td>过滤、排序、返回时使用</td>
+</tr>
+<tr>
+<td><code>rt_attr_float</code> / <code>rt_attr_timestamp</code></td>
+<td>浮点与时间属性</td>
+<td>时间戳适合按时间排序和过滤</td>
+</tr>
+<tr>
+<td><code>rt_attr_string</code></td>
+<td>字符串属性</td>
+<td>可直接返回短字符串，但会增加存储</td>
+</tr>
+<tr>
+<td><code>rt_attr_multi</code></td>
+<td>多值属性</td>
+<td>适合标签集合，写入和过滤都要验证</td>
 </tr>
 </tbody>
 </table>
-<h2>故障速查表</h2>
+<h3>分布式与 agent</h3>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>作用</th>
+<th>经验与代价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>type = distributed</code></td>
+<td>声明分布式索引</td>
+<td>对外提供一个逻辑入口，内部由多个 local/agent 组成</td>
+</tr>
+<tr>
+<td><code>local</code></td>
+<td>挂载本机索引分片</td>
+<td>查询时并行或顺序合并，注意分片数量</td>
+</tr>
+<tr>
+<td><code>agent</code></td>
+<td>挂载远端 searchd 分片</td>
+<td>需要网络、端口和版本兼容</td>
+</tr>
+<tr>
+<td><code>agent_connect_timeout</code></td>
+<td>连接下游 agent 的超时</td>
+<td>按内网 RTT 调整，太小会误判故障</td>
+</tr>
+<tr>
+<td><code>agent_query_timeout</code></td>
+<td>等待下游 agent 返回的超时</td>
+<td>要大于下游正常查询耗时</td>
+</tr>
+<tr>
+<td><code>agent_retry</code></td>
+<td>下游失败后的重试次数</td>
+<td>重试会增加尾延迟，故障时尤其明显</td>
+</tr>
+</tbody>
+</table>
+<h3>中文与分词</h3>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>作用</th>
+<th>经验与代价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>charset_type = zh_cn.utf-8</code></td>
+<td>Coreseek 的中文分词字符集</td>
+<td>上游 2.0.5 没有这个取值，别混用配置</td>
+</tr>
+<tr>
+<td><code>charset_dictpath</code></td>
+<td>Coreseek 词典目录</td>
+<td>路径不存在或词典不匹配会导致分词异常</td>
+</tr>
+<tr>
+<td><code>ngram_len = 1</code></td>
+<td>按单字/短串切 n-gram</td>
+<td>普通 Sphinx 做中文的常用兜底，索引会明显变大</td>
+</tr>
+<tr>
+<td><code>ngram_chars</code></td>
+<td>指定参与 ngram 的字符范围</td>
+<td>要与查询侧使用相同的切分策略</td>
+</tr>
+<tr>
+<td><code>wordforms</code></td>
+<td>用词典把同义词或变体映射到统一词项</td>
+<td>可控但需要维护，适合领域词</td>
+</tr>
+</tbody>
+</table>
+<h2>监控：五个维度</h2>
+<p>用 SphinxQL 发 <code>SHOW STATUS</code>，可读到 <code>uptime</code>、<code>connections</code>、<code>maxed_out</code>、<code>queries</code>、<code>query_wall</code>、<code>query_cpu</code>、<code>agent_connect</code>、<code>agent_retry</code> 等计数。</p>
+<pre><code>mysql -h 127.0.0.1 -P 9306 -e 'SHOW STATUS;'
+mysql -h 127.0.0.1 -P 9306 -e 'SHOW AGENT STATUS;'</code></pre>
+<ul>
+<li><strong>QPS：</strong><code>queries</code> 增量除以时间窗；<code>maxed_out</code> 上涨说明撞到 <code>max_children</code>。</li>
+<li><strong>P95 延迟：</strong>2.0.5 的 <code>SHOW STATUS</code> 不直接给分位数，需在客户端统计，或从 <code>query_log</code> 的耗时字段采样。</li>
+<li><strong>召回量：</strong>按查询返回条数汇总，结合 <code>query_log</code> 判断是否有大量空结果。</li>
+<li><strong>容量：</strong>索引目录总大小、磁盘余量，至少留出能放下一份新索引的空间。</li>
+<li><strong>存活与 agent 健康：</strong><code>searchd --status</code> 看进程，<code>SHOW AGENT STATUS</code> 配合 <code>agent_retry</code> 看下游节点。</li>
+</ul>
+<h2>备份、灰度、回滚</h2>
+<ol>
+<li><strong>备份：</strong>磁盘索引在 <code>searchd --stopwait</code> 后整目录打包；RT 索引先落盘再停，配置与二进制一并留存。</li>
+<li><strong>灰度：</strong>备机用同版本二进制加载新配置/新索引，回放真实查询对比结果与延迟，达标再切流量。</li>
+<li><strong>回滚：</strong>保留旧二进制、旧配置、旧索引目录三件套；异常时停进程、换回目录、重启即可，全程可重复。</li>
+</ol>
+<h2>常见问题与处理</h2>
 <table>
 <thead>
 <tr>
 <th>现象</th>
 <th>常见根因</th>
-<th>检查命令</th>
+<th>检查与处理</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>FATAL: failed to lock ...</code></td>
 <td>另一个 indexer 正在跑，或上次崩溃留下了锁</td>
-<td><code>ps aux | grep indexer</code>；<code>fuser -v /var/data/sphinx/main.sp*</code></td>
+<td><code>ps aux | grep indexer</code>；<code>fuser -v /var/lib/sphinx/main.sp*</code>；确认无进程后再清理遗留锁</td>
 </tr>
 <tr>
 <td><code>unknown key name '...'</code></td>
 <td>配置里有当前版本不认识的指令，常见于从新版或 Manticore 抄来的配置</td>
-<td><code>searchd --config /etc/sphinx/sphinx.conf --status 2&gt;&amp;1</code>，看第一条报错逐项删</td>
+<td><code>searchd --config /etc/sphinx/sphinx.conf --status 2&gt;&amp;1</code>，按第一条报错逐项删除</td>
 </tr>
 <tr>
 <td><code>index 'x': no fields found</code></td>
 <td><code>sql_query</code> 的结果列里没有一列被当成全文字段，多半是全声明成了 attr，或者 SQL 本身写错</td>
-<td>手工执行一遍 <code>sql_query</code>，核对列名与行数</td>
+<td>手工执行一遍 <code>sql_query</code>，核对列名、列数和行数</td>
 </tr>
 <tr>
 <td>客户端连不上 9312</td>
@@ -391,11 +670,50 @@ index rt_article
 <tr>
 <td>读索引报 <code>permission denied</code></td>
 <td>indexer 与 searchd 运行用户不同，<code>.sp*</code> 文件属主或权限不对</td>
-<td><code>ls -l /var/data/sphinx/</code>；<code>ps -o user= -p $(pidof searchd)</code></td>
+<td><code>ls -l /var/lib/sphinx/</code>；<code>ps -o user= -p $(pidof searchd)</code>；统一运行用户</td>
+</tr>
+<tr>
+<td>端口被占用</td>
+<td>另一个 searchd 或别的进程占用了 9312/9306</td>
+<td><code>ss -lntp</code> 找到占用进程，停掉冲突进程或改 <code>listen</code></td>
+</tr>
+<tr>
+<td>pid 权限错误</td>
+<td><code>/var/run/sphinx</code> 不属于运行用户</td>
+<td>授权给 <code>sphinx</code>，或把 <code>pid_file</code> 改到可写目录</td>
+</tr>
+<tr>
+<td>磁盘满</td>
+<td>索引、日志或 <code>.new</code>/<code>.old</code> 残留占满磁盘</td>
+<td><code>df -h</code>、<code>du -sh /var/lib/sphinx /var/log/sphinx</code>；清理旧索引、扩盘或调轮转策略</td>
+</tr>
+<tr>
+<td>索引未 rotate</td>
+<td>权限不对、旧 pid、<code>seamless_rotate</code> 未生效，或 indexer 根本没成功</td>
+<td>看 <code>indexer --all --rotate</code> 输出与 <code>.new</code>/<code>.old</code>，再查 searchd.log</td>
+</tr>
+<tr>
+<td><code>maxed_out</code> 持续上涨</td>
+<td><code>max_children</code> 太小，或单查询太慢占满子进程</td>
+<td>先看慢查询与内存，再谨慎调大 <code>max_children</code></td>
+</tr>
+<tr>
+<td>agent 连接失败</td>
+<td>下游 searchd 没起、端口不通、版本或配置不兼容</td>
+<td><code>SHOW AGENT STATUS</code>；<code>agent_retry</code>；检查网络与下游日志</td>
+</tr>
+<tr>
+<td>delta 合并后出现重复文档</td>
+<td>文档 ID 不唯一或被回收，killlist 删错/漏删</td>
+<td>保证主键全局唯一且稳定；必要时全量重建</td>
+</tr>
+<tr>
+<td>searchd 启动后马上退出</td>
+<td>配置解析失败、路径不存在、pid/log/binlog 不可写</td>
+<td>直接看 <code>searchd.log</code> 的第一条错误，按路径和权限逐项排除</td>
 </tr>
 </tbody>
 </table>
-<p>表格之外还有两条纪律。第一，<code>--rotate</code> 只对普通索引有效，RT 索引靠 binlog 与内存块落盘保证持久，别指望它给你切文件。第二，不要在 delta 之上再套一层 delta，字段定义一旦漂移，后面的报错会非常难查。</p>
 <h2>迁移：2.0.5 已经老了</h2>
 <p>Sphinx 2.0.5 的最后更新停在 2017 年前后，Coreseek 分支更早。它还能跑，但缺少安全修复，中文分词依赖的 mmseg 也早已无人维护。Manticore Search 是从 Sphinx 2.x 分叉出来的活跃项目，<code>index</code> 与 <code>searchd</code> 两段骨架基本能直接搬过去，<code>listen</code>、<code>log</code>、<code>max_matches</code> 这类通用指令大多兼容。</p>
 <p>真正要重测的是三块。一是分词器：Coreseek 的 <code>charset_type = zh_cn.utf-8</code> 和 <code>charset_dictpath</code> 在新版里没有对应写法，必须换成新版的中文分词方案。二是插件与自定义排序、UDF，接口不保证兼容。三是 RT 相关参数，<code>rt_mem_limit</code> 这类在 2.0.5 里有效的指令，到大版本里语义或名称都可能变，需要逐条对照新版文档确认。</p>
@@ -407,32 +725,52 @@ index rt_article
 </blockquote>
 <h2>延伸阅读</h2>
 <ul>
-<li><a href="https://www.pingquan.vip/" rel="noopener nofollow" target="_blank">Sphinx 官方文档</a>：重点看 indexer 的 <code>--merge</code> 说明与 searchd 配置项。</li>
-<li><a href="https://www.pingquan.vip/?cat=6319" target="_blank" rel="noopener">本站 Sphinx 归档</a>：按顺序补齐索引结构、查询语法等前置概念。</li>
+<li><a href="https://www.pingquan.vip/sphinx-overview/" target="_blank" rel="noopener">Sphinx 简介：定位、代码地址与核心模块</a>：先建立整体印象。</li>
+<li><a href="https://www.pingquan.vip/sphinx-install/" target="_blank" rel="noopener">Sphinx 入门示例：配置、索引与检索</a>：用一个文章表跑通最小闭环。</li>
+<li><a href="https://www.pingquan.vip/sphinx-config-cheatsheet/" target="_blank" rel="noopener">配置参数速查：source、index 与 searchd</a>：需要按段查参数时使用。</li>
+<li><a href="https://www.pingquan.vip" target="_blank" rel="noopener nofollow">Sphinx 官方文档</a>：重点看 indexer 的 <code>--merge</code> 说明与 searchd 配置项。</li>
 </ul>
 <p><!--wap-refs--></p>
 <h2>参考资料</h2>
 <ul class="ref-list">
-<li><a href="https://www.pingquan.vip/" target="_blank" rel="noopener nofollow">在 sphinxsearch.com 查看</a></li>
+<li><a href="https://www.pingquan.vip" target="_blank" rel="noopener nofollow">Sphinx 官方文档</a></li>
+<li><a href="https://www.pingquan.vip" target="_blank" rel="noopener nofollow">Sphinx 源码仓库</a></li>
 </ul>
 <p><!--wap-related--></p>
 <h2>相关阅读</h2>
 <ul class="related-list">
-<li><a href="https://www.pingquan.vip/sphinx-migration-chinese/" target="_blank" rel="noopener">版本迁移与中文搜索：从 0.9.9/Coreseek 到 2.x</a></li>
+<li><a href="https://www.pingquan.vip/sphinx-overview/" target="_blank" rel="noopener">Sphinx 简介：定位、代码地址与核心模块</a></li>
+<li><a href="https://www.pingquan.vip/sphinx-install/" target="_blank" rel="noopener">Sphinx 入门示例：配置、索引与检索</a></li>
 <li><a href="https://www.pingquan.vip/sphinx-config-cheatsheet/" target="_blank" rel="noopener">配置参数速查：source、index 与 searchd</a></li>
-<li><a href="https://www.pingquan.vip/sphinx-deploy-monitor/" target="_blank" rel="noopener">生产部署与监控：进程、端口、日志与容量</a></li>
 </ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/sphinx-ops/），并保留本页链接。</p>
 </div>
-    <div class="article-footer"><blockquote class="mt-2x"><ul class="post-copyright list-unstyled">
-      <li class="post-copyright-link hidden-xs"><strong>本文链接：</strong><a href="https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/62064/" title="1.14 运维与调优：常见故障、参数与迁移">https://qilinkejiw.github.io/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/62064/</a></li>
-      <li class="post-copyright-license"><strong>内容来源：</strong><a href="https://www.pingquan.vip/sphinx-ops/" target="_blank" rel="external">源站原文</a></li>
-      <li class="post-copyright-license"><strong>版权声明：</strong>本文内容整理自一木科技，版权归原作者所有。</li>
-    </ul></blockquote></div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/sphinx-ops/" title="Sphinx 运维手册：参数、部署监控与故障处理" target="_blank" rel="external">https://www.pingquan.vip/sphinx-ops/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/62064/">/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/62064/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自
+            <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
   </article>
-  <nav class="bar bar-footer clearfix" data-stick-bottom><div class="bar-inner"><ul class="pager pull-left"><li class="prev"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/64301/" title="生产部署与监控：进程、端口、日志与容量"><i class="icon icon-angle-left"></i><span>&nbsp;&nbsp;上一篇</span></a></li><li class="next"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/64308/" title="版本差异表：0.9.9、2.0.5、2.1/2.2、3.x 与 Manticore"><span>下一篇&nbsp;&nbsp;</span><i class="icon icon-angle-right"></i></a></li></ul><div class="bar-right"><a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/">返回分类列表</a></div></div></nav>
   </div>
 </main>
-
 
 
   <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
@@ -496,35 +834,5 @@ window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
 
 
 
-<script>
-(function () {
-  function isSourceHost(host) {
-    return host === "www.pingquan.vip" || host === "pingquan.vip";
-  }
-  document.addEventListener("click", function (event) {
-    if (event.defaultPrevented || event.button !== 0 ||
-        event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-      return;
-    }
-    var link = event.target;
-    while (link && link.tagName !== "A") {
-      link = link.parentNode;
-    }
-    if (!link || !link.href || !isSourceHost(link.hostname)) {
-      return;
-    }
-    if (link.target !== "_blank") {
-      return;
-    }
-    var win = window.open(link.href, "_blank");
-    if (win) {
-      try { win.opener = null; } catch (e) {}
-      event.preventDefault();
-    } else {
-      // Popup blocked: let the original target="_blank" link run as fallback.
-    }
-  }, false);
-})();
-</script>
 </body>
 </html>

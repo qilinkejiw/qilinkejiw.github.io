@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sphinx 入门示例：配置、索引与检索 | 麒麟科技</title>
+  <meta name="description" content="用一个文章表例子，从 sphinx.conf 配置、indexer 建索引到 searchd 检索，完整跑通 Sphinx 2.0.5。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Sphinx 入门示例：配置、索引与检索">
+  <meta property="og:url" content="https://www.pingquan.vip/sphinx-install/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="用一个文章表例子，从 sphinx.conf 配置、indexer 建索引到 searchd 检索，完整跑通 Sphinx 2.0.5。">
+  <meta property="og:locale" content="zh_CN">
+  <link rel="canonical" href="https://www.pingquan.vip/sphinx-install/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+    }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; flex: 1; margin: 0 0 14px; color: #5d6b67;
+      font-size: 13px; line-height: 1.8;
+    }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283; margin-right: 10px;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    @media (max-width: 640px) {
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+</head>
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+<li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+            <i class="icon icon-book-fill"></i>
+            <span class="menu-title">书单</span>
+          </a>
+          <ul class="menu-sub">
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96%e4%b8%93%e6%a0%8f/" target="_blank" rel="noopener">C 性能优化专栏</a></li>
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e8%bf%9b%e9%98%b6/" target="_blank" rel="noopener">C 进阶</a></li>
+          </ul>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">一木科技</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://mp.weixin.qq.com/mp/appmsgalbum?__biz=MzcwNzMxNDk5Mg==&action=getalbum&album_id=4516791809070432262&subscene=159&subscene=&scenenote=https%3A%2F%2Fmp.weixin.qq.com%2Fs%2F5UMcNX_tC-quE5JNBH94Og&mid=2247486822&idx=1&nolastread=1#wechat_redirect" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">微信公众号</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.toutiao.com/c/user/token/MS4wLjABAAAAcxnqNcwjZxuiARJFykbwjOuPpo6f-gEQ76068BByWEg/?source=tuwen_detail&entrance_gid=7716784313689244223&log_from=453246a2865c88_1796788849948" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">今日头条</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.zhihu.com/people/yong8502-18" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">知乎</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://blog.csdn.net/yong8502?spm=1000.2115.3001.10640" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">CSDN</span></a></li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-62033" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/sphinx-install/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">Sphinx 入门示例：配置、索引与检索</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/sphinx-install/" target="_blank">
+            <time datetime="2013-10-14T09:00:00" itemprop="datePublished">2013-10-14</time>
+          </a>
+        </span>
+        <span class="article-category"><i class="icon icon-folder"></i> <a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/">sphinx</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><a class="article-tag-link-link" href="https://www.pingquan.vip/tag/indexer/" rel="tag" target="_blank">indexer</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/searchd/" rel="tag" target="_blank">searchd</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/sphinx/" rel="tag" target="_blank">sphinx</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e5%25ae%2589%25e8%25a3%2585/" rel="tag" target="_blank">安装</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e9%2585%258d%25e7%25bd%25ae/" rel="tag" target="_blank">配置</a> </span>
+        <span class="post-comment"><i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/sphinx-install/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自
+        <a href="https://www.pingquan.vip/sphinx-install/" target="_blank" rel="noopener">www.pingquan.vip</a>，
+        动态图已本地化为 GIF，其余链接与图片指向源站。
+        <a href="https://www.pingquan.vip/sphinx-install/" target="_blank" rel="noopener">查看原文</a>
+      </div>
+      <p><em>这一篇只做一件事：用一张文章表，把 Sphinx 2.0.5 的配置、建索引和检索完整跑一遍。先照着做，看到结果后再回头理解字段、属性和端口的含义。</em></p>
+<h2>示例目标</h2>
+<p>假设业务库里有一张 <code>articles</code> 表，字段如下。我们希望能按 <code>title</code> 和 <code>body</code> 做全文检索，按 <code>author_id</code> 过滤，按 <code>published_at</code> 排序。</p>
+<pre><code>CREATE TABLE articles (
+    id BIGINT UNSIGNED PRIMARY KEY,
+    title VARCHAR(255) NOT NULL,
+    body TEXT NOT NULL,
+    author_id INT NOT NULL,
+    published_at DATETIME NOT NULL,
+    deleted TINYINT NOT NULL DEFAULT 0
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;</code></pre>
+<p>下面准备两条测试数据，建完索引后用来验证结果。</p>
+<pre><code>INSERT INTO articles (id, title, body, author_id, published_at, deleted) VALUES
+(1, 'Inverted index basics', 'An inverted index maps terms to documents.', 10, '2026-01-01 10:00:00', 0),
+(2, 'Sphinx quick start', 'Sphinx builds a full-text index from MySQL.', 20, '2026-01-02 10:00:00', 0);</code></pre>
+<figure class="wp-block-image size-full"><img src="https://www.pingquan.vip/wp-content/uploads/2026/11/sphinx-install-flow.png" alt="图：从编译安装、写配置、建索引到 searchd 查询的落地顺序" width="1200" height="720" loading="lazy" decoding="async" /><figcaption>图：从编译安装、写配置、建索引到 searchd 查询的落地顺序</figcaption></figure>
+<h2>准备：安装与目录</h2>
+<p>在干净的旧版 Linux 或容器里源码安装最稳妥。需要编译器、make 和 MySQL 客户端开发库；Debian/Ubuntu 通常装 <code>build-essential</code> 与 <code>libmysqlclient-dev</code>。</p>
+<pre><code>./configure --prefix=/opt/sphinx205 --with-mysql --enable-id64
+make
+sudo make install</code></pre>
+<p><code>--prefix</code> 决定安装目录，<code>--with-mysql</code> 打开 MySQL 数据源，<code>--enable-id64</code> 使用 64 位文档 ID。然后创建配置、索引、日志和 pid 目录，并统一交给一个非 root 用户运行。</p>
+<pre><code>sudo install -d -o sphinx -g sphinx \
+  /var/lib/sphinx /var/lib/sphinx/binlog \
+  /var/log/sphinx /var/run/sphinx</code></pre>
+<h2>第一步：写 sphinx.conf</h2>
+<p>配置只需要三段：<code>source</code> 描述数据从哪里来，<code>index</code> 描述索引怎么建、存到哪里，<code>searchd</code> 描述服务怎么监听和记日志。</p>
+<pre><code>source articles_src
+{
+    type = mysql
+    sql_host = 127.0.0.1
+    sql_user = sphinx_reader
+    sql_pass = CHANGE_ME
+    sql_db = blog
+    sql_port = 3306
+    sql_query_pre = SET NAMES utf8
+    sql_query = SELECT id, title, body, author_id, UNIX_TIMESTAMP(published_at) AS published_at FROM articles WHERE deleted = 0
+    sql_field_string = title
+    sql_attr_uint = author_id
+    sql_attr_timestamp = published_at
+}
+
+index articles
+{
+    source = articles_src
+    path = /var/lib/sphinx/articles
+    docinfo = extern
+    morphology = none
+    min_word_len = 1
+    charset_type = utf-8
+}
+
+searchd
+{
+    listen = 127.0.0.1:9312
+    listen = 127.0.0.1:9306:mysql41
+    log = /var/log/sphinx/searchd.log
+    query_log = /var/log/sphinx/query.log
+    pid_file = /var/run/sphinx/searchd.pid
+    binlog_path = /var/lib/sphinx/binlog
+}</code></pre>
+<p><code>sql_query</code> 的第一列必须是唯一的整数文档 ID，后面的文本列会成为可检索字段。<code>sql_field_string = title</code> 让标题既参与全文匹配，又能作为字符串属性返回；<code>sql_attr_uint</code> 和 <code>sql_attr_timestamp</code> 把作者、发布时间存成可过滤、可排序的属性。</p>
+<p><code>listen</code> 先绑定回环地址：9312 是 SphinxAPI 二进制协议，<code>9306:mysql41</code> 是 SphinxQL 的 MySQL 协议端口。确认本机链路通后，再按需要放开网络。</p>
+<h2>第二步：建索引</h2>
+<p>先建索引，再启动服务。两步都用同一个用户，避免新文件属主不一致。</p>
+<pre><code>sudo -u sphinx /opt/sphinx205/bin/indexer \
+  --config /etc/sphinx/sphinx.conf --all</code></pre>
+<p>看到类似 <code>total 2 docs</code> 的输出，说明数据已经写进索引。可以顺便确认索引文件是否成组出现。</p>
+<pre><code>ls -lh /var/lib/sphinx/articles.*</code></pre>
+<p>这里会看到 <code>.sph</code>、<code>.spi</code>、<code>.spd</code>、<code>.spa</code> 等同名前缀文件。索引不是单个文件，迁移或备份时要整组复制。</p>
+<h2>第三步：启动 searchd</h2>
+<pre><code>sudo -u sphinx /opt/sphinx205/bin/searchd \
+  --config /etc/sphinx/sphinx.conf</code></pre>
+<p>启动后检查进程和监听端口。9312 和 9306 都应该处于监听状态。</p>
+<pre><code>pgrep -a searchd
+ss -lntp | grep -E ':9312|:9306'</code></pre>
+<p>如果启动失败，先看 <code>/var/log/sphinx/searchd.log</code>。最常见的是 pid/log 目录不可写、端口被占用，或者配置里的路径不存在。</p>
+<h2>第四步：检索</h2>
+<p>先用命令行客户端验证索引和服务的连通性。<code>search</code> 只是测试客户端，不是线上服务。</p>
+<pre><code>/opt/sphinx205/bin/search \
+  -c /etc/sphinx/sphinx.conf -i articles "inverted index"</code></pre>
+<p>再用 SphinxQL 走 MySQL 协议查询。SphinxQL 连的是 searchd 的 9306 端口，不是业务库的 3306。</p>
+<pre><code>mysql --protocol=tcp -h 127.0.0.1 -P 9306
+SELECT id, title, author_id
+FROM articles
+WHERE MATCH('inverted index')
+LIMIT 5;
+SHOW META;</code></pre>
+<p>能返回文档 ID、标题和作者属性，并且 <code>SHOW META</code> 有总命中数，说明配置、索引、服务、查询这条链路已经通了。</p>
+<h2>第五步：数据变了怎么办</h2>
+<p>静态索引不会自动感知 MySQL 的变化。数据更新后，最简单的做法是重跑 indexer，并让 searchd 在索引写完后切换。</p>
+<pre><code>sudo -u sphinx /opt/sphinx205/bin/indexer \
+  --config /etc/sphinx/sphinx.conf --all --rotate</code></pre>
+<p><code>--rotate</code> 会先写出新索引，再通知 searchd 原子切换，线上查询不必停。没有 searchd 在运行时加它会报错，此时去掉即可。数据量大、更新频繁时，再考虑主索引加 delta 的增量方案，具体做法放到《Sphinx 运维手册》。</p>
+<h2>常见错误</h2>
+<table>
+<thead>
+<tr>
+<th>现象</th>
+<th>优先检查</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>searchd 起不来，日志提示打开 pid/log 失败</td>
+<td>目录是否存在、属主是否是运行用户</td>
+<td>创建目录并授权给 <code>sphinx</code>，删掉遗留 pid 后重试</td>
+</tr>
+<tr>
+<td>客户端连不上 9312</td>
+<td>是否只监听了 127.0.0.1，进程是否存活</td>
+<td>看 <code>ss -lntp</code> 与 <code>searchd.log</code>，再调整监听地址或防火墙</td>
+</tr>
+<tr>
+<td><code>no fields found</code></td>
+<td><code>sql_query</code> 是否把所有列都声明成了属性</td>
+<td>保留至少一个文本列作为字段，手工执行 SQL 核对列名</td>
+</tr>
+<tr>
+<td>中文搜不到</td>
+<td>字符集和分词方案是否匹配</td>
+<td>普通 2.0.5 需外部分词或 ngram；Coreseek 要配 mmseg 词典</td>
+</tr>
+</tbody>
+</table>
+<p>更完整的参数说明、部署方式、监控指标和故障表见《Sphinx 运维手册：参数、部署监控与故障处理》。</p>
+<h2>一句话记住</h2>
+<p><strong>一张表、三段配置、一次 indexer、一个 searchd、两条查询路径：先把这条最小闭环跑通，再谈增量、合并和调优。</strong></p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://www.pingquan.vip/sphinx-overview/" target="_blank" rel="noopener">Sphinx 简介：定位、代码地址与核心模块</a>：先建立整体印象。</li>
+<li><a href="https://www.pingquan.vip/sphinx-ops/" target="_blank" rel="noopener">Sphinx 运维手册：参数、部署监控与故障处理</a>：上生产后的参数、监控与排错。</li>
+<li><a href="https://www.pingquan.vip/sphinx-config-cheatsheet/" target="_blank" rel="noopener">配置参数速查：source、index 与 searchd</a>：需要逐项查参数时使用。</li>
+<li><a href="https://www.pingquan.vip" target="_blank" rel="noopener nofollow">Sphinx 官方文档</a>：核对 2.0.5 的配置字段与工具参数。</li>
+</ul>
+<p><!--wap-refs--></p>
+<h2>参考资料</h2>
+<ul class="ref-list">
+<li><a href="https://www.pingquan.vip" target="_blank" rel="noopener nofollow">Sphinx 官方文档</a></li>
+<li><a href="https://www.pingquan.vip" target="_blank" rel="noopener nofollow">Sphinx 2.0.5 源码包</a></li>
+</ul>
+<p><!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/sphinx-overview/" target="_blank" rel="noopener">Sphinx 简介：定位、代码地址与核心模块</a></li>
+<li><a href="https://www.pingquan.vip/sphinx-ops/" target="_blank" rel="noopener">Sphinx 运维手册：参数、部署监控与故障处理</a></li>
+<li><a href="https://www.pingquan.vip/sphinx-config-cheatsheet/" target="_blank" rel="noopener">配置参数速查：source、index 与 searchd</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/sphinx-install/），并保留本页链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/sphinx-install/" title="Sphinx 入门示例：配置、索引与检索" target="_blank" rel="external">https://www.pingquan.vip/sphinx-install/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/62033/">/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/62033/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自
+            <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+  </div>
+</main>
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by cofess base on pure.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+</body>
+</html>

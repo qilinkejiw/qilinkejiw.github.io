@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>1.4 压缩算法：Delta、VLB 与正排/倒排索引压缩 | 麒麟科技</title>
+  <meta name="description" content="从 Sphinx 2.0.5 源码看压缩：倒排的词典、doclist、hitlist 如何用差值、VLB、前缀编码与 restart marker 压小；正排的 inline 与 extern 如何取舍。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="1.4 压缩算法：Delta、VLB 与正排/倒排索引压缩">
+  <meta property="og:url" content="https://www.pingquan.vip/sphinx-compression/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="从 Sphinx 2.0.5 源码看压缩：倒排的词典、doclist、hitlist 如何用差值、VLB、前缀编码与 restart marker 压小；正排的 inline 与 extern 如何取舍。">
+  <meta property="og:locale" content="zh_CN">
+  <link rel="canonical" href="https://www.pingquan.vip/sphinx-compression/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+    }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; flex: 1; margin: 0 0 14px; color: #5d6b67;
+      font-size: 13px; line-height: 1.8;
+    }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283; margin-right: 10px;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    @media (max-width: 640px) {
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+</head>
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+<li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+            <i class="icon icon-book-fill"></i>
+            <span class="menu-title">书单</span>
+          </a>
+          <ul class="menu-sub">
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96%e4%b8%93%e6%a0%8f/" target="_blank" rel="noopener">C 性能优化专栏</a></li>
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e8%bf%9b%e9%98%b6/" target="_blank" rel="noopener">C 进阶</a></li>
+          </ul>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">一木科技</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://mp.weixin.qq.com/mp/appmsgalbum?__biz=MzcwNzMxNDk5Mg==&action=getalbum&album_id=4516791809070432262&subscene=159&subscene=&scenenote=https%3A%2F%2Fmp.weixin.qq.com%2Fs%2F5UMcNX_tC-quE5JNBH94Og&mid=2247486822&idx=1&nolastread=1#wechat_redirect" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">微信公众号</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.toutiao.com/c/user/token/MS4wLjABAAAAcxnqNcwjZxuiARJFykbwjOuPpo6f-gEQ76068BByWEg/?source=tuwen_detail&entrance_gid=7716784313689244223&log_from=453246a2865c88_1796788849948" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">今日头条</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.zhihu.com/people/yong8502-18" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">知乎</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://blog.csdn.net/yong8502?spm=1000.2115.3001.10640" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">CSDN</span></a></li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-62041" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/sphinx-compression/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">1.4 压缩算法：Delta、VLB 与正排/倒排索引压缩</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/sphinx-compression/" target="_blank">
+            <time datetime="2023-01-08T09:00:00" itemprop="datePublished">2023-01-08</time>
+          </a>
+        </span>
+        <span class="article-category"><i class="icon icon-folder"></i> <a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/">sphinx</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><a class="article-tag-link-link" href="https://www.pingquan.vip/tag/delta/" rel="tag" target="_blank">Delta</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/sphinx/" rel="tag" target="_blank">sphinx</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/vlb/" rel="tag" target="_blank">VLB</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e4%25bd%258d%25e6%2589%2593%25e5%258c%2585/" rel="tag" target="_blank">位打包</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e5%2580%2592%25e6%258e%2592%25e7%25b4%25a2%25e5%25bc%2595/" rel="tag" target="_blank">倒排索引</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e5%258e%258b%25e7%25bc%25a9%25e7%25ae%2597%25e6%25b3%2595/" rel="tag" target="_blank">压缩算法</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e6%25ad%25a3%25e6%258e%2592%25e7%25b4%25a2%25e5%25bc%2595/" rel="tag" target="_blank">正排索引</a> </span>
+        <span class="post-comment"><i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/sphinx-compression/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自
+        <a href="https://www.pingquan.vip/sphinx-compression/" target="_blank" rel="noopener">www.pingquan.vip</a>，
+        动态图已本地化为 GIF，其余链接与图片指向源站。
+        <a href="https://www.pingquan.vip/sphinx-compression/" target="_blank" rel="noopener">查看原文</a>
+      </div>
+      <p><em>面向会 SQL、懂一点 C++、想系统理解 Sphinx 2.0.5（含 Coreseek 分支）的工程师。本文按“先分清数据 → 倒排三段 → 正排两条路 → 取舍与边界”的顺序展开，源码名词先记作用，不必逐行抠。</em></p>
+<h2>1.4.1 先分清：压缩发生在哪四类数据上</h2>
+<p>Sphinx 的压缩不是给整个索引套一个通用压缩库，而是针对四类结构分别设计编码。先建立这张地图，后面看源码就不会迷路。</p>
+<table>
+<thead>
+<tr>
+<th>数据</th>
+<th>落盘文件</th>
+<th>主要编码</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>词典（term → 偏移）</td>
+<td><code>.spi</code></td>
+<td><code>dict=crc</code> 存 wordid 差值；<code>dict=keywords</code> 存关键词前缀编码</td>
+</tr>
+<tr>
+<td>倒排文档表 doclist</td>
+<td><code>.spd</code></td>
+<td>docid 差值、属性相对最小值差值、hit 偏移差值，全部走 VLB</td>
+</tr>
+<tr>
+<td>倒排位置表 hitlist</td>
+<td><code>.sph</code></td>
+<td>同一文档内的位置差值；hitless 时整段省略</td>
+</tr>
+<tr>
+<td>正排 docinfo / 属性</td>
+<td><code>.spa</code> 或内联进 <code>.spd</code></td>
+<td>inline 走 VLB；extern 是固定宽度裸数组</td>
+</tr>
+</tbody>
+</table>
+<p>这里的“正排”是 docid → 属性值的表，“倒排”是 term → docid → 位置的表。两者都会压缩，但目标不同：倒排要压 posting 体积，正排要兼顾顺序扫描和属性更新。</p>
+<h2>1.4.2 倒排索引：词典、doclist、hitlist 三段</h2>
+<p>查询一个词时，Sphinx 先查词典拿到该词的 doclist 偏移，再在 doclist 里逐条读出 docid；只有需要短语、邻近或高亮时，才顺着 hitlist 偏移去读具体位置。三段是“按需展开”的关系，不是每次查询都把位置全读一遍。</p>
+<figure class="wp-block-image size-full"><img src="/images/wp-import/62041/sphinx-inverted-layers.gif" alt="动图：Sphinx 倒排索引的词典、doclist 与 hitlist 三段压缩链路" width="900" height="520" loading="lazy" decoding="async" /><figcaption>动图：词典只存词项到 doclist 的入口；doclist 存文档级差值；hitlist 才存位置差值</figcaption></figure>
+<p>三段各自的“有序前提”也不一样：词典按词项或 wordid 排；doclist 按 docid 排；hitlist 按同一文档内的位置排。只要顺序被破坏，差值就可能为负，VLB 就不能直接用了。</p>
+<h2>1.4.3 Delta：先排序，再存“和前一个值的差”</h2>
+<p>Delta（差值编码）是整套压缩的地基。Sphinx 在建索引时先按 wordid、docid、位置排序，然后只存相邻值的差。比如 docid 是 <code>1000、1001、1005</code>，存成 <code>1000、1、4</code>，后两个数通常各占 1 字节。</p>
+<p>如果顺序是 <code>1000、3、900</code>，差值就成了 <code>1000、-997、897</code>。负数不能直接进 VLB，只能退回 zigzag 或定长，压缩率立刻变差。所以“排序”不是附带步骤，而是压缩能不能成立的前提。</p>
+<pre><code>// src/sphinx.cpp, cidxWriteRawVLB()
+d1 = pHit-&gt;m_iWordID - l1;   // wordid 差
+d2 = pHit-&gt;m_iDocID  - l2;   // docid 差
+d3 = pHit-&gt;m_iWordPos - l3;  // 位置差
+
+if ( d1 ) d2 = pHit-&gt;m_iDocID;   // 换了词，docid 重新取绝对值
+if ( d2 ) d3 = pHit-&gt;m_iWordPos; // 换了文档，位置重新取绝对值</code></pre>
+<p>这里要特别纠正一个常见说法：<strong>d1、d2、d3 不是 docid、位置、字段三层</strong>。对着 2.0.5 的 <code>cidxWriteRawVLB()</code> 看，实际是 <strong>wordid → docid → position</strong> 三层。上层一变，下层就不能再拿上一层的值做差，否则会出现负数；代码里的两行重置就是为此。</p>
+<h2>1.4.4 VLB：7 位数据加 1 位续位</h2>
+<p>VLB（Variable Length Byte，变长字节编码）把整数切成 7 位一组，每字节最高位是 continuation（续位）：1 表示后面还有字节，低 7 位才是数据。Sphinx 2.0.5 的 <code>encodeVLB()</code> 就是从低 7 位开始写：</p>
+<pre><code>inline int encodeVLB ( BYTE * buf, DWORD v )
+{
+    do {
+        BYTE b = (BYTE)( v &amp; 0x7f );
+        v &gt;&gt;= 7;
+        if ( v ) b |= 0x80;
+        *buf++ = b;
+    } while ( v );
+    return buf - start;
+}</code></pre>
+<table>
+<thead>
+<tr>
+<th>数值范围</th>
+<th>字节数</th>
+<th>示例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0–127</td>
+<td>1</td>
+<td><code>42</code> → <code>2A</code></td>
+</tr>
+<tr>
+<td>128–16383</td>
+<td>2</td>
+<td><code>300</code> → <code>AC 02</code></td>
+</tr>
+<tr>
+<td>16384–2097151</td>
+<td>3</td>
+<td>继续加续位，按 7 位增长</td>
+</tr>
+</tbody>
+</table>
+<p><code>300</code> 的二进制是 <code>1 0010 1100</code>。低 7 位 <code>010 1100</code> 加续位得 <code>0xAC</code>，剩下 <code>10</code> 得 <code>0x02</code>，所以是 <code>AC 02</code>。解码时反过来：读低 7 位、左移 7 位累加，直到某字节最高位为 0，这就是 <code>CSphBin::ReadVLB()</code>。</p>
+<figure class="wp-block-image size-full"><img src="/images/wp-import/62041/sphinx-delta-vlb.gif" alt="动图：docid 差值如何被 VLB 编码成 1 到 2 个字节" width="900" height="520" loading="lazy" decoding="async" /><figcaption>动图：1000、1001、1005 先变成 1000、1、4，再按 7 位一组写成字节</figcaption></figure>
+<p>注意 Sphinx 里其实有两种“7 位一组”的写法：<code>encodeVLB()/ReadVLB()</code> 用于 hit block，低 7 位在前；<code>CSphWriter::ZipInt()/ZipOffset()</code> 用于词典和 doclist，高 7 位在前。两者都叫 VLB，但字节顺序不同，读写必须成对使用，不能混着解。</p>
+<h2>1.4.5 doclist：docid、属性、hit 偏移分别怎么压</h2>
+<p>doclist 是倒排索引里体积最大的部分。2.0.5 在 <code>cidxHit()</code> 里逐词、逐文档写 <code>.spd</code>，每条文档记录大致是下面这个顺序：</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>写法</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>docid 差值</td>
+<td><code>ZipOffset(docid - lastDocid)</code></td>
+<td>词内文档递增，差值非负</td>
+</tr>
+<tr>
+<td>属性值</td>
+<td><code>ZipInt(attr[i] - min[i])</code></td>
+<td>仅 <code>docinfo=inline</code> 时写；减去全局最小值后更小</td>
+</tr>
+<tr>
+<td>命中数</td>
+<td><code>ZipInt(hitCount)</code></td>
+<td>该文档在该词下命中多少次</td>
+</tr>
+<tr>
+<td>单命中位置</td>
+<td><code>ZipInt(pos &amp; 0x7FFFFF)</code> + <code>ZipInt(pos &gt;&gt; 23)</code></td>
+<td>inline hit 格式下，只有 1 次命中时直接把位置塞进 doclist</td>
+</tr>
+<tr>
+<td>字段掩码 + hitlist 偏移</td>
+<td><code>ZipInt(fieldMask)</code> + <code>ZipOffset(hitlistDelta)</code></td>
+<td>多次命中时，位置另存 <code>.sph</code></td>
+</tr>
+</tbody>
+</table>
+<p>每条 doclist 记录以 <code>ZipInt(0)</code> 结束；词典里的偏移和长度则指向这段记录。这里有两个容易忽略的优化：第一，属性不是存绝对值，而是减去 <code>m_pMin</code> 里记录的全局最小值，常见的小整数属性会明显变小；第二，单命中文档不必去 <code>.sph</code> 读位置，位置直接内联在 doclist 里。</p>
+<pre><code>// src/sphinx.cpp, cidxHit()
+m_wrDoclist.ZipOffset ( hit-&gt;m_iDocID - m_tLastHit.m_iDocID );
+if ( pAttrs )
+    for ( int i=0; i&lt;m_tSchema.GetRowSize(); i++ )
+        m_wrDoclist.ZipInt ( pAttrs[i] - m_pMin-&gt;m_pDynamic[i] );
+
+// 单词结束
+m_wrDoclist.ZipInt ( 0 );</code></pre>
+<h2>1.4.6 hitlist：位置差值、hitless 与字段掩码</h2>
+<p>hitlist 存的是同一文档内每次命中的位置。写入时只存“当前位置减上一个位置”的差值，读完一个文档后写 <code>0</code> 作为结束标记：</p>
+<pre><code>m_wrHitlist.ZipInt ( hit-&gt;m_iWordPos - m_tLastHit.m_iWordPos );
+// 文档结束
+m_wrHitlist.ZipInt ( 0 );</code></pre>
+<p>如果业务只关心“哪些文档命中、命中多少次”，不关心位置，可以开 <code>hitless</code>。2.0.5 有三种模式：<code>none</code>、<code>all</code>、<code>some</code>。<code>all</code> 只存命中数；<code>some</code> 则把命中数左移一位，最低位当标志：低位为 1 表示后面还带字段掩码，字段掩码单独用 VLB 写。这样仍能按字段过滤，但短语、邻近查询做不了。</p>
+<figure class="wp-block-image size-full"><img src="/images/wp-import/62041/sphinx-hitblock-reset.gif" alt="动图：hit block 中 d1、d2、d3 的计算与 0 重启标记" width="900" height="520" loading="lazy" decoding="async" /><figcaption>动图：上层差值变化时下层重新取绝对值；读到 0 就切换 WORD、DOC、POS 状态</figcaption></figure>
+<p>hit block 里的 <code>0</code> 不是普通数据，而是 restart marker（重启标记）。docid 严格递增，正常差值不会是 0，所以 0 可以安全表示“状态切换”：<code>POS → DOC → WORD</code>；连续三个 0 表示整块结束。这个设计让解码器可以从块边界重新同步，也让跳读和分块校验成为可能。</p>
+<details>
+<summary>先想 10 秒：为什么 hit block 不直接存绝对位置？</summary>
+<p>因为位置在同一文档内也是递增的，存差值通常只要 1 字节；绝对位置往往要 2–4 字节。代价是必须顺序解码，所以要用 restart marker 和块索引换回随机访问能力。</p>
+</details>
+<h2>1.4.7 词典压缩：CRC 差值与 keywords 前缀编码</h2>
+<p>词典 <code>.spi</code> 有两条路线，压缩方式完全不同。</p>
+<p><strong><code>dict=crc</code></strong>：wordid 是关键词的 CRC 校验值，词项按 wordid 排序后，块内只写 <code>wordid - lastWordid</code> 的差值，再写 doclist 偏移差值、文档数、命中数。每 64 个词（<code>SPH_WORDLIST_CHECKPOINT</code>）重置一次差值，并写一个 <code>0</code> 作为检查点标记；这样查词典时不必从文件头一路解下来。</p>
+<pre><code>// src/sphinx.cpp, CSphDictCRCTraits::DictEntry()
+m_wrDict.ZipOffset ( uWordID - m_iLastWordID );
+m_wrDict.ZipOffset ( iDoclistOffset - m_iLastDoclistPos );
+m_wrDict.ZipInt ( iDocs );
+m_wrDict.ZipInt ( iHits );</code></pre>
+<p><strong><code>dict=keywords</code></strong>：存关键词本身，词项按字典序排，支持前缀、通配查询。它不用 CRC 差值，而是用前缀编码：先算和上一个词共享多少字节，再只写剩下的后缀。<code>CSphKeywordDeltaWriter::PutDelta()</code> 还会把“共享长度”和“后缀长度”压进 1 个字节：</p>
+<pre><code>// delta = 后缀长度, match = 共享前缀长度
+if ( iDelta &lt;= 8 &amp;&amp; iMatch &lt;= 15 )
+    b = 0x80 + ( (iDelta-1) &lt;&lt; 4 ) + iMatch;  // 1 字节
+else {
+    b = iDelta;  // 2 字节
+    b2 = iMatch;
+}
+// 然后只写 pWord + iMatch 开始的 iDelta 个字节</code></pre>
+<p>举个例子，词典里依次出现 <code>search</code>、<code>searchd</code>、<code>searching</code>：第二个词只需写“共享 6 字节 + 后缀 d”，第三个词写“共享 6 字节 + 后缀 ing”。词越长、共同前缀越多，省得越明显。</p>
+<p>两条路的取舍很清楚：<code>crc</code> 不存关键词，词典更小，但通配、前缀查询能力弱；<code>keywords</code> 灵活，代价是关键词字符串占空间。Coreseek 分支沿用同一套 <code>.spi</code> 布局，具体配置名以所用版本为准。</p>
+<h2>1.4.8 正排索引：inline 与 extern 两条路</h2>
+<p>正排的 docinfo 存 docid、字段长度、属性值等每文档元数据。2.0.5 提供 <code>inline</code> 和 <code>extern</code> 两种落盘方式，压缩差别很大。</p>
+<table>
+<thead>
+<tr>
+<th>模式</th>
+<th>写入位置</th>
+<th>是否压缩</th>
+<th>适用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>inline</code></td>
+<td>属性跟随 hit block 写入 <code>.spd</code></td>
+<td>是：docid 差值 + 属性 VLB</td>
+<td>只读、重视顺序扫描</td>
+</tr>
+<tr>
+<td><code>extern</code></td>
+<td>属性单独写入 <code>.spa</code></td>
+<td>否：固定宽度 DWORD 行</td>
+<td>需要更新属性、MVA/字符串属性</td>
+</tr>
+</tbody>
+</table>
+<p>inline 模式下，<code>cidxWriteRawVLB()</code> 会在 docid 差值之后逐个写属性值；到了最终 doclist，又会把属性值减去全局最小值再写一次。前者服务 hit block 的中间流，后者服务最终 posting 的读取，两个阶段目标不同，但都靠 VLB 把常见的小整数压成 1 字节。</p>
+<p>extern 模式下，<code>.spa</code> 按 docid 排序后直接写 <code>docid + attrs[]</code> 的固定宽度数组，不存差值。好处是属性流独立，更新、恢复、单独处理都方便；代价是文件更大，顺序扫描更耗 IO。MVA 和字符串属性也走独立区域：MVA 在 <code>.spm</code> 里按“docid + 个数 + 原始值”存，字符串在 <code>.sps</code> 里用偏移池，不在这条差值链上。</p>
+<figure class="wp-block-image size-full"><img src="/images/wp-import/62041/sphinx-forward-inline-extern.gif" alt="动图：docinfo inline 与 extern 的写入位置和压缩差异" width="900" height="520" loading="lazy" decoding="async" /><figcaption>动图：inline 把属性塞进 hit 流并用 VLB；extern 单独写固定宽度 .spa</figcaption></figure>
+<p>还有一个配置约束：<code>docinfo=inline</code> 不能和 joined field 一起用；MVA、字符串属性、ordinal 属性也要求 <code>docinfo=extern</code>。这些不是压缩细节，但会直接决定你能不能选 inline。</p>
+<h2>1.4.9 压缩率、随机访问与 CPU 的取舍</h2>
+<ul>
+<li><strong>差值 + VLB</strong>：小值 1 字节，自适应强；每读一字节都要判断续位，分支多，CPU 不如定长位打包整齐。</li>
+<li><strong>排序</strong>：让差值非负且小，是压缩率的前提；乱序会逼出 zigzag 或定长。</li>
+<li><strong>restart marker / checkpoint</strong>：让解码不必从文件头开始，按块跳过；代价是块内仍要顺序解。</li>
+<li><strong>hitless</strong>：省掉位置，空间明显下降；换掉短语和邻近查询。</li>
+<li><strong>inline 与 extern</strong>：inline 顺序读快，extern 属性独立、便于更新；没有绝对优劣。</li>
+<li><strong>keywords 与 crc</strong>：一个换查询灵活性，一个换词典体积。</li>
+</ul>
+<p>所以“压缩率最高”不等于“最适合生产”。如果查询以文档召回为主，hitless 往往收益最大；如果短语、高亮、邻近打分是核心，位置索引不能省；如果属性经常更新，extern 的固定宽度反而更省事。</p>
+<h2>1.4.10 边界与易错点</h2>
+<ul>
+<li>docid 0 通常保留，不要拿它做真实文档号，否则会和 restart marker 混淆。</li>
+<li>合并索引或增量写入后要重新排序再编码，不能把乱序 hit 直接塞进旧块。</li>
+<li>hitless 不能做短语、邻近查询；<code>dict=crc</code> 下不要指望通配。</li>
+<li><code>docinfo=extern</code> 时，<code>.spa</code> 与主索引要一起备份、一起恢复。</li>
+<li>用错 VLB 变体（低 7 位在前 / 高 7 位在前）会解出完全不同的数；读写必须成对。</li>
+<li>在 id64 构建下，wordid、docid 更宽，VLB 可能多占字节；但“排序后小差值”的结论不变。</li>
+</ul>
+<h2>一句话记住</h2>
+<p><strong>Sphinx 先把 wordid、docid、位置排成有序流，再用小差值、7 位 VLB、前缀编码和块内重置把倒排压小；正排则用 inline 的 VLB 换扫描速度，或用 extern 的固定宽度换更新与独立性。</strong></p>
+<h2>延伸阅读</h2>
+<ul>
+<li><a href="https://www.pingquan.vip" rel="noopener nofollow" target="_blank">Sphinx 2.0.5 官方文档</a>：查 <code>docinfo</code>、<code>dict</code> 和索引文件说明。</li>
+<li>源码：<code>src/sphinx.cpp</code> 里的 <code>encodeVLB()</code>、<code>cidxWriteRawVLB()</code>、<code>cidxHit()</code>、<code>CSphDictCRCTraits::DictEntry()</code>、<code>CSphKeywordDeltaWriter::PutDelta()</code>。</li>
+<li><a href="https://www.pingquan.vip/?cat=6319" target="_blank" rel="noopener">本站 Sphinx 归档</a>：按分类继续看索引结构与查询解析。</li>
+</ul>
+<p><!--wap-refs--></p>
+<h2>参考资料</h2>
+<ul class="ref-list">
+<li><a href="https://www.pingquan.vip" target="_blank" rel="noopener nofollow">在 sphinxsearch.com 查看</a></li>
+</ul>
+<p><!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/sphinx-migration-chinese/" target="_blank" rel="noopener">版本迁移与中文搜索：从 0.9.9/Coreseek 到 2.x</a></li>
+<li><a href="https://www.pingquan.vip/sphinx-config-cheatsheet/" target="_blank" rel="noopener">配置参数速查：source、index 与 searchd</a></li>
+<li><a href="https://www.pingquan.vip/sphinx-deploy-monitor/" target="_blank" rel="noopener">生产部署与监控：进程、端口、日志与容量</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/sphinx-compression/），并保留本页链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/sphinx-compression/" title="1.4 压缩算法：Delta、VLB 与正排/倒排索引压缩" target="_blank" rel="external">https://www.pingquan.vip/sphinx-compression/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/62041/">/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/sphinx/62041/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自
+            <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+  </div>
+</main>
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by cofess base on pure.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+</body>
+</html>
