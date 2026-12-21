@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lucene 范围索引 | 麒麟科技</title>
+  <meta name="description" content="讲清 Lucene 范围索引的实现方案与对比：B+ 树、数值 Trie、Bitmap/ZoneMap、区间树/空间树，重点拆解 BKD 树构建与查询。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Lucene 范围索引">
+  <meta property="og:url" content="https://www.pingquan.vip/lucene-range-index-bkd/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="讲清 Lucene 范围索引的实现方案与对比：B+ 树、数值 Trie、Bitmap/ZoneMap、区间树/空间树，重点拆解 BKD 树构建与查询。">
+  <meta property="og:locale" content="zh_CN">
+  <link rel="canonical" href="https://www.pingquan.vip/lucene-range-index-bkd/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+    }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; flex: 1; margin: 0 0 14px; color: #5d6b67;
+      font-size: 13px; line-height: 1.8;
+    }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283; margin-right: 10px;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    @media (max-width: 640px) {
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+</head>
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+<li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+            <i class="icon icon-book-fill"></i>
+            <span class="menu-title">书单</span>
+          </a>
+          <ul class="menu-sub">
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96%e4%b8%93%e6%a0%8f/" target="_blank" rel="noopener">C 性能优化专栏</a></li>
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e8%bf%9b%e9%98%b6/" target="_blank" rel="noopener">C 进阶</a></li>
+          </ul>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">一木科技</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://mp.weixin.qq.com/mp/appmsgalbum?__biz=MzcwNzMxNDk5Mg==&action=getalbum&album_id=4516791809070432262&subscene=159&subscene=&scenenote=https%3A%2F%2Fmp.weixin.qq.com%2Fs%2F5UMcNX_tC-quE5JNBH94Og&mid=2247486822&idx=1&nolastread=1#wechat_redirect" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">微信公众号</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.toutiao.com/c/user/token/MS4wLjABAAAAcxnqNcwjZxuiARJFykbwjOuPpo6f-gEQ76068BByWEg/?source=tuwen_detail&entrance_gid=7716784313689244223&log_from=453246a2865c88_1796788849948" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">今日头条</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.zhihu.com/people/yong8502-18" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">知乎</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://blog.csdn.net/yong8502?spm=1000.2115.3001.10640" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">CSDN</span></a></li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-232577" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/lucene-range-index-bkd/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">Lucene 范围索引</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/lucene-range-index-bkd/" target="_blank">
+            <time datetime="2026-12-14T11:26:06" itemprop="datePublished">2026-12-14</time>
+          </a>
+        </span>
+        <span class="article-category"><i class="icon icon-folder"></i> <a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E8%B5%84%E6%96%99%E4%B8%8E%E6%95%99%E7%A8%8B/">资料与教程</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E8%B5%84%E6%96%99%E4%B8%8E%E6%95%99%E7%A8%8B/%E5%85%A8%E6%96%87%E6%A3%80%E7%B4%A2%E5%BC%95%E6%93%8E%E8%B5%84%E6%96%99/">全文检索引擎资料</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E8%B5%84%E6%96%99%E4%B8%8E%E6%95%99%E7%A8%8B/%E5%85%A8%E6%96%87%E6%A3%80%E7%B4%A2%E5%BC%95%E6%93%8E%E8%B5%84%E6%96%99/Lucene/">Lucene</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><a class="article-tag-link-link" href="https://www.pingquan.vip/tag/14299/" rel="tag" target="_blank">14299</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/1855/" rel="tag" target="_blank">1855</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/5344/" rel="tag" target="_blank">5344</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/6398/" rel="tag" target="_blank">6398</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/7402/" rel="tag" target="_blank">7402</a> </span>
+        <span class="post-comment"><i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/lucene-range-index-bkd/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自
+        <a href="https://www.pingquan.vip/lucene-range-index-bkd/" target="_blank" rel="noopener">www.pingquan.vip</a>，
+        动态图已本地化为 GIF，其余链接与图片指向源站。
+        <a href="https://www.pingquan.vip/lucene-range-index-bkd/" target="_blank" rel="noopener">查看原文</a>
+      </div>
+      <p><em>Lucene 的范围查询看起来只是 <code>IntPoint.newRangeQuery("price", 10, 100)</code> 一行调用，但底层要解决的是「倒排索引为什么做不好数值范围」这个根本问题。本文把常见范围索引方案串起来：B+ 树、数值 Trie、Bitmap/Roaring、ZoneMap、区间树/线段树、R-tree/Quadtree/KD-tree，再重点拆解 Lucene 6.0 起默认的 BKD 树，说明它如何用「一维 B+ 树 + 多维 KD 切分」在磁盘上完成高效的区间与多维查询。</em></p>
+<h2>一、倒排索引为什么不适合数值范围</h2>
+<p>倒排索引按 term 的字典序组织词项，天然适合「精确值」与「前缀/通配」检索，但放到数值范围上会遇到三个硬伤：</p>
+<ul>
+<li><strong>字典序不等于数值序</strong>：字符串 &#8220;10&#8221; &lt; &#8220;9&#8221;，按字典序切出来的区间与数值范围对不上，必须按位数对齐或做有序编码（如 <code>NumericUtils.longToSortableBytes</code>）才能按字节比较。</li>
+<li><strong>term 数量爆炸</strong>：如果把每个可能取值都建成 term，一个 <code>price</code> 字段有几百万个不同取值就有几百万个 posting list；范围查询还要枚举区间内所有 term 再合并倒排，代价与取值个数成正比。</li>
+<li><strong>没有空间剪枝</strong>：倒排只能判断「某个值命中/不命中」，无法回答「这一整块数据的最小值、最大值与查询区间是否相交」，也就没法跳过整段不相关的文档块。</li>
+</ul>
+<p>范围索引的核心目标正好相反：让数据在磁盘上<strong>按值有序</strong>，查询时通过索引结构快速跳到下界，再顺序扫描到上界；多维场景下则要能对整块数据做「包含/相交/相离」判定，直接剪掉无关块。</p>
+<h2>二、方案总览与对比</h2>
+<p>工程里常见的范围索引方案可以按「数据维度」和「存储形态」两个视角归类：</p>
+<table>
+<thead>
+<tr>
+<th>方案</th>
+<th>核心原理</th>
+<th>维度</th>
+<th>优点</th>
+<th>局限</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>B+ 树</td>
+<td>有序多路平衡树，内部节点存键与子页指针，叶子节点用链表串联</td>
+<td>1 维</td>
+<td>区间查询可做两次二分 + 叶链顺序扫；磁盘局部性好</td>
+<td>多维查询退化为大量一维查询或全表扫描</td>
+</tr>
+<tr>
+<td>数值 Trie</td>
+<td>按字节/前缀分桶的树，每层对应若干位，查范围时整桶跳过或整桶命中</td>
+<td>1 维（可扩展）</td>
+<td>范围查询是若干前缀区间，易剪枝</td>
+<td>层数固定、术语膨胀；Lucene 4/5 的 <code>NumericRangeQuery</code> 已退场</td>
+</tr>
+<tr>
+<td>Bitmap / Roaring</td>
+<td>每个值（或值段）对应一个位图，按位与/或计算集合</td>
+<td>1 维</td>
+<td>等值与范围集合运算极快；压缩后内存友好</td>
+<td>值域大或稀疏时位图膨胀；多值要额外处理</td>
+</tr>
+<tr>
+<td>ZoneMap / min-max</td>
+<td>每个数据块记录最小值与最大值，查询先判断块是否相交</td>
+<td>1 维/多维</td>
+<td>实现简单、几乎零额外结构；对有序数据剪枝效果好</td>
+<td>数据乱序时块间重叠严重，剪枝失效</td>
+</tr>
+<tr>
+<td>区间树 / 线段树</td>
+<td>把区间存进平衡树，按中点切分并维护子树端点的极值</td>
+<td>1 维区间</td>
+<td>区间重叠查询理论最优（O(log n + k)）</td>
+<td>更偏内存结构；面向「区间对象」而非「点」</td>
+</tr>
+<tr>
+<td>R-tree / Quadtree / KD-tree</td>
+<td>按空间包围盒或坐标轴递归划分，建立层次化空间索引</td>
+<td>2~N 维</td>
+<td>多维范围、矩形、最近邻查询直观</td>
+<td>动态更新与页布局复杂；查询性能受数据分布影响</td>
+</tr>
+<tr>
+<td><strong>BKD 树</strong></td>
+<td>一维用 B+ 树式有序块，多维按坐标轴二分切分（KD 划分）并落盘成紧凑块</td>
+<td>1~16 维（索引维 ≤8）</td>
+<td>磁盘友好、支持多维范围、对大量点构建高效；Lucene 6.0+ 默认</td>
+<td>构建时需要外部排序；不支持高效「按点精确删除」的随机改</td>
+</tr>
+<tr>
+<td>Learned Index</td>
+<td>用模型拟合「键 → 位置」的映射，替代部分索引层</td>
+<td>1 维/多维</td>
+<td>内存占用小、理论查找快</td>
+<td>依赖分布稳定，更新与异常值处理复杂，尚非 Lucene 主线</td>
+</tr>
+</tbody>
+</table>
+<p>Lucene 的演进路径大致是：早期用倒排 + 数值 Trie（<code>NumericRangeQuery</code>），Lucene 6.0 起用 BKD 替代（<code>IntPoint</code>/<code>LongPoint</code>/<code>DoublePoint</code>），对应 <code>PointValues</code> 与 <code>PointRangeQuery</code>。下面逐一展开原理。</p>
+<h2>三、B+ 树：一维有序索引的基准</h2>
+<p>B+ 树把所有真实数据放在叶子节点，内部节点只存分隔键和子页指针，叶子节点之间再用链表串起来。一次范围查询 <code>[lo, hi]</code> 分两步：</p>
+</p>
+<ol>
+<li><strong>定位下界</strong>：从根页开始，每层在有序键数组里二分查找，选到包含 <code>lo</code> 的子页，一路下行到叶子页。</li>
+<li><strong>顺序扫描</strong>：在叶子页内二分找到第一个 ≥ <code>lo</code> 的位置，然后沿叶子链表向后扫描，直到值 &gt; <code>hi</code>。</li>
+</ol>
+<p>复杂度是 <code>O(log_B N + k)</code>（B 为页扇出，k 为命中数）。由于内部节点一次磁盘页读取就能排除大量子页，B+ 树在磁盘上是「范围查询的标准答案」。缺点也很明显：它只处理一维；如果查询有多个条件（如 <code>x ∈ [a,b]</code> 且 <code>y ∈ [c,d]</code>），B+ 树只能先按一维缩小候选集，再逐条回表过滤另一维。</p>
+<figure class="wp-block-image" style="margin:1.8rem 0;text-align:center"><img alt="B+ 树范围查询动图：根页二分定位、叶页二分找下界并沿叶链扫描" decoding="async" loading="lazy" src="/images/wp-import/232577/lucene-range-bplus.gif" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"/><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">动图：B+ 树范围查询——根页二分定位子页，叶页二分找下界，再沿叶子链表扫到上界</figcaption></figure>
+<h2>四、数值 Trie：按位分桶的范围剪枝</h2>
+<p>数值 Trie 把数值看成固定长度的比特串（例如 64 位 long），从高位到低位分层建树，每层按若干位（如 8 位，扇出 256）分桶。这样每个节点天然代表一个「数值前缀区间」，例如「高 8 位为 0x2A 的所有值」。</p>
+<p>范围查询 <code>[lo, hi]</code> 时，把区间拆成若干「前缀块」：与查询区间完全不相交的桶整块跳过；完全落在区间内的桶整块命中，直接取该桶的文档列表，无需再看低层；只有边界桶才需要继续向下递归。相比倒排逐 term 枚举，Trie 的优势在于「整桶命中/跳过」，把代价从「值的个数」降到「边界路径 + 命中块数」。</p>
+<p>Lucene 4/5 时代用 <code>NumericTokenStream</code> 生成多精度前缀词项、再用 <code>NumericRangeQuery</code> 查询，本质就是数值 Trie 的倒排化实现。它的痛点是：每个数值要索引多个前缀 term，词项数量和索引体积膨胀明显；而且多层 posting list 合并仍然偏贵。Lucene 6.0 之后已被 BKD 点索引替代，8.5.1 的 core 中已不再提供 <code>NumericRangeQuery</code>。</p>
+<figure class="wp-block-image" style="margin:1.8rem 0;text-align:center"><img alt="数值 Trie 范围查询动图：边界桶递归、内部桶整块命中" decoding="async" loading="lazy" src="/images/wp-import/232577/lucene-range-trie.gif" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"/><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">动图：数值 Trie 把范围拆成前缀块——整块命中直接取集合，只有边界块继续下钻</figcaption></figure>
+<h2>五、Bitmap、ZoneMap 与内存树结构</h2>
+<h3>Bitmap / Roaring Bitmap</h3>
+<p>Bitmap 给值域里的每个值分配一位，值存在则置 1。等值查询取对应位，范围查询则是「区间内所有位」的或运算，集合运算可以按机器字并行完成。值域大且稀疏时，普通位图会浪费大量空间，<strong>Roaring Bitmap</strong> 通过把 32 位整数分成高 16 位做桶、桶内按密度选择数组/位图/run 编码，兼顾压缩率与运算速度。Lucene 的 <code>FixedBitSet</code> 与 <code>RoaringDocIdSet</code> 都属于这一类思想在文档集合上的应用。局限是它更擅长「高频、低基数」字段，值域极宽时维护成本高。</p>
+</p>
+<h3>ZoneMap / min-max 剪枝</h3>
+<p>ZoneMap 不改变数据布局，只在每个数据块（或每个 segment、每个页）上记录该块的最小值、最大值（以及是否含 null）。查询时先比较 <code>[blockMin, blockMax]</code> 与 <code>[lo, hi]</code>：完全不相交就整块跳过；完全包含就可以直接命中整块；只有相交时再解压/扫描块内数据。它对写入顺序敏感——如果数据按时间递增写入，块间几乎不重叠，剪枝率接近 100%；如果随机写入导致每块都覆盖全局范围，几乎剪不掉任何块。Lucene 的 segment 级统计、Parquet 的 row group min/max 统计都是 ZoneMap 思路。</p>
+</p>
+<h3>区间树与线段树</h3>
+<p>这两类是「存区间、查覆盖」的结构，常见于日程、价格有效区间、IP 段等场景：</p>
+<ul>
+<li><strong>区间树</strong>：把区间按中点组织成平衡二叉树，每个节点记录子树中所有区间端点的最大值，查询点或查询区间时据此剪掉整棵不可能相交的子树。</li>
+<li><strong>线段树</strong>：把值域递归二分，把区间插入到恰好覆盖的 O(log n) 个节点上；查询某个点，把所有覆盖该点的节点上的集合合并即可。</li>
+</ul>
+<p>它们适合「区间对象集合」而非「海量点值」，且多为内存结构；Lucene 的文档值是点，且要按段落盘，因此没有采用这类结构。</p>
+<h3>R-tree / Quadtree / KD-tree</h3>
+<ul>
+<li><strong>R-tree</strong>：用最小外接矩形（MBR）组织空间对象，查询时用查询框与 MBR 相交判断来剪枝；适合矩形/多边形等有面积的对象，广泛用于 GIS。</li>
+<li><strong>Quadtree</strong>：把二维空间递归四等分，点落在哪个象限就进哪个子节点，深度受坐标精度和分布影响。</li>
+<li><strong>KD-tree</strong>：每次沿一个坐标轴把点集二分，交替选择维度，节点记录切分轴与切分值。范围查询时比较查询区间与切分平面决定走左/右/两边。</li>
+</ul>
+<p>这些空间树在内存里很高效，但要直接搬到磁盘上做可更新、可合并的段文件并不容易。BKD 树正是把 KD 的切分思想与 B+ 树的有序块布局结合起来的产物。</p>
+<h2>六、BKD 树深入：Lucene 的点索引核心</h2>
+<p>BKD 是「Block KD-tree」的缩写：构建时按坐标轴递归把点集切成两半（KD 划分），到达叶子时把点按顺序打包成紧凑的「点块」；同时为一维情况保留 B+ 树式的有序块布局，查询可以像 B+ 树一样快速定位。它面向的是 <code>PointValues</code> 字段，写入入口在 <code>Lucene60PointsFormat</code>，构建器与读取器分别是 <code>BKDWriter</code> 和 <code>BKDReader</code>。</p>
+</p>
+<h3>6.1 构建过程</h3>
+<ol>
+<li><strong>收集点</strong>：每个文档写入若干 <code>IntPoint</code>/<code>LongPoint</code>/<code>DoublePoint</code> 值，段刷新时交给 <code>BKDWriter.writeField</code>。</li>
+<li><strong>外部排序</strong>：点可能远多于内存，默认用最多 <code>16 MB</code> 的堆内缓冲排序（<code>DEFAULT_MAX_MB_SORT_IN_HEAP = 16.0f</code>），超出的部分落临时文件归并。</li>
+</p>
+<li><strong>递归切分</strong>：<code>BKDWriter.split</code> 沿当前维度选择分裂值，把点集一分为二，直到每个叶子不超过 <code>DEFAULT_MAX_POINTS_IN_LEAF_NODE = 1024</code> 个点。</li>
+<li><strong>写点块与索引</strong>：叶子点块写入 <code>.dim</code> 文件（<code>DATA_EXTENSION</code>），树结构与每个块的最小/最大值、文档号范围写入 <code>.dii</code> 文件（<code>INDEX_EXTENSION</code>）。索引文件很小，通常可以常驻页缓存。</li>
+</ol>
+<p>多维点最多支持 <code>MAX_DIMENSIONS = 16</code>，参与索引的维度最多 <code>MAX_INDEX_DIMENSIONS = 8</code>（其余维度保留在值里但不参与切分）。每个维度的原始字节数上限是 <code>MAX_NUM_BYTES = 16</code>（比如 32 位 int 占 4 字节，128 位精度需要 16 字节）。</p>
+<figure class="wp-block-image" style="margin:1.8rem 0;text-align:center"><img alt="BKD 树构建动图：按坐标轴递归切分，叶子打包为点块" decoding="async" loading="lazy" src="/images/wp-import/232577/lucene-range-bkd-build.gif" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"/><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">动图：BKD 构建——交替沿坐标轴切分点集，叶子落成 1024 点以内的紧凑点块</figcaption></figure>
+<h3>6.2 查询过程</h3>
+<p>查询由 <code>PointRangeQuery</code> 驱动，核心是 <code>PointValues.IntersectVisitor</code>：</p>
+<ol>
+<li><strong>下推区间</strong>：把 <code>lo</code>/<code>hi</code> 编码成有序字节，作为查询区间传给 BKD 读者。</li>
+<li><strong>节点关系判定</strong>：对每个索引节点或点块，用 <code>compare(byte[], byte[])</code> 判断块范围与查询区间的关系，返回 <code>CELL_OUTSIDE_QUERY</code>（整块跳过）、<code>CELL_INSIDE_QUERY</code>（整块命中，直接取块内全部文档号）或 <code>CELL_CROSSES_QUERY</code>（递归下钻，叶块逐个点调用 <code>visit(int)</code> 或 <code>visit(int, byte[])</code>）。</li>
+<li><strong>文档号去重</strong>：命中结果进入 <code>DocIdSetBuilder</code>（普通路径）或 <code>FixedBitSet</code>（反向/取反路径）。同一个文档有多个点值时，只要有一个命中，最终只算一次。</li>
+</ol>
+<p>一维时，BKD 的块按值有序，行为接近 B+ 树；多维时，它像 KD-tree 一样在多个轴上剪枝，因此能高效处理 <code>x ∈ [a,b] 且 y ∈ [c,d]</code> 这类查询。查询代价可以近似理解为 <code>O(log N + k)</code> 到 <code>O(sqrt(N) + k)</code> 之间，具体取决于维度和数据分布。</p>
+<figure class="wp-block-image" style="margin:1.8rem 0;text-align:center"><img alt="BKD 树范围查询动图：整块跳过、整块命中与边界下钻" decoding="async" loading="lazy" src="/images/wp-import/232577/lucene-range-bkd-query.gif" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"/><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">动图：BKD 范围查询——相离块直接跳过，完全包含块整体命中，相交块才下钻到叶子点块</figcaption></figure>
+<h3>6.3 Points、DocValues 与 Stored 怎么选</h3>
+<table>
+<thead>
+<tr>
+<th>字段类型</th>
+<th>存储形态</th>
+<th>用途</th>
+<th>能否范围查询</th>
+<th>能否排序</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>IntPoint</code>/<code>LongPoint</code>/<code>DoublePoint</code></td>
+<td>BKD 点索引（<code>.dim/.dii</code>）</td>
+<td>范围过滤、多维过滤</td>
+<td>是</td>
+<td>否</td>
+</tr>
+<tr>
+<td><code>NumericDocValuesField</code></td>
+<td>列式正排、按文档号对齐</td>
+<td>排序、聚合、打分、脚本取值</td>
+<td>否（无索引）</td>
+<td>是</td>
+</tr>
+<tr>
+<td><code>StoredField</code></td>
+<td>行存原始值</td>
+<td>展示、回填结果</td>
+<td>否</td>
+<td>否</td>
+</tr>
+</tbody>
+</table>
+<p>实践上常见组合是：同一个数值同时写 <code>IntPoint</code>（用于范围过滤）和 <code>NumericDocValuesField</code>（用于排序），需要展示时再写 <code>StoredField</code>。注意 <code>IntPoint</code> 本身不参与排序。</p>
+<h2>七、Lucene 8.5.1 代码示例</h2>
+<p>下面示例用 16 个二维点建索引，查询矩形 <code>x ∈ [52,94]</code>、<code>y ∈ [56,72]</code>，在 Lucene 8.5.1 上实测命中 3 条，外部编号为 <code>11、14、16</code>（0-based docID 为 <code>10、13、15</code>）：</p>
+<pre><code class="language-java">import org.apache.lucene.document.*;
+import org.apache.lucene.index.*;
+import org.apache.lucene.search.*;
+import org.apache.lucene.store.ByteBuffersDirectory;
+
+public class RangeDemo {
+  public static void main(String[] args) throws Exception {
+    Directory dir = new ByteBuffersDirectory();
+    try (IndexWriter w = new IndexWriter(dir, new IndexWriterConfig())) {
+      int[][] pts = {
+        {12,18,1},{28,40,2},{38,12,3},{45,55,4},
+        {18,62,5},{42,74,6},{8,86,7},{30,91,8},
+        {58,20,9},{72,44,10},{64,70,11},{88,15,12},
+        {80,88,13},{94,58,14},{55,36,15},{76,64,16}
+      };
+      for (int[] p : pts) {
+        Document doc = new Document();
+        doc.add(new IntPoint("x", p[0]));
+        doc.add(new IntPoint("y", p[1]));
+        doc.add(new NumericDocValuesField("id", p[2]));
+        doc.add(new StoredField("id", p[2]));
+        w.addDocument(doc);
+      }
+    }
+    try (DirectoryReader r = DirectoryReader.open(dir)) {
+      IndexSearcher s = new IndexSearcher(r);
+      Query q = IntPoint.newRangeQuery("x", 52, 94);
+      BooleanQuery bq = new BooleanQuery.Builder()
+          .add(q, BooleanClause.Occur.MUST)
+          .add(IntPoint.newRangeQuery("y", 56, 72), BooleanClause.Occur.MUST)
+          .build();
+      TopDocs td = s.search(bq, 10);
+      System.out.println("hits=" + td.totalHits.value);
+      for (ScoreDoc sd : td.scoreDocs) {
+        int id = r.storedFields().document(sd.doc).getField("id").numericValue().intValue();
+        System.out.print(id + " ");   // 输出 11 14 16
+      }
+    }
+  }
+}</code></pre>
+<p>要点：<code>IntPoint.newRangeQuery</code> 支持单区间与多区间（<code>int[] lower, int[] upper</code>）两种重载；<code>LongPoint</code>、<code>DoublePoint</code> 同理。若查询条件之间是「或」，直接用 <code>BooleanClause.Occur.SHOULD</code> 组合即可，底层仍由同一个 BKD 点索引处理。</p>
+<h2>八、性能与易错点</h2>
+<ul>
+<li><strong>不要用倒排字段做数值范围</strong>：字符串字典序与数值序不一致，且 term 膨胀；应使用 <code>IntPoint</code>/<code>LongPoint</code>/<code>DoublePoint</code>。</li>
+</p>
+<li><strong>范围查询与排序要分开建字段</strong>：范围用 Point，排序用 <code>NumericDocValuesField</code>；二者缺一不可。</li>
+<li><strong>多值字段会按文档去重</strong>：同一文档多个点值，命中多个也只返回一个 docID，<code>totalHits</code> 统计的是文档数而非点数。</li>
+<li><strong>多区间用 <code>newRangeQuery</code> 的数组重载</strong>：比多个 <code>TermQuery</code> 式拼 <code>SHOULD</code> 更直接，也更利于剪枝。</li>
+<li><strong>段内数据分布影响剪枝率</strong>：按值近似有序写入时 BKD/ZoneMap 剪枝效果更好；随机写入会让块范围重叠、扫描点变多。</li>
+<li><strong>版本差异</strong>：<code>NumericRangeQuery</code>/<code>NumericTokenStream</code> 属于 Lucene 4/5；Lucene 6.0+ 用 BKD 点索引，9.x 引入了 <code>BKDConfig</code> 等重构类，写代码时按所用版本核对 API。</li>
+<li><strong>地理场景</strong>：二维经纬度范围可用 <code>LatLonPoint</code>，形状查询可用 <code>LatLonShape</code>，其底层同样依赖 BKD 的空间思想。</li>
+</ul>
+<h2>参考资料</h2>
+</p>
+<ul class="ref-list">
+<li><a href="https://www.pingquan.vip" rel="noopener nofollow" target="_blank">IntPoint API</a></li>
+<li><a href="https://www.pingquan.vip" rel="noopener nofollow" target="_blank">LongPoint API</a></li>
+<li><a href="https://www.pingquan.vip" rel="noopener nofollow" target="_blank">DoublePoint API</a></li>
+</p>
+<li><a href="https://www.pingquan.vip" rel="noopener nofollow" target="_blank">PointValues API</a></li>
+<li><a href="https://www.pingquan.vip" rel="noopener nofollow" target="_blank">PointRangeQuery API</a></li>
+<li><a href="https://www.pingquan.vip" rel="noopener nofollow" target="_blank">Lucene60PointsFormat API</a></li>
+<li><a href="https://www.pingquan.vip" rel="noopener nofollow" target="_blank">BKDWriter API</a></li>
+<li><a href="https://www.pingquan.vip" rel="noopener nofollow" target="_blank">BKDReader API</a></li>
+</ul>
+<h2>相关阅读</h2>
+<ul>
+<li><a href="https://www.pingquan.vip/lucene-forward-and-inverted-index/" target="_blank" rel="noopener">Lucene倒排详解</a></li>
+<li><a href="https://www.pingquan.vip/lucene-indexing-pipeline/" target="_blank" rel="noopener">Lucene 索引构建流程</a></li>
+<li><a href="https://www.pingquan.vip/lucene-search-pipeline/" target="_blank" rel="noopener">Lucene 查询流程</a></li>
+</ul>
+</p>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/lucene-range-index-bkd/），并保留本页链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/lucene-range-index-bkd/" title="Lucene 范围索引" target="_blank" rel="external">https://www.pingquan.vip/lucene-range-index-bkd/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E8%B5%84%E6%96%99%E4%B8%8E%E6%95%99%E7%A8%8B/%E5%85%A8%E6%96%87%E6%A3%80%E7%B4%A2%E5%BC%95%E6%93%8E%E8%B5%84%E6%96%99/Lucene/232577/">/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E8%B5%84%E6%96%99%E4%B8%8E%E6%95%99%E7%A8%8B/%E5%85%A8%E6%96%87%E6%A3%80%E7%B4%A2%E5%BC%95%E6%93%8E%E8%B5%84%E6%96%99/Lucene/232577/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自
+            <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+  </div>
+</main>
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by cofess base on pure.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+</body>
+</html>

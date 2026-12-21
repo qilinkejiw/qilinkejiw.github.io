@@ -1,0 +1,2001 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lucene fst算法详解 | 麒麟科技</title>
+  <meta name="description" content="fst工具 FST Builder 输入词条，生成最小 FS…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Lucene fst算法详解">
+  <meta property="og:url" content="https://www.pingquan.vip/fst%e7%ae%97%e6%b3%95%e8%af%a6%e8%a7%a3/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="fst工具 FST Builder 输入词条，生成最小 FS…">
+  <meta property="og:locale" content="zh_CN">
+  <link rel="canonical" href="https://www.pingquan.vip/fst%e7%ae%97%e6%b3%95%e8%af%a6%e8%a7%a3/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+    }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; flex: 1; margin: 0 0 14px; color: #5d6b67;
+      font-size: 13px; line-height: 1.8;
+    }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283; margin-right: 10px;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    @media (max-width: 640px) {
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+</head>
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+<li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+            <i class="icon icon-book-fill"></i>
+            <span class="menu-title">书单</span>
+          </a>
+          <ul class="menu-sub">
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96%e4%b8%93%e6%a0%8f/" target="_blank" rel="noopener">C 性能优化专栏</a></li>
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e8%bf%9b%e9%98%b6/" target="_blank" rel="noopener">C 进阶</a></li>
+          </ul>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">一木科技</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://mp.weixin.qq.com/mp/appmsgalbum?__biz=MzcwNzMxNDk5Mg==&action=getalbum&album_id=4516791809070432262&subscene=159&subscene=&scenenote=https%3A%2F%2Fmp.weixin.qq.com%2Fs%2F5UMcNX_tC-quE5JNBH94Og&mid=2247486822&idx=1&nolastread=1#wechat_redirect" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">微信公众号</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.toutiao.com/c/user/token/MS4wLjABAAAAcxnqNcwjZxuiARJFykbwjOuPpo6f-gEQ76068BByWEg/?source=tuwen_detail&entrance_gid=7716784313689244223&log_from=453246a2865c88_1796788849948" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">今日头条</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.zhihu.com/people/yong8502-18" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">知乎</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://blog.csdn.net/yong8502?spm=1000.2115.3001.10640" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">CSDN</span></a></li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-232732" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/fst%e7%ae%97%e6%b3%95%e8%af%a6%e8%a7%a3/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">Lucene fst算法详解</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/fst%e7%ae%97%e6%b3%95%e8%af%a6%e8%a7%a3/" target="_blank">
+            <time datetime="2026-12-16T12:58:20" itemprop="datePublished">2026-12-16</time>
+          </a>
+        </span>
+        <span class="article-category"><i class="icon icon-folder"></i> <a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E8%B5%84%E6%96%99%E4%B8%8E%E6%95%99%E7%A8%8B/">资料与教程</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E8%B5%84%E6%96%99%E4%B8%8E%E6%95%99%E7%A8%8B/%E5%85%A8%E6%96%87%E6%A3%80%E7%B4%A2%E5%BC%95%E6%93%8E%E8%B5%84%E6%96%99/">全文检索引擎资料</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E8%B5%84%E6%96%99%E4%B8%8E%E6%95%99%E7%A8%8B/%E5%85%A8%E6%96%87%E6%A3%80%E7%B4%A2%E5%BC%95%E6%93%8E%E8%B5%84%E6%96%99/Lucene/">Lucene</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i></span>
+        <span class="post-comment"><i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/fst%e7%ae%97%e6%b3%95%e8%af%a6%e8%a7%a3/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自
+        <a href="https://www.pingquan.vip/fst%e7%ae%97%e6%b3%95%e8%af%a6%e8%a7%a3/" target="_blank" rel="noopener">www.pingquan.vip</a>，
+        动态图已本地化为 GIF，其余链接与图片指向源站。
+        <a href="https://www.pingquan.vip/fst%e7%ae%97%e6%b3%95%e8%af%a6%e8%a7%a3/" target="_blank" rel="noopener">查看原文</a>
+      </div>
+      <h2 class="wp-block-heading">fst工具</h2>
+<style>
+#fst-tool{--fst-accent:#2563eb;--fst-border:#dbe4f0;--fst-ink:#0f172a;--fst-muted:#64748b;margin:0 0 1.6em;color:var(--fst-ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;line-height:1.55}
+#fst-tool,#fst-tool *,#fst-tool *::before,#fst-tool *::after{box-sizing:border-box}
+#fst-tool [hidden]{display:none!important}
+#fst-tool[data-mode="num"]{--fst-accent:#2563eb}
+#fst-tool[data-mode="str"]{--fst-accent:#7c3aed}
+#fst-tool[data-mode="fsa"]{--fst-accent:#0f766e}
+#fst-tool .fst-card{border:1px solid var(--fst-border);border-radius:16px;padding:14px;background:linear-gradient(180deg,#f8fbff 0,#fff 150px);box-shadow:0 10px 28px rgba(15,23,42,.06)}
+#fst-tool .fst-grid{display:grid;grid-template-columns:minmax(250px,.72fr) minmax(0,1.28fr);gap:14px}
+#fst-tool .fst-panel{min-width:0}
+#fst-tool .fst-kicker{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--fst-accent);margin-bottom:2px}
+#fst-tool .fst-title{font-size:14px;font-weight:750;color:#0f172a;margin-bottom:9px}
+#fst-tool .fst-label{display:block;font-size:12px;font-weight:700;color:#475569;margin-bottom:5px}
+#fst-tool #fst-input{display:block;width:100%;min-height:176px;resize:vertical;padding:10px 11px;border:1px solid #cbd5e1;border-radius:12px;background:#f8fafc;color:#0f172a;font:13px/1.65 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;outline:none;box-shadow:none}
+#fst-tool #fst-input::placeholder{color:#94a3b8}
+#fst-tool #fst-input:focus{border-color:var(--fst-accent);background:#fff;box-shadow:0 0 0 3px rgba(37,99,235,.13)}
+#fst-tool .fst-help{font-size:12px;line-height:1.65;color:var(--fst-muted);margin-top:7px}
+#fst-tool .fst-help code{padding:1px 4px;border-radius:4px;background:#eef2f7;color:#334155;font:11px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+#fst-tool .fst-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+#fst-tool .fst-btn{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:center;border:1px solid #cbd5e1;border-radius:9px;background:#fff;color:#1e293b;padding:7px 11px;font:inherit;font-size:12px;font-weight:700;line-height:1.25;cursor:pointer;box-shadow:none;transition:border-color .15s,color .15s,background .15s,box-shadow .15s}
+#fst-tool .fst-btn:hover{border-color:var(--fst-accent);color:var(--fst-accent);background:#fff}
+#fst-tool .fst-btn:focus-visible{outline:2px solid var(--fst-accent);outline-offset:2px}
+#fst-tool .fst-btn:disabled{opacity:.45;cursor:not-allowed}
+#fst-tool .fst-btn-primary{background:var(--fst-accent);border-color:var(--fst-accent);color:#fff}
+#fst-tool .fst-btn-primary:hover{background:var(--fst-accent);color:#fff;filter:brightness(.95)}
+#fst-tool .fst-btn-ghost{border-color:transparent;background:transparent;color:#64748b}
+#fst-tool .fst-msg{margin-top:9px;padding:8px 10px;border:1px solid #fecaca;border-radius:9px;background:#fef2f2;color:#991b1b;font-size:12px;line-height:1.55}
+#fst-tool .fst-metrics{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+#fst-tool .fst-metric{display:inline-flex;align-items:baseline;gap:5px;border:1px solid #e2e8f0;border-radius:999px;background:#f8fafc;padding:4px 9px;color:#64748b;font-size:11px;white-space:nowrap}
+#fst-tool .fst-metric b{color:#0f172a;font-size:12px;font-weight:800}
+#fst-tool .fst-mode-note{min-height:20px;margin-bottom:8px;color:#64748b;font-size:12px;line-height:1.55}
+#fst-tool .fst-graph-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px}
+#fst-tool .fst-graph-hint{color:#94a3b8;font-size:11px}
+#fst-tool .fst-zoom{display:flex;align-items:center;gap:5px}
+#fst-tool .fst-zoom .fst-btn{width:28px;height:28px;padding:0;font-size:16px;line-height:1}
+#fst-tool .fst-zoom .fst-zoom-fit{width:auto;padding:0 8px;font-size:11px}
+#fst-tool .fst-zoom-label{min-width:42px;text-align:center;color:#64748b;font-size:11px;font-variant-numeric:tabular-nums}
+#fst-tool .fst-graph-host{position:relative;height:clamp(440px,62vh,720px);overflow:auto;border:1px solid var(--fst-border);border-radius:12px;background-color:#fbfdff;background-image:radial-gradient(#e2e8f0 1px,transparent 1px);background-size:18px 18px;background-attachment:local;overscroll-behavior:contain;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;transition:opacity .15s}
+#fst-tool .fst-graph-host.is-panning{cursor:grabbing}
+#fst-tool .fst-graph-host[aria-busy="true"]{opacity:.72}
+#fst-tool .fst-empty{display:flex;height:100%;align-items:center;justify-content:center;text-align:center;padding:26px;color:#94a3b8;font-size:13px;line-height:1.7}
+#fst-tool .fst-svg{display:block;margin:0 auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-user-drag:none}
+#fst-tool .fst-svg text{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;user-select:none}
+#fst-tool .fst-edge-path{fill:none;stroke:var(--fst-accent);stroke-width:1.8;opacity:.72}
+#fst-tool .fst-edge-label{font-size:12px;font-weight:700;fill:#334155;stroke:#fbfdff;stroke-width:5px;stroke-linejoin:round;paint-order:stroke;text-anchor:middle}
+#fst-tool .fst-node-circle{fill:#fff;stroke:#64748b;stroke-width:2}
+#fst-tool .fst-node.is-root .fst-node-circle{fill:#eff6ff;stroke:var(--fst-accent);stroke-width:3}
+#fst-tool .fst-node-inner{fill:none;stroke:#0f172a;stroke-width:1.5}
+#fst-tool .fst-node-label{font-size:11px;font-weight:800;fill:#334155;text-anchor:middle;dominant-baseline:central}
+#fst-tool .fst-final-out{font-size:11px;font-weight:800;fill:#b45309;text-anchor:middle}
+#fst-tool .fst-legend{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:8px;color:#64748b;font-size:11px;line-height:1.5}
+#fst-tool .fst-legend span{display:inline-flex;align-items:center;gap:5px}
+#fst-tool .fst-key{display:inline-block;width:10px;height:10px;border-radius:50%;border:2px solid #64748b;background:#fff}
+#fst-tool .fst-key.is-final{border:2px solid #0f172a;box-shadow:inset 0 0 0 2px #fff,inset 0 0 0 4px #0f172a}
+#fst-tool .fst-key.is-line{width:18px;height:0;border:0;border-top:2px solid var(--fst-accent);border-radius:0}
+@media (max-width:860px){#fst-tool .fst-grid{grid-template-columns:1fr}#fst-tool .fst-graph-host{height:clamp(360px,60vh,560px)}}
+</style>
+<div id="fst-tool" class="fst-tool">
+<div class="fst-card">
+<div class="fst-grid">
+<section class="fst-panel fst-input-panel" aria-label="FST 输入">
+<div class="fst-kicker">FST Builder</div>
+<div class="fst-title">输入词条，生成最小 FST 状态图</div>
+<p>        <label class="fst-label" for="fst-input">词条列表（每行、空格或逗号分隔）</label><br />
+        <textarea id="fst-input" spellcheck="false" autocomplete="off" placeholder="例如：&#10;apple/苹果&#10;book/书&#10;cat/猫&#10;&#10;逗号分隔：mmap/1,map/3,nmap/5"></textarea></p>
+<div class="fst-help">写法：<code>输入/输出</code>；不写 <code>/输出</code> 时按 FSA 识别；输出全为非负整数时按数值相加，否则按字符串拼接。</div>
+<div class="fst-actions">
+          <button type="button" class="fst-btn fst-btn-primary" id="fst-build">生成 FST</button><br />
+          <button type="button" class="fst-btn" id="fst-sample-num">数值示例</button><br />
+          <button type="button" class="fst-btn" id="fst-sample-str">字符串示例</button><br />
+          <button type="button" class="fst-btn fst-btn-ghost" id="fst-clear">清空</button>
+        </div>
+<div class="fst-msg" id="fst-msg" role="alert" aria-live="assertive" hidden></div>
+</section>
+<section class="fst-panel fst-result-panel" aria-label="FST 生成结果">
+<div class="fst-metrics" id="fst-metrics" aria-live="polite" hidden>
+          <span class="fst-metric">模式 <b id="fst-m-mode">&#8211;</b></span><br />
+          <span class="fst-metric">词条 <b id="fst-m-terms">0</b></span><br />
+          <span class="fst-metric">状态 <b id="fst-m-states">0</b></span><br />
+          <span class="fst-metric">转移 <b id="fst-m-edges">0</b></span><br />
+          <span class="fst-metric">最大深度 <b id="fst-m-depth">0</b></span>
+        </div>
+<div class="fst-mode-note" id="fst-mode-note">输入词条后点击“生成 FST”，将在这里显示状态图。</div>
+<div class="fst-graph-toolbar">
+          <span class="fst-graph-hint" id="fst-graph-hint">按住拖动查看状态图</span></p>
+<div class="fst-zoom">
+            <button type="button" class="fst-btn" id="fst-zoom-out" aria-label="缩小" disabled>−</button><br />
+            <span class="fst-zoom-label" id="fst-zoom-label">100%</span><br />
+            <button type="button" class="fst-btn" id="fst-zoom-in" aria-label="放大" disabled>+</button><br />
+            <button type="button" class="fst-btn fst-zoom-fit" id="fst-zoom-fit" disabled>适应</button>
+          </div>
+</p></div>
+<div class="fst-graph-host" id="fst-graph-host">
+<div class="fst-empty" id="fst-empty">尚未生成状态图<br />输入词条后点击“生成 FST”</div>
+</p></div>
+<div class="fst-legend">
+          <span><i class="fst-key"></i>状态</span><br />
+          <span><i class="fst-key is-final"></i>终态</span><br />
+          <span><i class="fst-key is-line"></i>转移</span><br />
+          <span>边标签：<code>输入 / 输出</code>；未标输出按 0 或空串处理</span><br />
+          <span>最小化：合并等价后缀状态，公共输出前推到入边</span>
+        </div>
+</section></div>
+</p></div>
+</div>
+<p><script>
+(function () {
+  'use strict';</p>
+<p>  var tool = document.getElementById('fst-tool');
+  if (!tool) return;</p>
+<p>  var NS = 'http://www.w3.org/2000/svg';
+  var input = document.getElementById('fst-input');
+  var msg = document.getElementById('fst-msg');
+  var metrics = document.getElementById('fst-metrics');
+  var modeNote = document.getElementById('fst-mode-note');
+  var graphHost = document.getElementById('fst-graph-host');
+  var empty = document.getElementById('fst-empty');
+  var hint = document.getElementById('fst-graph-hint');
+  var zoomOut = document.getElementById('fst-zoom-out');
+  var zoomIn = document.getElementById('fst-zoom-in');
+  var zoomFit = document.getElementById('fst-zoom-fit');
+  var zoomLabel = document.getElementById('fst-zoom-label');</p>
+<p>  var MAX_TERMS = 400;
+  var MAX_KEY_CHARS = 120;
+  var MAX_STATES = 2400;
+  var current = null;
+  var zoom = 1;
+  var renderSeq = 0;
+  var pan = null;</p>
+<p>  var MODE_NAMES = { fsa: 'FSA', num: '数值 FST', str: '字符串 FST' };
+  var MODE_NOTES = {
+    fsa: 'FSA 模式：词条均未提供输出，只识别输入键；接受状态即终态。',
+    num: '数值 FST：输出均为非负整数；沿路径把边输出与终态值相加。',
+    str: '字符串 FST：沿路径拼接边输出与终态值；未写 /输出 的词条按空串处理。'
+  };</p>
+<p>  function fail(text) {
+    msg.textContent = text;
+    msg.hidden = false;
+  }</p>
+<p>  function clearFail() {
+    msg.textContent = '';
+    msg.hidden = true;
+  }</p>
+<p>  function cmpChar(a, b) {
+    var ca = a.codePointAt(0);
+    var cb = b.codePointAt(0);
+    if (ca !== cb) return ca - cb;
+    return a < b ? -1 : (a > b ? 1 : 0);
+  }</p>
+<p>  function lcp(a, b) {
+    var aa = Array.from(a);
+    var bb = Array.from(b);
+    var i = 0;
+    while (i < aa.length) {
+      if (i >= bb.length || aa[i] !== bb[i]) break;
+      i++;
+    }
+    return aa.slice(0, i).join('');
+  }</p>
+<p>  function parseInput(raw) {
+    var tokens = [];
+    raw.split(/\r?\n/).forEach(function (line) {
+      var s = line.trim();
+      if (!s || s.charAt(0) === '#') return;
+      s.split(/[\s,，;；]+/).forEach(function (tok) { if (tok) tokens.push(tok); });
+    });
+    if (!tokens.length) {
+      throw new Error('请输入至少一个词条，例如 apple/苹果 或 mop/0。');
+    }
+    if (tokens.length > MAX_TERMS) {
+      throw new Error('词条超过 ' + MAX_TERMS + ' 个，请分批生成以免图形过大。');
+    }</p>
+<p>    var seen = new Map();
+    var entries = [];
+    var anyOutput = false;
+    var allHaveOutput = true;
+    var allNumeric = true;</p>
+<p>    tokens.forEach(function (tok) {
+      var slash = tok.indexOf('/');
+      var key = slash >= 0 ? tok.slice(0, slash) : tok;
+      var out = slash >= 0 ? tok.slice(slash + 1) : null;
+      if (!key) throw new Error('存在空键：' + tok);
+      var chars = Array.from(key);
+      if (chars.length > MAX_KEY_CHARS) {
+        throw new Error('词条过长（超过 ' + MAX_KEY_CHARS + ' 个字符）：' + key);
+      }
+      if (out !== null) {
+        anyOutput = true;
+        if (!/^\d+$/.test(out)) allNumeric = false;
+      } else {
+        allHaveOutput = false;
+        allNumeric = false;
+      }
+      var check = out === null ? '\u0000' : 'v:' + out;
+      if (seen.has(key)) {
+        if (seen.get(key) !== check) {
+          throw new Error('词条重复且输出不同：' + key);
+        }
+        return;
+      }
+      seen.set(key, check);
+      entries.push({ key: key, chars: chars, out: out });
+    });</p>
+<p>    var mode = !anyOutput ? 'fsa' : (allHaveOutput ? (allNumeric ? 'num' : 'str') : 'str');
+    entries.forEach(function (entry) {
+      if (mode === 'fsa' || entry.out === null) entry.value = null;
+      else if (mode === 'num') entry.value = BigInt(entry.out);
+      else entry.value = entry.out;
+    });
+    return { entries: entries, mode: mode };
+  }</p>
+<p>  function buildFst(raw) {
+    var parsed = parseInput(raw);
+    var mode = parsed.mode;
+    var root = { children: new Map(), final: false, out: null, common: null };</p>
+<p>    parsed.entries.forEach(function (entry) {
+      var node = root;
+      entry.chars.forEach(function (ch) {
+        if (!node.children.has(ch)) {
+          node.children.set(ch, { children: new Map(), final: false, out: null, common: null });
+        }
+        node = node.children.get(ch);
+      });
+      node.final = true;
+      if (mode !== 'fsa') node.out = entry.value;
+    });</p>
+<p>    function combine(a, b) {
+      if (a === null) return b;
+      if (b === null) return a;
+      if (mode === 'num') return a < b ? a : b;
+      return lcp(a, b);
+    }
+
+    function computeCommon(node) {
+      var val = node.final ? (mode === 'fsa' ? null : node.out) : null;
+      node.children.forEach(function (child) {
+        val = combine(val, computeCommon(child));
+      });
+      node.common = val;
+      return val;
+    }
+    computeCommon(root);
+
+    function strip(value, common) {
+      if (mode === 'fsa' || value === null || common === null) return value;
+      if (mode === 'num') return value - common;
+      return common ? (value.indexOf(common) === 0 ? value.slice(common.length) : value) : value;
+    }
+
+    function materialize(node, isRoot) {
+      var finalOut = node.final ? (mode === 'fsa' ? null : (isRoot ? node.out : strip(node.out, node.common))) : null;
+      var identity = mode === 'num' ? BigInt(0) : '';
+      var baseCommon = isRoot ? identity : node.common;
+      var children = [];
+      node.children.forEach(function (child, ch) {
+        children.push({
+          ch: ch,
+          out: mode === 'fsa' ? null : strip(child.common, baseCommon),
+          child: materialize(child, false)
+        });
+      });
+      children.sort(function (a, b) { return cmpChar(a.ch, b.ch); });
+      return { final: node.final, finalOut: finalOut, children: children };
+    }
+    var pushed = materialize(root, true);
+
+    var cache = new Map();
+    function normalize(node) {
+      var edges = node.children.map(function (child) {
+        var target = normalize(child.child);
+        return { ch: child.ch, out: child.out, target: target };
+      });
+      var finalKey = node.final ? '1:' + (mode === 'fsa' ? '' : String(node.finalOut)) : '0';
+      var signature = mode + '|' + finalKey + '|' + edges.map(function (edge) {
+        var outKey = mode === 'fsa' ? '' : String(edge.out);
+        return edge.ch + '>' + outKey + '>' + edge.target.signature;
+      }).join('\u0001');
+      if (cache.has(signature)) return cache.get(signature);
+      var state = {
+        signature: signature,
+        final: node.final,
+        finalOut: node.finalOut,
+        edges: edges.map(function (edge) {
+          return { ch: edge.ch, out: edge.out, to: edge.target };
+        })
+      };
+      cache.set(signature, state);
+      return state;
+    }
+    var normalizedRoot = normalize(pushed);</p>
+<p>    var idMap = new Map();
+    var ordered = [];
+    function visit(state) {
+      if (idMap.has(state)) return idMap.get(state);
+      var id = ordered.length;
+      idMap.set(state, id);
+      ordered.push(state);
+      state.edges.forEach(function (edge) { visit(edge.to); });
+      return id;
+    }
+    visit(normalizedRoot);</p>
+<p>    if (ordered.length > MAX_STATES) {
+      throw new Error('生成的状态数超过 ' + MAX_STATES + '，请减少词条后重试。');
+    }</p>
+<p>    var states = ordered.map(function (state, i) {
+      return {
+        id: i,
+        final: state.final,
+        finalOut: state.finalOut,
+        edges: state.edges.map(function (edge) {
+          return { ch: edge.ch, out: edge.out, to: idMap.get(edge.to) };
+        })
+      };
+    });</p>
+<p>    var edgeCount = 0;
+    states.forEach(function (state) { edgeCount += state.edges.length; });
+    return {
+      mode: mode,
+      terms: parsed.entries.length,
+      states: states,
+      edgeCount: edgeCount
+    };
+  }</p>
+<p>  function svgEl(tag, attrs) {
+    var el = document.createElementNS(NS, tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (key) { el.setAttribute(key, attrs[key]); });
+    }
+    return el;
+  }</p>
+<p>  function shortText(value, maxChars) {
+    var chars = Array.from(value);
+    if (chars.length <= maxChars) return value;
+    return chars.slice(0, maxChars - 1).join('') + '…';
+  }
+
+  function formatOutput(value, mode) {
+    if (mode === 'fsa' || value === null) return '';
+    if (mode === 'num') return value === BigInt(0) ? '' : value.toString();
+    return value;
+  }
+
+  function edgeText(ch, out, mode) {
+    var visible = formatOutput(out, mode);
+    if (!visible) return ch;
+    return ch + ' / ' + shortText(visible, 17);
+  }
+
+  function computeLayout(states) {
+    var count = states.length;
+    var visited = new Uint8Array(count);
+    var post = [];
+    function dfs(u) {
+      if (visited[u]) return;
+      visited[u] = 1;
+      states[u].edges.forEach(function (edge) { dfs(edge.to); });
+      post.push(u);
+    }
+    dfs(0);
+    var topo = post.slice().reverse();
+
+    var rank = new Array(count).fill(0);
+    topo.forEach(function (u) {
+      states[u].edges.forEach(function (edge) {
+        if (rank[edge.to] < rank[u] + 1) rank[edge.to] = rank[u] + 1;
+      });
+    });
+    var maxRank = 0;
+    rank.forEach(function (r) { if (r > maxRank) maxRank = r; });</p>
+<p>    var incoming = Array.from({ length: count }, function () { return []; });
+    states.forEach(function (state, u) {
+      state.edges.forEach(function (edge) { incoming[edge.to].push(u); });
+    });</p>
+<p>    var levels = Array.from({ length: maxRank + 1 }, function () { return []; });
+    topo.forEach(function (u) { levels[rank[u]].push(u); });</p>
+<p>    var R = 23;
+    var COL = 156;
+    var ROW = 88;
+    var PAD_X = 58;
+    var PAD_Y = 56;
+    var xOf = new Map();</p>
+<p>    levels.forEach(function (nodes, r) {
+      if (r > 0) {
+        var bary = new Map();
+        nodes.forEach(function (u) {
+          var sum = 0;
+          var num = 0;
+          incoming[u].forEach(function (p) {
+            if (xOf.has(p)) { sum += xOf.get(p); num++; }
+          });
+          bary.set(u, num ? sum / num : Number.POSITIVE_INFINITY);
+        });
+        nodes.sort(function (a, b) {
+          var ba = bary.get(a);
+          var bb = bary.get(b);
+          if (ba !== bb) return ba - bb;
+          return a - b;
+        });
+      }
+      var centerX = PAD_X + R + r * COL;
+      nodes.forEach(function (u) { xOf.set(u, centerX); });
+    });</p>
+<p>    var maxRows = 1;
+    levels.forEach(function (nodes) { if (nodes.length > maxRows) maxRows = nodes.length; });
+    var pos = new Map();
+    levels.forEach(function (nodes, r) {
+      var extra = (maxRows - nodes.length) / 2;
+      nodes.forEach(function (u, index) {
+        pos.set(u, {
+          x: PAD_X + R + r * COL,
+          y: PAD_Y + R + (extra + index) * ROW
+        });
+      });
+    });</p>
+<p>    return {
+      pos: pos,
+      width: PAD_X * 2 + R * 2 + maxRank * COL,
+      height: PAD_Y * 2 + R * 2 + (maxRows - 1) * ROW + 26,
+      maxRank: maxRank,
+      radius: R
+    };
+  }</p>
+<p>  function buildSvg(result, layout, token, done) {
+    var mode = result.mode;
+    var R = layout.radius;
+    var svg = svgEl('svg', {
+      class: 'fst-svg',
+      viewBox: '0 0 ' + layout.width + ' ' + layout.height,
+      width: layout.width,
+      height: layout.height,
+      role: 'img',
+      'aria-label': MODE_NAMES[mode] + ' 状态图'
+    });</p>
+<p>    var colors = { num: '#2563eb', str: '#7c3aed', fsa: '#0f766e' };
+    var defs = svgEl('defs');
+    Object.keys(colors).forEach(function (key) {
+      var marker = svgEl('marker', {
+        id: 'fst-arrow-' + key,
+        viewBox: '0 0 10 10',
+        refX: '8.7',
+        refY: '5',
+        markerWidth: '7',
+        markerHeight: '7',
+        orient: 'auto-start-reverse'
+      });
+      marker.appendChild(svgEl('path', { d: 'M 0 0 L 10 5 L 0 10 z', fill: colors[key] }));
+      defs.appendChild(marker);
+    });
+    svg.appendChild(defs);</p>
+<p>    var edgeLayer = svgEl('g');
+    var nodeLayer = svgEl('g');
+    svg.appendChild(edgeLayer);
+    svg.appendChild(nodeLayer);</p>
+<p>    var tasks = [];
+    result.states.forEach(function (state, u) {
+      state.edges.forEach(function (edge) {
+        tasks.push(function () {
+          var p = layout.pos.get(u);
+          var q = layout.pos.get(edge.to);
+          var x1 = p.x + R;
+          var y1 = p.y;
+          var x2 = q.x - R - 1;
+          var y2 = q.y;
+          var dx = Math.max(38, Math.abs(x2 - x1) * 0.42);
+          var c1x = x1 + dx;
+          var c2x = x2 - dx;
+          var pathData = 'M ' + x1 + ' ' + y1 +
+            ' C ' + c1x + ' ' + y1 + ', ' + c2x + ' ' + y2 + ', ' + x2 + ' ' + y2;
+          edgeLayer.appendChild(svgEl('path', {
+            class: 'fst-edge-path',
+            d: pathData,
+            'marker-end': 'url(#fst-arrow-' + mode + ')'
+          }));</p>
+<p>          var mx = (x1 + 3 * c1x + 3 * c2x + x2) / 8;
+          var my = (y1 + 3 * y1 + 3 * y2 + y2) / 8;
+          var label = svgEl('text', {
+            class: 'fst-edge-label',
+            x: mx,
+            y: my - 5
+          });
+          label.textContent = edgeText(edge.ch, edge.out, mode);
+          var title = svgEl('title');
+          title.textContent = 's' + u + ' → s' + edge.to + '：输入 ' + edge.ch +
+            (formatOutput(edge.out, mode) ? '，输出 ' + formatOutput(edge.out, mode) : '');
+          label.appendChild(title);
+          edgeLayer.appendChild(label);
+        });
+      });
+    });</p>
+<p>    result.states.forEach(function (state, u) {
+      tasks.push(function () {
+        var p = layout.pos.get(u);
+        var group = svgEl('g', {
+          class: 'fst-node' + (u === 0 ? ' is-root' : '') + (state.final ? ' is-final' : ''),
+          transform: 'translate(' + p.x + ' ' + p.y + ')'
+        });
+        var title = svgEl('title');
+        title.textContent = '状态 s' + u + (u === 0 ? '（起点）' : '') +
+          (state.final ? '（终态）' : '') +
+          (formatOutput(state.finalOut, mode) ? '，终态输出 ' + formatOutput(state.finalOut, mode) : '');
+        group.appendChild(title);
+        group.appendChild(svgEl('circle', {
+          class: 'fst-node-circle',
+          cx: 0,
+          cy: 0,
+          r: R
+        }));
+        if (state.final) {
+          group.appendChild(svgEl('circle', {
+            class: 'fst-node-inner',
+            cx: 0,
+            cy: 0,
+            r: R - 5.5
+          }));
+        }
+        var label = svgEl('text', {
+          class: 'fst-node-label',
+          x: 0,
+          y: 0
+        });
+        label.textContent = 's' + u;
+        group.appendChild(label);</p>
+<p>        var finalVisible = state.final ? formatOutput(state.finalOut, mode) : '';
+        if (finalVisible) {
+          var finalText = svgEl('text', {
+            class: 'fst-final-out',
+            x: 0,
+            y: R + 15
+          });
+          finalText.textContent = '终 ' + shortText(finalVisible, 12);
+          group.appendChild(finalText);
+        }
+        nodeLayer.appendChild(group);
+      });
+    });</p>
+<p>    var index = 0;
+    function step() {
+      if (token !== renderSeq) return;
+      try {
+        var unlimited = typeof setTimeout !== 'function';
+        var start = unlimited ? 0 : Date.now();
+        while (index < tasks.length) {
+          tasks[index]();
+          index++;
+          if (!unlimited) {
+            if ((index % 24) === 0) {
+              if (Date.now() - start >= 8) break;
+            }
+          }
+        }
+        if (index < tasks.length) {
+          setTimeout(step, 0);
+        } else {
+          done(svg, null);
+        }
+      } catch (err) {
+        done(null, err);
+      }
+    }
+    step();
+  }
+
+  function updateZoom() {
+    if (!current) return;
+    var svg = graphHost.querySelector('.fst-svg');
+    if (!svg) return;
+    svg.style.width = Math.round(current.layout.width * zoom) + 'px';
+    svg.style.height = Math.round(current.layout.height * zoom) + 'px';
+    zoomLabel.textContent = Math.round(zoom * 100) + '%';
+  }
+
+  function setBusy(busy) {
+    if (busy) {
+      graphHost.setAttribute('aria-busy', 'true');
+    } else {
+      graphHost.removeAttribute('aria-busy');
+    }
+  }
+
+  function fitGraph() {
+    if (!current) return;
+    var hostW = graphHost.clientWidth ? graphHost.clientWidth : 800;
+    var hostH = graphHost.clientHeight ? graphHost.clientHeight : 448;
+    var availW = Math.max(140, hostW - 24);
+    var availH = Math.max(140, hostH - 24);
+    var scaleW = availW / current.layout.width;
+    var scaleH = availH / current.layout.height;
+    var scale = Math.min(scaleW, scaleH);
+    if (scale > 1) scale = 1;
+    scale = Math.max(0.15, Math.floor(scale * 100) / 100);
+    zoom = scale;
+    updateZoom();
+    graphHost.scrollLeft = 0;
+    graphHost.scrollTop = 0;
+  }</p>
+<p>  function deferWork(fn) {
+    var run = function () {
+      if (typeof setTimeout === 'function') {
+        setTimeout(fn, 0);
+      } else {
+        fn();
+      }
+    };
+    if (typeof window !== 'undefined') {
+      if (typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(run);
+        return;
+      }
+    }
+    run();
+  }</p>
+<p>  function restoreNote() {
+    if (current) {
+      modeNote.textContent = MODE_NOTES[current.result.mode];
+      hint.textContent = '按住拖动查看 · 共 ' + current.result.states.length + ' 个状态';
+      zoomOut.disabled = false;
+      zoomIn.disabled = false;
+      zoomFit.disabled = false;
+    } else {
+      modeNote.textContent = '输入词条后点击“生成 FST”，将在这里显示状态图。';
+      hint.textContent = '按住拖动查看状态图';
+    }
+  }</p>
+<p>  function runRender(raw, token) {
+    if (token !== renderSeq) return;
+    clearFail();
+    try {
+      var result = buildFst(raw);
+      var layout = computeLayout(result.states);
+      buildSvg(result, layout, token, function (svg, err) {
+        if (token !== renderSeq) return;
+        if (err) {
+          setBusy(false);
+          restoreNote();
+          fail(err.message ? err.message : '生成失败，请检查输入。');
+          return;
+        }
+        var old = graphHost.querySelector('.fst-svg');
+        if (old) old.remove();
+        if (empty) empty.hidden = true;
+        graphHost.appendChild(svg);</p>
+<p>        current = { result: result, layout: layout };
+        tool.setAttribute('data-mode', result.mode);
+        zoomOut.disabled = false;
+        zoomIn.disabled = false;
+        zoomFit.disabled = false;</p>
+<p>        document.getElementById('fst-m-mode').textContent = MODE_NAMES[result.mode];
+        document.getElementById('fst-m-terms').textContent = String(result.terms);
+        document.getElementById('fst-m-states').textContent = String(result.states.length);
+        document.getElementById('fst-m-edges').textContent = String(result.edgeCount);
+        document.getElementById('fst-m-depth').textContent = String(layout.maxRank);
+        metrics.hidden = false;
+        modeNote.textContent = MODE_NOTES[result.mode];
+        hint.textContent = '按住拖动查看 · 共 ' + result.states.length + ' 个状态';
+        fitGraph();
+        setBusy(false);
+      });
+    } catch (err) {
+      if (token !== renderSeq) return;
+      setBusy(false);
+      restoreNote();
+      fail(err ? (err.message ? err.message : '生成失败，请检查输入。') : '生成失败，请检查输入。');
+    }
+  }</p>
+<p>  function render(raw) {
+    renderSeq++;
+    var token = renderSeq;
+    clearFail();
+    setBusy(true);
+    zoomOut.disabled = true;
+    zoomIn.disabled = true;
+    zoomFit.disabled = true;
+    modeNote.textContent = '正在生成状态图…';
+    hint.textContent = '正在生成状态图…';
+    deferWork(function () { runRender(raw, token); });
+  }</p>
+<p>  function reset() {
+    renderSeq++;
+    setBusy(false);
+    current = null;
+    pan = null;
+    if (graphHost.classList) graphHost.classList.remove('is-panning');
+    var old = graphHost.querySelector('.fst-svg');
+    if (old) old.remove();
+    if (empty) empty.hidden = false;
+    metrics.hidden = true;
+    modeNote.textContent = '输入词条后点击“生成 FST”，将在这里显示状态图。';
+    hint.textContent = '按住拖动查看状态图';
+    zoom = 1;
+    zoomLabel.textContent = '100%';
+    zoomOut.disabled = true;
+    zoomIn.disabled = true;
+    zoomFit.disabled = true;
+    tool.removeAttribute('data-mode');
+    clearFail();
+  }</p>
+<p>  function endPan(event) {
+    if (!pan) return;
+    if (event) {
+      if (event.pointerId !== undefined) {
+        if (event.pointerId !== pan.id) return;
+      }
+    }
+    if (graphHost.releasePointerCapture) {
+      try { graphHost.releasePointerCapture(pan.id); } catch (err) {}
+    }
+    pan = null;
+    if (graphHost.classList) graphHost.classList.remove('is-panning');
+  }</p>
+<p>  graphHost.addEventListener('pointerdown', function (event) {
+    if (!current) return;
+    if (event.isPrimary === false) return;
+    if (event.pointerType === 'mouse') {
+      if (event.button !== 0) return;
+    }
+    pan = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      left: graphHost.scrollLeft,
+      top: graphHost.scrollTop
+    };
+    if (graphHost.classList) graphHost.classList.add('is-panning');
+    if (graphHost.setPointerCapture) {
+      try { graphHost.setPointerCapture(event.pointerId); } catch (err) {}
+    }
+    event.preventDefault();
+  });</p>
+<p>  graphHost.addEventListener('pointermove', function (event) {
+    if (!pan) return;
+    if (event.pointerId !== pan.id) return;
+    graphHost.scrollLeft = pan.left - (event.clientX - pan.x);
+    graphHost.scrollTop = pan.top - (event.clientY - pan.y);
+    event.preventDefault();
+  });</p>
+<p>  graphHost.addEventListener('pointerup', endPan);
+  graphHost.addEventListener('pointercancel', endPan);
+  graphHost.addEventListener('lostpointercapture', endPan);
+  graphHost.addEventListener('dragstart', function (event) { event.preventDefault(); });</p>
+<p>  document.getElementById('fst-build').addEventListener('click', function () {
+    render(input.value);
+  });
+  document.getElementById('fst-sample-num').addEventListener('click', function () {
+    input.value = 'mop/0\nmoth/1\npop/2\nstar/3';
+    render(input.value);
+  });
+  document.getElementById('fst-sample-str').addEventListener('click', function () {
+    input.value = 'cat/猫\ncar/车\ncard/卡片\ndog/狗';
+    render(input.value);
+  });
+  document.getElementById('fst-clear').addEventListener('click', function () {
+    input.value = '';
+    reset();
+    input.focus();
+  });
+  input.addEventListener('keydown', function (event) {
+    if ((event.ctrlKey || event.metaKey) ? event.key === 'Enter' : false) {
+      event.preventDefault();
+      render(input.value);
+    }
+  });
+  zoomOut.addEventListener('click', function () {
+    zoom = Math.max(0.15, Math.round((zoom / 1.2) * 100) / 100);
+    updateZoom();
+  });
+  zoomIn.addEventListener('click', function () {
+    zoom = Math.min(2, Math.round((zoom * 1.2) * 100) / 100);
+    updateZoom();
+  });
+  zoomFit.addEventListener('click', function () {
+    fitGraph();
+  });
+})();
+</script></p>
+<p class="wp-block-paragraph">
+<p class="wp-block-paragraph">
+<p class="wp-block-paragraph">
+<h1 class="wp-block-heading">从 FSM → Trie → FSA → FST 完整详解</h1>
+<h2 class="wp-block-heading">1. 总览：先搞清楚它们之间的关系</h2>
+<p class="wp-block-paragraph">很多文章一上来就讲 FST，容易让人迷失。先看总览：</p>
+<ul class="wp-block-list">
+<li><strong>FSM</strong>：有限状态机，是一大类模型；</li>
+<li><strong>Trie</strong>：一种字符串 FSM，只能共享前缀；</li>
+<li><strong>FSA</strong>：确定无环有限状态接收器，判断 “key 是否存在”；</li>
+<li><strong>FST</strong>：确定无环有限状态转换器，不仅判断存在，还能返回 value。</li>
+</ul>
+<p class="wp-block-paragraph">Lucene 中的 FST，本质上是一个<strong>最小化、确定、无环、带输出的字符串状态机</strong>。它不是哈希表，也不是普通字典树，而是专门为<strong>有序字符串集合 / Map</strong>设计的紧凑结构。</p>
+<figure class="wp-block-image size-large"><img loading="lazy" decoding="async" width="1024" height="563" src="https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-1024x563.png" alt="" class="wp-image-232733" srcset="https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-1024x563.png 1024w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-300x165.png 300w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-768x422.png 768w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-1536x844.png 1536w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-599x329.png 599w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解.png 2025w" sizes="auto, (max-width: 1024px) 100vw, 1024px" /></figure>
+<hr class="wp-block-separator has-alpha-channel-opacity"/>
+<h2 class="wp-block-heading">2. FSM：有限状态机</h2>
+<h3 class="wp-block-heading">2.1 FSM 是什么</h3>
+<p class="wp-block-paragraph">FSM（Finite State Machine）由以下部分组成：</p>
+<ul class="wp-block-list">
+<li>一组状态；</li>
+<li>一组状态转移；</li>
+<li>一个起始状态；</li>
+<li>0 个或多个终止状态；</li>
+<li>同一时刻只能处于一个状态。</li>
+</ul>
+<p class="wp-block-paragraph">它适合描述 “随着输入 / 事件不断切换状态” 的过程。</p>
+<h3 class="wp-block-heading">2.2 示例：猫咪 Cauchy 的一天</h3>
+<p class="wp-block-paragraph">原文用了一个很形象的例子：Cauchy 可以处于 <code>asleep</code>、<code>eating</code>、<code>playing</code> 等状态，外部事件触发状态转移。</p>
+<p class="wp-block-paragraph">例如：</p>
+<ul class="wp-block-list">
+<li><code>asleep</code> 收到 <code>food is served</code> → <code>eating</code></li>
+<li><code>eating</code> 收到 <code>full</code> → <code>asleep</code></li>
+<li><code>eating</code> 收到 <code>something moved</code> → <code>playing</code></li>
+<li><code>playing</code> 收到 <code>tired</code> → <code>asleep</code></li>
+<li><code>asleep</code> 收到 <code>something moved</code> → <code>playing</code></li>
+</ul>
+<figure class="wp-block-image size-large"><img loading="lazy" decoding="async" width="1024" height="576" src="https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-1-1024x576.png" alt="" class="wp-image-232734" srcset="https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-1-1024x576.png 1024w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-1-300x169.png 300w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-1-768x432.png 768w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-1-1536x864.png 1536w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-1-599x337.png 599w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-1.png 2048w" sizes="auto, (max-width: 1024px) 100vw, 1024px" /></figure>
+<h3 class="wp-block-heading">2.3 FSM 的作用</h3>
+<p class="wp-block-paragraph">FSM 是一个非常基础的模型。我们后面要讲的 Trie、FSA、FST，都可以看作 FSM 的特殊形式：</p>
+<ul class="wp-block-list">
+<li><strong>Trie</strong>：以字符串字符为转移，判断 key 是否存在；</li>
+<li><strong>FSA</strong>：确定、无环、只接收合法输入；</li>
+<li><strong>FST</strong>：在 FSA 基础上增加输出能力。</li>
+</ul>
+<h3 class="wp-block-heading">2.4 校验点</h3>
+<p class="wp-block-paragraph">表格</p>
+<figure class="wp-block-table">
+<table class="has-fixed-layout">
+<thead>
+<tr>
+<th class="has-text-align-left" data-align="left">说法</th>
+<th class="has-text-align-left" data-align="left">是否正确</th>
+<th class="has-text-align-left" data-align="left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="has-text-align-left" data-align="left">FSM 同一时刻只能有一个状态</td>
+<td class="has-text-align-left" data-align="left">✅</td>
+<td class="has-text-align-left" data-align="left">这是 FSM 的基本性质</td>
+</tr>
+<tr>
+<td class="has-text-align-left" data-align="left">FSM 一定有结束状态</td>
+<td class="has-text-align-left" data-align="left">❌</td>
+<td class="has-text-align-left" data-align="left">可以没有结束状态</td>
+</tr>
+<tr>
+<td class="has-text-align-left" data-align="left">FSA / FST 属于 FSM</td>
+<td class="has-text-align-left" data-align="left">✅</td>
+<td class="has-text-align-left" data-align="left">它们是 FSM 的确定无环子集</td>
+</tr>
+</tbody>
+</table>
+</figure>
+<hr class="wp-block-separator has-alpha-channel-opacity"/>
+<h2 class="wp-block-heading">3. Trie：前缀树</h2>
+<h3 class="wp-block-heading">3.1 Trie 是什么</h3>
+<p class="wp-block-paragraph">Trie 是一种树形字符串结构。</p>
+<p class="wp-block-paragraph">规则很简单：</p>
+<ul class="wp-block-list">
+<li>根节点不代表字符；</li>
+<li>每条边代表一个字符；</li>
+<li>从根到某个节点的路径对应一个字符串；</li>
+<li>末端节点标记为 final，表示一个完整 key。</li>
+</ul>
+<h3 class="wp-block-heading">3.2 Trie 的特点</h3>
+<p class="wp-block-paragraph">优点：</p>
+<ul class="wp-block-list">
+<li>结构直观，容易理解；</li>
+<li>前缀相同的字符串可以共享前缀路径。</li>
+</ul>
+<p class="wp-block-paragraph">缺点：</p>
+<ul class="wp-block-list">
+<li>只能共享前缀；</li>
+<li>相同后缀无法共享；</li>
+<li>当字符串很多时，空间膨胀明显。</li>
+</ul>
+<h3 class="wp-block-heading">3.3 示例</h3>
+<p class="wp-block-paragraph">key：</p>
+<pre class="wp-block-code"><code>mon
+thurs
+tues
+</code></pre>
+<p class="wp-block-paragraph">Trie 中：</p>
+<ul class="wp-block-list">
+<li><code>mon</code> 走 <code>m → o → n</code></li>
+<li><code>thurs</code> 走 <code>t → h → u → r → s</code></li>
+<li><code>tues</code> 走 <code>t → u → e → s</code></li>
+</ul>
+<p class="wp-block-paragraph">它们可以共享 <code>t</code> 这条前缀边，但后面的 <code>h</code> 和 <code>u</code> 必须分叉。</p>
+<h3 class="wp-block-heading">3.4 Trie 的问题</h3>
+<p class="wp-block-paragraph">对于 <code>thurs</code> 和 <code>tues</code>：</p>
+<ul class="wp-block-list">
+<li>Trie 只能共享 <code>t</code>；</li>
+<li>后面的 <code>hurs</code> 和 <code>ues</code> 各自独立；</li>
+<li>即使存在相同后缀，也无法复用。</li>
+</ul>
+<p class="wp-block-paragraph">这就是 Trie 和 FSA 最核心的差别。</p>
+<figure class="wp-block-image size-large"><img loading="lazy" decoding="async" width="1024" height="576" src="https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-2-1024x576.png" alt="" class="wp-image-232735" srcset="https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-2-1024x576.png 1024w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-2-300x169.png 300w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-2-768x432.png 768w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-2-1536x864.png 1536w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-2-599x337.png 599w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-2.png 2048w" sizes="auto, (max-width: 1024px) 100vw, 1024px" /></figure>
+<hr class="wp-block-separator has-alpha-channel-opacity"/>
+<h2 class="wp-block-heading">4. FSA：确定无环有限状态接收器</h2>
+<h3 class="wp-block-heading">4.1 FSA 是什么</h3>
+<p class="wp-block-paragraph">FSA（Finite State Acceptor），原文称为：</p>
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph">deterministic acyclic finite state acceptor</p>
+</blockquote>
+<p class="wp-block-paragraph">它有三个关键性质。</p>
+<h4 class="wp-block-heading">1）确定性</h4>
+<p class="wp-block-paragraph">给定当前状态和一个输入字符，最多只能有一个转移。</p>
+<p class="wp-block-paragraph">也就是说，不会出现：</p>
+<pre class="wp-block-code"><code>状态 2 输入 u 同时转到状态 5 和状态 6
+</code></pre>
+<p class="wp-block-paragraph">这种情况是不允许的。</p>
+<h4 class="wp-block-heading">2）无环</h4>
+<p class="wp-block-paragraph">状态转移不能形成环。否则同一个字符串可以无限循环，不再适合表示静态字符串集合。</p>
+<h4 class="wp-block-heading">3）接收器</h4>
+<p class="wp-block-paragraph">FSA 只回答一个问题：</p>
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph">这个输入序列是否存在于集合中？</p>
+</blockquote>
+<p class="wp-block-paragraph">它不返回额外 value。</p>
+<h3 class="wp-block-heading">4.2 FSA 为什么比 Trie 省空间</h3>
+<p class="wp-block-paragraph">FSA 能同时共享：</p>
+<ul class="wp-block-list">
+<li>前缀；</li>
+<li>后缀。</li>
+</ul>
+<p class="wp-block-paragraph">Trie 只能共享前缀。</p>
+<p class="wp-block-paragraph">例如：</p>
+<pre class="wp-block-code"><code>jul
+jun
+mar
+</code></pre>
+<p class="wp-block-paragraph">在 FSA 中：</p>
+<ul class="wp-block-list">
+<li><code>jul</code> 和 <code>jun</code> 共享 <code>j → u</code>；</li>
+<li><code>jul</code>、<code>jun</code>、<code>mar</code> 可以共享同一个 final 状态。</li>
+</ul>
+<p class="wp-block-paragraph">这就是 FSA 比 Trie 更紧凑的原因。</p>
+<h3 class="wp-block-heading">4.3 示例 1：单个 key <code>jul</code></h3>
+<p class="wp-block-paragraph">状态转移：</p>
+<pre class="wp-block-code"><code>0 --j--&gt; 1 --u--&gt; 2 --l--&gt; 3（final）
+</code></pre>
+<p class="wp-block-paragraph">查询过程：</p>
+<ol class="wp-block-list">
+<li>输入 <code>j</code>，从 0 转到 1；</li>
+<li>输入 <code>u</code>，从 1 转到 2；</li>
+<li>输入 <code>l</code>，从 2 转到 3；</li>
+<li>输入结束，状态 3 是 final，所以 <code>jul</code> 存在。</li>
+</ol>
+<h3 class="wp-block-heading">4.4 示例 2：加入 <code>mar</code></h3>
+<p class="wp-block-paragraph">加入：</p>
+<pre class="wp-block-code"><code>mar → 3
+</code></pre>
+<p class="wp-block-paragraph">状态转移：</p>
+<pre class="wp-block-code"><code>0 --j--&gt; 4 --u--&gt; 5 --l--&gt; 3（final）
+0 --m--&gt; 1 --a--&gt; 2 --r--&gt; 3（final）
+</code></pre>
+<p class="wp-block-paragraph">此时：</p>
+<ul class="wp-block-list">
+<li><code>jul</code> 的路径是 <code>0 → 4 → 5 → 3</code></li>
+<li><code>mar</code> 的路径是 <code>0 → 1 → 2 → 3</code></li>
+</ul>
+<p class="wp-block-paragraph">两个 key 共享 final 状态 3。</p>
+<h3 class="wp-block-heading">4.5 示例 3：加入 <code>jun</code></h3>
+<p class="wp-block-paragraph">加入：</p>
+<pre class="wp-block-code"><code>jun
+</code></pre>
+<p class="wp-block-paragraph">状态转移：</p>
+<pre class="wp-block-code"><code>0 --j--&gt; 4 --u--&gt; 5
+5 --l--&gt; 3（final）
+5 --n--&gt; 3（final）
+0 --m--&gt; 1 --a--&gt; 2 --r--&gt; 3（final）
+</code></pre>
+<p class="wp-block-paragraph">此时：</p>
+<ul class="wp-block-list">
+<li><code>jul</code>：<code>0 → 4 → 5 → 3</code></li>
+<li><code>jun</code>：<code>0 → 4 → 5 → 3</code></li>
+<li><code>mar</code>：<code>0 → 1 → 2 → 3</code></li>
+</ul>
+<p class="wp-block-paragraph"><code>jul</code> 和 <code>jun</code> 共享前缀 <code>j → u</code>，最后都落到同一个 final 状态。</p>
+<figure class="wp-block-image size-large"><img loading="lazy" decoding="async" width="1024" height="576" src="https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-3-1024x576.png" alt="" class="wp-image-232736" srcset="https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-3-1024x576.png 1024w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-3-300x169.png 300w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-3-768x432.png 768w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-3-1536x864.png 1536w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-3-599x337.png 599w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-3.png 2048w" sizes="auto, (max-width: 1024px) 100vw, 1024px" /></figure>
+<h3 class="wp-block-heading">4.6 FSA 的查询复杂度</h3>
+<p class="wp-block-paragraph">FSA 查询一个 key，只跟 key 的长度有关，跟集合大小无关。</p>
+<p class="wp-block-paragraph">原因是：</p>
+<ul class="wp-block-list">
+<li>每一步都按字符转移；</li>
+<li>不需要像哈希表那样计算哈希、解决冲突；</li>
+<li>也不需要像 BST 那样多次比较。</li>
+</ul>
+<p class="wp-block-paragraph">所以查询复杂度是：</p>
+<pre class="wp-block-code"><code>O(len(key))
+</code></pre>
+<h3 class="wp-block-heading">4.7 FSA 的遍历</h3>
+<p class="wp-block-paragraph">遍历 FSA 中所有 key，通常用深度优先搜索。</p>
+<p class="wp-block-paragraph">以 <code>jul</code>、<code>jun</code>、<code>mar</code> 为例：</p>
+<ol class="wp-block-list">
+<li>从状态 0 开始；</li>
+<li>先走 <code>j</code>，再走 <code>u</code>，再走 <code>l</code>，到达 final，输出 <code>jul</code>；</li>
+<li>回溯到状态 5，走 <code>n</code>，到达 final，输出 <code>jun</code>；</li>
+<li>回溯到状态 0，走 <code>m</code>，再走 <code>a</code>，再走 <code>r</code>，到达 final，输出 <code>mar</code>。</li>
+</ol>
+<p class="wp-block-paragraph">遍历过程需要栈来保存：</p>
+<ul class="wp-block-list">
+<li>当前状态；</li>
+<li>当前路径；</li>
+<li>已访问边。</li>
+</ul>
+<h3 class="wp-block-heading">4.8 校验点</h3>
+<p class="wp-block-paragraph">表格</p>
+<figure class="wp-block-table">
+<table class="has-fixed-layout">
+<thead>
+<tr>
+<th class="has-text-align-left" data-align="left">说法</th>
+<th class="has-text-align-left" data-align="left">是否正确</th>
+<th class="has-text-align-left" data-align="left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="has-text-align-left" data-align="left">FSA 是确定的</td>
+<td class="has-text-align-left" data-align="left">✅</td>
+<td class="has-text-align-left" data-align="left">同一状态 + 同一输入最多一个转移</td>
+</tr>
+<tr>
+<td class="has-text-align-left" data-align="left">FSA 可以有环</td>
+<td class="has-text-align-left" data-align="left">❌</td>
+<td class="has-text-align-left" data-align="left">用于字符串集合的 FSA 通常无环</td>
+</tr>
+<tr>
+<td class="has-text-align-left" data-align="left">FSA 能返回 value</td>
+<td class="has-text-align-left" data-align="left">❌</td>
+<td class="has-text-align-left" data-align="left">FSA 只判断存在性</td>
+</tr>
+<tr>
+<td class="has-text-align-left" data-align="left">FSA 查询复杂度与 key 长度有关</td>
+<td class="has-text-align-left" data-align="left">✅</td>
+<td class="has-text-align-left" data-align="left">与集合大小无关</td>
+</tr>
+</tbody>
+</table>
+</figure>
+<hr class="wp-block-separator has-alpha-channel-opacity"/>
+<h2 class="wp-block-heading">5. FST：确定无环有限状态转换器</h2>
+<h3 class="wp-block-heading">5.1 FST 是什么</h3>
+<p class="wp-block-paragraph">FST（Finite State Transducer）在原文中的定义是：</p>
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph">deterministic acyclic finite state transducer</p>
+</blockquote>
+<p class="wp-block-paragraph">它和 FSA 很像，但多了一个能力：</p>
+<ul class="wp-block-list">
+<li>FSA 只回答 “在不在”；</li>
+<li>FST 不仅回答 “在不在”，还能返回一个 value。</li>
+</ul>
+<p class="wp-block-paragraph">所以 FST 可以看作：</p>
+<pre class="wp-block-code"><code>有序 Map 的状态机实现</code></pre>
+<h4 class="wp-block-heading">fst的value计算</h4>
+<ul class="wp-block-list">
+<li>原始 value 是你在构建阶段主动传入的，不是机器自动算出来的</li>
+<li>原始 value（你传入的）允许重复</li>
+<li>弧上的输出分量重复也很常见</li>
+<li>反过来：key 不能重复</li>
+<li>标准 Lucene FST 最常用的是长整型；如果是字符串，“相加、相减、取公共前缀” 语义很难定义，一般不直接放到 FST 输出里。变通方案：FST 存一个偏移 id，id 再去外部数组 / 字节表读取真正的字符串。</li>
+<li>FST 的方向是：输入 key 字符序列，输出 value。value 只是附属结果，没有为 value 建立索引。如果要反向查，需要额外构建反向索引</li>
+</ul>
+<figure class="wp-block-table">
+<table class="has-fixed-layout">
+<thead>
+<tr>
+<th class="has-text-align-left" data-align="left">问题</th>
+<th class="has-text-align-left" data-align="left">答案</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="has-text-align-left" data-align="left">value 来源</td>
+<td class="has-text-align-left" data-align="left">构建时你自己传入原始 value，构建器拆分成弧上输出分量</td>
+</tr>
+<tr>
+<td class="has-text-align-left" data-align="left">能不能自己设置</td>
+<td class="has-text-align-left" data-align="left">✅ 构建 add 阶段自定义；finish 之后不能原地修改</td>
+</tr>
+<tr>
+<td class="has-text-align-left" data-align="left">原始 value 允许重复吗</td>
+<td class="has-text-align-left" data-align="left">✅ 允许，FST 不要求 value 唯一</td>
+</tr>
+<tr>
+<td class="has-text-align-left" data-align="left">弧上输出分量会重复吗</td>
+<td class="has-text-align-left" data-align="left">✅ 会，属于正常现象</td>
+</tr>
+<tr>
+<td class="has-text-align-left" data-align="left">key 可以重复吗</td>
+<td class="has-text-align-left" data-align="left">不推荐；重复 key 由 Outputs.merge 合并，容易产生不符合预期的结果</td>
+</tr>
+<tr>
+<td class="has-text-align-left" data-align="left">输出类型任意吗</td>
+<td class="has-text-align-left" data-align="left">❌，必须实现 Outputs 的 add /subtract/commonPrefix 等运算</td>
+</tr>
+</tbody>
+</table>
+</figure>
+<p class="wp-block-paragraph">下面以 Lucene 这套 DAFST 为准（和你前面文章一致）：<strong>原始 value 不是按字符长度 “均分” 切，而是按「公共输出前缀 + 剩余残差」的规则，沿着 frontier 前沿，不断往边上推、拆分、补偿</strong>。</p>
+<h5 class="wp-block-heading">前置基础：Outputs 四则</h5>
+<p class="wp-block-paragraph">输出类型必须提供这几个操作（整数场景：<code>add</code>= 加、<code>subtract</code>= 减、<code>common</code>= 公共前缀，整数就是 min，<code>zero</code>=0）。</p>
+<ul class="wp-block-list">
+<li><code>common(a,b)</code>：取出两个输出可以共享的公共部分</li>
+<li><code>subtract(a,b)</code>：<code>a</code> 减去公共部分，得到剩下的残差</li>
+<li><code>add(a,b)</code>：合并，还原回原始值</li>
+</ul>
+<p class="wp-block-paragraph">一条 key 的最终值 = 路径上所有弧输出 <code>add</code> 在一起，再加上终止节点上的 final output（有的场景）。</p>
+<h4 class="wp-block-heading">整体流程前提</h4>
+<p class="wp-block-paragraph">输入必须字典序有序；构建器维护一条 <code>frontier</code>：就是当前还允许继续延伸、还没冻结的路径（还没确定后面不会再有同前缀 key）。每新增一个 <code>(key, rawValue)</code>：</p>
+<ol class="wp-block-list">
+<li>算出和上一个 key 的最长公共前缀长度；</li>
+<li>沿着公共前缀的路径，依次做输出对齐、提取公共输出；</li>
+<li>公共部分放到公共弧上；差异部分下沉到分支后面；</li>
+<li><code>freezeTail</code>：公共前缀之后的尾部节点冻结，不再修改，后续可以参与后缀合并；</li>
+<li>新的剩余残差挂在新分支上；</li>
+<li>最后 finish 时，所有前沿冻结、节点等价合并，完成。</li>
+</ol>
+<h4 class="wp-block-heading">核心拆分动作（关键一步）</h4>
+<p class="wp-block-paragraph">假设上一条已经处理过的路径，在某个共享节点上，旧输出是 <code>lastOut</code>；新 key 带来 <code>newOut</code>：</p>
+<ul class="wp-block-list">
+<li><code>shared = common(lastOut, newOut)</code></li>
+<li><code>residueOld = subtract(lastOut, shared)</code></li>
+<li><code>residueNew = subtract(newOut, shared)</code></li>
+</ul>
+<p class="wp-block-paragraph">然后：</p>
+<ul class="wp-block-list">
+<li>把这条公共弧的输出改成 <code>shared</code>；</li>
+<li>旧路径往后的所有输出，补上 <code>residueOld</code>；</li>
+<li>新分支挂 <code>residueNew</code>；</li>
+<li>之后的查询累加，两条路径各自还原回原始值。</li>
+</ul>
+<p class="wp-block-paragraph">这就是 “把公共输出尽量往前挪到公共边，差异留在后面分支” 的本质，不是把数字切成几块分给每个字符，而是<strong>输出的责任重新分配</strong>。</p>
+<p class="wp-block-paragraph">举你之前的例子：<code>jul=7</code>、<code>jun=6</code>。 <code>common(7,6)=6</code>； 旧残差 <code>7-6=1</code>；新残差 <code>6-6=0</code>。 于是公共前缀 <code>j</code> 这条弧放 <code>6</code>；<code>l</code> 分支带上 <code>1</code>；<code>n</code> 分支残差为 0。</p>
+<ul class="wp-block-list">
+<li><code>j + u + l</code>：<code>6 + 1 = 7</code></li>
+<li><code>j + u + n</code>：<code>6 + 0 = 6</code></li>
+</ul>
+<h4 class="wp-block-heading">区分两种容易混淆的方案</h4>
+<ol class="wp-block-list">
+<li><strong>朴素方案（不压缩）</strong>：全部 value 放在最后 final 节点上。每条边输出都是 zero。优点简单；缺点完全不能共享后缀，体积大。</li>
+<li><strong>FST 分配方案（Lucene 用的）</strong>：公共输出尽量前置，差异下沉；输出分散在弧上 + 可选 final output。目的就是让共享前缀、共享后缀的路径可以复用同一段子图。</li>
+</ol>
+<h4 class="wp-block-heading">后缀共享时怎么切</h4>
+<p class="wp-block-paragraph">当两条完全不同的 key，最后一段后缀字符序列一样（比如 <code>tuesday</code>、<code>thursday</code> 共享 <code>sday</code>）：</p>
+<ul class="wp-block-list">
+<li>它们走到后缀入口节点时，已经把各自的差异输出全部补偿完毕；</li>
+<li>进入公共后缀之后，后面所有弧输出都是 zero；</li>
+<li>所以共享同一份后缀子图，不会破坏各自的最终 value。</li>
+</ul>
+<p class="wp-block-paragraph">也就是说：<strong>后缀节点合并的前提，是到达该节点时，两条路径已经 “对齐到同一个剩余输出”</strong>。</p>
+<h4 class="wp-block-heading">边界澄清</h4>
+<ul class="wp-block-list">
+<li>不是 “每个字符必须分到一点输出”：大量弧输出是 zero，图上就省略；</li>
+<li>不是 “原始 value 固定写死在某条边”：在构建、冻结之前，公共路径上的弧输出会被多次改写、重新分配；一旦冻结，就不再改动；</li>
+<li>不是所有 FST 都这样：通用加权 FST 有 weight pushing 等别的推权策略，和 Lucene 静态词典 FST 不是同一套工程流程；</li>
+<li>构建完成之后，边上面存的分量不能单独解释；只有沿着路径 <code>add</code> 起来，才是你一开始给的原始 value。</li>
+</ul>
+<h4 class="wp-block-heading">一句话浓缩</h4>
+<p class="wp-block-paragraph">原始 value 不会按字符均分；FST 沿着公共前缀提取公共输出放到公共弧，差值下沉到分支；冻结之后再合并等价后缀子图；查询时沿着路径合并弧上分量，还原出你传入的原始 value。</p>
+<p class="wp-block-paragraph">
+<p class="wp-block-paragraph">key 是字符串，value 是与该 key 关联的输出。</p>
+<h3 class="wp-block-heading">5.2 FST 的输出放在哪里</h3>
+<p class="wp-block-paragraph">FST 的输出可以放在两个地方：</p>
+<ol class="wp-block-list">
+<li>边上的 output；</li>
+<li>终止节点的 final output。</li>
+</ol>
+<p class="wp-block-paragraph">一个 key 的总输出，等于：</p>
+<pre class="wp-block-code"><code>路径上所有边的 output 之和 + 终止节点的 final output
+</code></pre>
+<p class="wp-block-paragraph">这里的 “加” 不是普通整数加法，而是由 <code>Outputs</code> 定义的合并操作。</p>
+<h3 class="wp-block-heading">5.3 示例 1：单个 key <code>jul → 7</code></h3>
+<p class="wp-block-paragraph">状态转移：</p>
+<pre class="wp-block-code"><code>0 --j / 7--&gt; 1 --u--&gt; 2 --l--&gt; 3（final）
+</code></pre>
+<p class="wp-block-paragraph">查询过程：</p>
+<ol class="wp-block-list">
+<li>初始 value = 0；</li>
+<li>输入 <code>j</code>，从 0 转到 1，value += 7；</li>
+<li>输入 <code>u</code>，从 1 转到 2，value += 0；</li>
+<li>输入 <code>l</code>，从 2 转到 3，value += 0；</li>
+<li>结束时状态 3 是 final，返回 value = 7。</li>
+</ol>
+<p class="wp-block-paragraph">因为 <code>u</code> 和 <code>l</code> 的输出是 0，所以图中可以省略。</p>
+<h3 class="wp-block-heading">5.4 示例 2：加入 <code>mar → 3</code></h3>
+<p class="wp-block-paragraph">状态转移：</p>
+<pre class="wp-block-code"><code>0 --j / 7--&gt; 4 --u--&gt; 5 --l--&gt; 3（final）
+0 --m / 3--&gt; 1 --a--&gt; 2 --r--&gt; 3（final）
+</code></pre>
+<p class="wp-block-paragraph">查询结果：</p>
+<ul class="wp-block-list">
+<li><code>jul</code> → 7</li>
+<li><code>mar</code> → 3</li>
+</ul>
+<h3 class="wp-block-heading">5.5 示例 3：加入 <code>jun → 6</code></h3>
+<p class="wp-block-paragraph">这里是 FST 最关键的部分。</p>
+<p class="wp-block-paragraph">加入：</p>
+<pre class="wp-block-code"><code>jun → 6
+</code></pre>
+<p class="wp-block-paragraph">如果直接把 <code>jun</code> 挂在 <code>j → u</code> 后面，会破坏 <code>jul</code> 的输出。</p>
+<p class="wp-block-paragraph">所以 FST 需要重新分配输出。</p>
+<p class="wp-block-paragraph">调整后的状态转移：</p>
+<pre class="wp-block-code"><code>0 --j / 6--&gt; 4 --u--&gt; 5
+5 --l / 1--&gt; 3（final）
+5 --n--&gt; 3
+0 --m / 3--&gt; 1 --a--&gt; 2 --r--&gt; 3（final）
+</code></pre>
+<p class="wp-block-paragraph">查询结果：</p>
+<ul class="wp-block-list">
+<li><code>jul</code>：6 + 1 = 7</li>
+<li><code>jun</code>：6 + 0 = 6</li>
+<li><code>mar</code>：3 + 0 = 3</li>
+</ul>
+<p class="wp-block-paragraph">这一步体现了 FST 的核心思想：</p>
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph">把公共输出放在公共前缀边上，把差异输出放在分支边上。</p>
+</blockquote>
+<figure class="wp-block-image size-large"><img loading="lazy" decoding="async" width="1024" height="576" src="https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-4-1024x576.png" alt="" class="wp-image-232737" srcset="https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-4-1024x576.png 1024w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-4-300x169.png 300w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-4-768x432.png 768w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-4-1536x864.png 1536w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-4-599x337.png 599w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-4.png 2048w" sizes="auto, (max-width: 1024px) 100vw, 1024px" /></figure>
+<h3 class="wp-block-heading">5.6 输出类型需要满足什么条件</h3>
+<p class="wp-block-paragraph">FST 的输出不是任意类型都可以。</p>
+<p class="wp-block-paragraph">原文指出，输出类型需要支持：</p>
+<ul class="wp-block-list">
+<li>加法；</li>
+<li>减法；</li>
+<li>取前缀。</li>
+</ul>
+<p class="wp-block-paragraph">对于整数来说，就是：</p>
+<ul class="wp-block-list">
+<li>加法：<code>a + b</code></li>
+<li>减法：<code>a - b</code></li>
+<li>取前缀：<code>min(a, b)</code></li>
+</ul>
+<p class="wp-block-paragraph">这是因为 FST 在共享路径时，需要不断把输出：</p>
+<ul class="wp-block-list">
+<li>提到公共边；</li>
+<li>下沉到分支边；</li>
+<li>补偿到后续路径。</li>
+</ul>
+<p class="wp-block-paragraph">如果输出类型不能做这些运算，就无法保证每个 key 最终得到正确 value。</p>
+<h3 class="wp-block-heading">5.7 FST 为什么能压缩</h3>
+<p class="wp-block-paragraph">FST 的压缩能力来自两个方向：</p>
+<h4 class="wp-block-heading">1）前缀共享</h4>
+<p class="wp-block-paragraph">例如：</p>
+<pre class="wp-block-code"><code>jul
+jun
+</code></pre>
+<p class="wp-block-paragraph">它们共享 <code>j → u</code>。</p>
+<h4 class="wp-block-heading">2）后缀共享</h4>
+<p class="wp-block-paragraph">例如：</p>
+<pre class="wp-block-code"><code>tuesday
+thursday
+</code></pre>
+<p class="wp-block-paragraph">它们不仅共享前缀 <code>t</code>，还可以共享后缀 <code>sday</code>。</p>
+<p class="wp-block-paragraph">Trie 做不到这一点，但 FST 可以。</p>
+<h3 class="wp-block-heading">5.8 校验点</h3>
+<p class="wp-block-paragraph">表格</p>
+<figure class="wp-block-table">
+<table class="has-fixed-layout">
+<thead>
+<tr>
+<th class="has-text-align-left" data-align="left">说法</th>
+<th class="has-text-align-left" data-align="left">是否正确</th>
+<th class="has-text-align-left" data-align="left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="has-text-align-left" data-align="left">FST 是有序 Map</td>
+<td class="has-text-align-left" data-align="left">✅</td>
+<td class="has-text-align-left" data-align="left">key 是字符串序列，结果带输出</td>
+</tr>
+<tr>
+<td class="has-text-align-left" data-align="left">FST 只能判断存在性</td>
+<td class="has-text-align-left" data-align="left">❌</td>
+<td class="has-text-align-left" data-align="left">FST 还返回 value</td>
+</tr>
+<tr>
+<td class="has-text-align-left" data-align="left">输出只能放在边上</td>
+<td class="has-text-align-left" data-align="left">❌</td>
+<td class="has-text-align-left" data-align="left">还包括 final output</td>
+</tr>
+<tr>
+<td class="has-text-align-left" data-align="left">输出类型需要支持加减和取前缀</td>
+<td class="has-text-align-left" data-align="left">✅</td>
+<td class="has-text-align-left" data-align="left">这是输出分配的基础</td>
+</tr>
+<tr>
+<td class="has-text-align-left" data-align="left">FST 可以共享前缀和后缀</td>
+<td class="has-text-align-left" data-align="left">✅</td>
+<td class="has-text-align-left" data-align="left">这是强压缩的来源</td>
+</tr>
+</tbody>
+</table>
+</figure>
+<hr class="wp-block-separator has-alpha-channel-opacity"/>
+<h2 class="wp-block-heading">6. FST 构建流程详解</h2>
+<h3 class="wp-block-heading">6.1 构建前提：输入必须有序</h3>
+<p class="wp-block-paragraph">FST 构建有一个非常关键的前提：</p>
+<pre class="wp-block-code"><code>所有 key 必须按字典序升序输入。
+</code></pre>
+<p class="wp-block-paragraph">原因是：</p>
+<ul class="wp-block-list">
+<li>有序输入能保证一旦某个尾部不会再有新 key 扩展，就可以安全冻结；</li>
+<li>冻结后的节点可以被复用；</li>
+<li>无序输入无法使用这种策略，也无法得到最小 FST。</li>
+</ul>
+<h3 class="wp-block-heading">6.2 核心概念：frontier</h3>
+<p class="wp-block-paragraph"><code>frontier</code> 可以理解为 “还在变化中的前沿路径”。</p>
+<p class="wp-block-paragraph">当你不断 add key 时，FST 不会一开始就把所有结构完整地建出来，而是只维护当前还可能继续扩展的节点。</p>
+<p class="wp-block-paragraph">例如插入：</p>
+<pre class="wp-block-code"><code>mon
+</code></pre>
+<p class="wp-block-paragraph">会建立：</p>
+<pre class="wp-block-code"><code>m → o → n
+</code></pre>
+<p class="wp-block-paragraph">此时 <code>m → o → n</code> 都可能还在 frontier 中，因为后面可能出现：</p>
+<pre class="wp-block-code"><code>monday
+monkey
+</code></pre>
+<h3 class="wp-block-heading">6.3 核心概念：freezeTail</h3>
+<p class="wp-block-paragraph"><code>freezeTail</code> 是 FST 构建中最重要的动作之一。</p>
+<p class="wp-block-paragraph">当新 key 到来时，构建器会计算它和上一个 key 的最长公共前缀。</p>
+<p class="wp-block-paragraph">公共前缀之后的部分，因为输入有序，以后不会再有新 key 来扩展，所以可以冻结。</p>
+<p class="wp-block-paragraph">冻结后的节点：</p>
+<ul class="wp-block-list">
+<li>不再接收新的子节点；</li>
+<li>可以被复用；</li>
+<li>可以参与最小化。</li>
+</ul>
+<h3 class="wp-block-heading">6.4 插入过程</h3>
+<p class="wp-block-paragraph">以原文中的 key 为例：</p>
+<pre class="wp-block-code"><code>mon → 2
+thurs → 5
+tues → 3
+tye → 99
+</code></pre>
+<h4 class="wp-block-heading">第一步：插入 <code>mon → 2</code></h4>
+<p class="wp-block-paragraph">建立路径：</p>
+<pre class="wp-block-code"><code>m → o → n
+</code></pre>
+<p class="wp-block-paragraph">并把输出分配到合适位置。此时整条路径还在 frontier，没有冻结。</p>
+<h4 class="wp-block-heading">第二步：插入 <code>thurs → 5</code></h4>
+<p class="wp-block-paragraph">比较 <code>mon</code> 和 <code>thurs</code>：</p>
+<ul class="wp-block-list">
+<li>最长公共前缀长度为 0。</li>
+</ul>
+<p class="wp-block-paragraph">所以 <code>mon</code> 的整条尾部都可以冻结。</p>
+<p class="wp-block-paragraph">冻结后：</p>
+<ul class="wp-block-list">
+<li><code>mon</code> 的路径不再变化；</li>
+<li>可以被后续结构复用；</li>
+<li>开始建立 <code>thurs</code> 的路径。</li>
+</ul>
+<h4 class="wp-block-heading">第三步：插入 <code>tues → 3</code></h4>
+<p class="wp-block-paragraph">比较 <code>thurs</code> 和 <code>tues</code>：</p>
+<ul class="wp-block-list">
+<li>最长公共前缀是 <code>t</code>。</li>
+</ul>
+<p class="wp-block-paragraph">此时需要：</p>
+<ol class="wp-block-list">
+<li>冻结 <code>thurs</code> 中 <code>t</code> 之后的尾部；</li>
+<li>调整 <code>t</code> 边上的输出；</li>
+<li>给 <code>tues</code> 建立新分支；</li>
+<li>保证 <code>thurs</code> 和 <code>tues</code> 的最终输出都正确。</li>
+</ol>
+<p class="wp-block-paragraph">原文中提到一个关键动作：</p>
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph">在把状态 0-4 之间的输出从 5 变为 3 之后，需要把 4 之后所有的输出全部加 2，除了新添加的 key。</p>
+</blockquote>
+<p class="wp-block-paragraph">这一步就是为了保持输出平衡。</p>
+<h4 class="wp-block-heading">第四步：插入 <code>tye → 99</code></h4>
+<p class="wp-block-paragraph">继续在 <code>t</code> 分支下扩展。</p>
+<p class="wp-block-paragraph">当确定不会再有其他 <code>t</code> 开头的 key 时，<code>t</code> 对应的尾部也会被冻结。</p>
+<p class="wp-block-paragraph">冻结后，构建器会检查是否存在相同结构的子图。如果有，就合并它们，实现后缀共享。</p>
+<h4 class="wp-block-heading">第五步：finish</h4>
+<p class="wp-block-paragraph">所有 key 都添加完成后，调用 <code>finish()</code>。</p>
+<p class="wp-block-paragraph">这一步会：</p>
+<ul class="wp-block-list">
+<li>冻结 frontier 中剩余所有节点；</li>
+<li>完成最小化；</li>
+<li>输出最终的只读 FST。</li>
+</ul>
+<figure class="wp-block-image size-large"><img loading="lazy" decoding="async" width="1024" height="576" src="https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-6-1024x576.png" alt="" class="wp-image-232738" srcset="https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-6-1024x576.png 1024w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-6-300x169.png 300w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-6-768x432.png 768w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-6-1536x864.png 1536w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-6-599x337.png 599w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-6.png 2048w" sizes="auto, (max-width: 1024px) 100vw, 1024px" /></figure>
+<p class="wp-block-paragraph">
+<h3 class="wp-block-heading">6.5 构建过程中的输出分配</h3>
+<p class="wp-block-paragraph">FST 构建并不是简单地把 value 放在最后一个节点上。</p>
+<p class="wp-block-paragraph">更准确地说，输出会不断被：</p>
+<ul class="wp-block-list">
+<li>提到公共边；</li>
+<li>下沉到分支边；</li>
+<li>补偿到后续路径。</li>
+</ul>
+<p class="wp-block-paragraph">这样做的目的是：</p>
+<ul class="wp-block-list">
+<li>保持共享路径的正确性；</li>
+<li>让每个 key 最终得到唯一 value；</li>
+<li>尽可能把公共输出前置，减少重复存储。</li>
+</ul>
+<h3 class="wp-block-heading">6.6 校验点</h3>
+<p class="wp-block-paragraph">表格</p>
+<figure class="wp-block-table">
+<table class="has-fixed-layout">
+<thead>
+<tr>
+<th class="has-text-align-left" data-align="left">说法</th>
+<th class="has-text-align-left" data-align="left">是否正确</th>
+<th class="has-text-align-left" data-align="left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="has-text-align-left" data-align="left">输入必须有序</td>
+<td class="has-text-align-left" data-align="left">✅</td>
+<td class="has-text-align-left" data-align="left">freezeTail 依赖字典序</td>
+</tr>
+<tr>
+<td class="has-text-align-left" data-align="left">frontier 是还能扩展的前沿节点</td>
+<td class="has-text-align-left" data-align="left">✅</td>
+<td class="has-text-align-left" data-align="left">公共前缀之后的尾部会被冻结</td>
+</tr>
+<tr>
+<td class="has-text-align-left" data-align="left">冻结后的节点不能再扩展</td>
+<td class="has-text-align-left" data-align="left">✅</td>
+<td class="has-text-align-left" data-align="left">但可以被复用</td>
+</tr>
+<tr>
+<td class="has-text-align-left" data-align="left">输出只能放在最后</td>
+<td class="has-text-align-left" data-align="left">❌</td>
+<td class="has-text-align-left" data-align="left">输出可以分布在路径边上</td>
+</tr>
+<tr>
+<td class="has-text-align-left" data-align="left">finish 后可以继续 add</td>
+<td class="has-text-align-left" data-align="left">❌</td>
+<td class="has-text-align-left" data-align="left">完成后的 FST 是只读结构</td>
+</tr>
+</tbody>
+</table>
+</figure>
+<hr class="wp-block-separator has-alpha-channel-opacity"/>
+<h2 class="wp-block-heading">7. FST 的查询</h2>
+<h3 class="wp-block-heading">7.1 查询过程</h3>
+<p class="wp-block-paragraph">查询一个 key 的步骤如下：</p>
+<ol class="wp-block-list">
+<li>从根节点开始；</li>
+<li>依次读取 key 的每个字符；</li>
+<li>在当前节点的转移中查找对应字符；</li>
+<li>找不到则返回不存在；</li>
+<li>找到则累加边输出，并转移到下一个状态；</li>
+<li>所有字符处理完后，判断当前状态是否为 final；</li>
+<li>如果是 final，返回总输出；否则返回不存在。</li>
+</ol>
+<h3 class="wp-block-heading">7.2 查询示例</h3>
+<p class="wp-block-paragraph">以：</p>
+<pre class="wp-block-code"><code>jul → 7
+jun → 6
+mar → 3
+</code></pre>
+<p class="wp-block-paragraph">为例。</p>
+<p class="wp-block-paragraph">查询 <code>jul</code>：</p>
+<pre class="wp-block-code"><code>0 --j / 6--&gt; 4 --u--&gt; 5 --l / 1--&gt; 3（final）
+</code></pre>
+<p class="wp-block-paragraph">总输出：</p>
+<pre class="wp-block-code"><code>6 + 1 = 7
+</code></pre>
+<p class="wp-block-paragraph">查询 <code>jun</code>：</p>
+<pre class="wp-block-code"><code>0 --j / 6--&gt; 4 --u--&gt; 5 --n--&gt; 3（final）
+</code></pre>
+<p class="wp-block-paragraph">总输出：</p>
+<pre class="wp-block-code"><code>6 + 0 = 6
+</code></pre>
+<p class="wp-block-paragraph">查询 <code>mar</code>：</p>
+<pre class="wp-block-code"><code>0 --m / 3--&gt; 1 --a--&gt; 2 --r--&gt; 3（final）
+</code></pre>
+<p class="wp-block-paragraph">总输出：</p>
+<pre class="wp-block-code"><code>3 + 0 = 3
+</code></pre>
+<h3 class="wp-block-heading">7.3 前缀查询</h3>
+<p class="wp-block-paragraph">FST 不仅能查精确 key，还能做前缀查询。</p>
+<p class="wp-block-paragraph">方法是：</p>
+<ol class="wp-block-list">
+<li>先按前缀字符转移；</li>
+<li>到达前缀结束状态；</li>
+<li>枚举该状态所有可达的 final 路径；</li>
+<li>每条路径对应一个前缀匹配 key。</li>
+</ol>
+<p class="wp-block-paragraph">这就是 Lucene 前缀查询、自动补全、范围查询的基础之一。</p>
+<hr class="wp-block-separator has-alpha-channel-opacity"/>
+<h2 class="wp-block-heading">8. FST 的更新</h2>
+<h3 class="wp-block-heading">8.1 重要边界：FST 本身不支持原地更新</h3>
+<p class="wp-block-paragraph">很多初学者会误以为 FST 像哈希表一样，可以随时 <code>put(key, value)</code>。</p>
+<p class="wp-block-paragraph">实际上：</p>
+<pre class="wp-block-code"><code>finish() 之后的 FST 是只读结构。
+</code></pre>
+<p class="wp-block-paragraph">原因有三个：</p>
+<ol class="wp-block-list">
+<li>FST 做了最小化，节点可能被多个路径共享；</li>
+<li>修改一条路径可能影响大量其他 key 的输出；</li>
+<li>共享后缀和等价节点复用一旦被破坏，整个结构需要重建。</li>
+</ol>
+<h3 class="wp-block-heading">8.2 构建阶段能不能 add</h3>
+<p class="wp-block-paragraph">可以，但只能在 <code>finish()</code> 之前。</p>
+<p class="wp-block-paragraph">在构建阶段：</p>
+<ul class="wp-block-list">
+<li>可以不断调用 <code>add(key, output)</code>；</li>
+<li>重复 key 的行为由 <code>Outputs.merge</code> 决定；</li>
+<li>还没有冻结的部分可以继续扩展。</li>
+</ul>
+<h3 class="wp-block-heading">8.3 业务上如何 “更新” FST</h3>
+<p class="wp-block-paragraph">如果业务确实需要新增或修改 key，通常不是修改原 FST，而是：</p>
+<ol class="wp-block-list">
+<li>收集所有有效 key；</li>
+<li>重新排序；</li>
+<li>重新构建一个新的 FST。</li>
+</ol>
+<p class="wp-block-paragraph">这也是 Lucene 索引中的基本思路：</p>
+<ul class="wp-block-list">
+<li>新文档写入新段；</li>
+<li>新段构建新的 FST；</li>
+<li>旧段 FST 不变；</li>
+<li>段合并时重新收集 term，生成新段和新 FST。</li>
+</ul>
+<h3 class="wp-block-heading">8.4 校验点</h3>
+<p class="wp-block-paragraph">表格</p>
+<figure class="wp-block-table">
+<table class="has-fixed-layout">
+<thead>
+<tr>
+<th class="has-text-align-left" data-align="left">说法</th>
+<th class="has-text-align-left" data-align="left">是否正确</th>
+<th class="has-text-align-left" data-align="left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="has-text-align-left" data-align="left">FST finish 后可以原地插入</td>
+<td class="has-text-align-left" data-align="left">❌</td>
+<td class="has-text-align-left" data-align="left">FST 只读</td>
+</tr>
+<tr>
+<td class="has-text-align-left" data-align="left">构建阶段可以 add</td>
+<td class="has-text-align-left" data-align="left">✅</td>
+<td class="has-text-align-left" data-align="left">但输入必须有序</td>
+</tr>
+<tr>
+<td class="has-text-align-left" data-align="left">更新 term 需要重建 FST</td>
+<td class="has-text-align-left" data-align="left">✅</td>
+<td class="has-text-align-left" data-align="left">Lucene 通过新段和合并实现</td>
+</tr>
+<tr>
+<td class="has-text-align-left" data-align="left">FST 更新就是调用 put</td>
+<td class="has-text-align-left" data-align="left">❌</td>
+<td class="has-text-align-left" data-align="left">没有通用原地 put</td>
+</tr>
+</tbody>
+</table>
+</figure>
+<hr class="wp-block-separator has-alpha-channel-opacity"/>
+<h2 class="wp-block-heading">9. FST 的删除</h2>
+<h3 class="wp-block-heading">9.1 FST 本身不支持原地删除</h3>
+<p class="wp-block-paragraph">FST 没有通用的 “根据 key 删除” 操作。</p>
+<p class="wp-block-paragraph">原因和更新一样：</p>
+<ul class="wp-block-list">
+<li>删除一条路径可能破坏共享结构；</li>
+<li>后缀共享节点可能还被其他 key 使用；</li>
+<li>删除后重新最小化的代价很高。</li>
+</ul>
+<p class="wp-block-paragraph">如果一定要删除某个 key，通常做法是：</p>
+<ol class="wp-block-list">
+<li>保留所有需要的 key；</li>
+<li>去掉要删除的 key；</li>
+<li>重新排序；</li>
+<li>重新构建 FST。</li>
+</ol>
+<h3 class="wp-block-heading">9.2 Lucene 中的删除不是直接删 FST</h3>
+<p class="wp-block-paragraph">这是最容易混淆的地方。</p>
+<p class="wp-block-paragraph">Lucene 的文档删除，本质上是：</p>
+<ul class="wp-block-list">
+<li>在 <code>.liv</code> 文件中标记文档失效；</li>
+<li>不是立即从 FST 中删除 term。</li>
+</ul>
+<p class="wp-block-paragraph">也就是说：</p>
+<ul class="wp-block-list">
+<li>文档被删除了；</li>
+<li>但 term 可能还在 FST 中；</li>
+<li>搜索时会通过 live docs 过滤掉无效文档。</li>
+</ul>
+<h3 class="wp-block-heading">9.3 term 什么时候从 FST 中消失</h3>
+<p class="wp-block-paragraph">term 不会因为文档被删除而立刻从 FST 中消失。</p>
+<p class="wp-block-paragraph">它通常发生在段合并时：</p>
+<ol class="wp-block-list">
+<li>合并多个旧段；</li>
+<li>遍历所有 term；</li>
+<li>过滤掉没有有效文档的 term；</li>
+<li>将存活 term 重新写入新段；</li>
+<li>新段生成新的 FST。</li>
+</ol>
+<p class="wp-block-paragraph">所以：</p>
+<pre class="wp-block-code"><code>Lucene 的 term 从 FST 消失，不是删除动作直接导致的，
+而是合并重建新词典时产生的结果。
+</code></pre>
+<figure class="wp-block-image size-large"><img loading="lazy" decoding="async" width="1024" height="576" src="https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-5-1024x576.png" alt="" class="wp-image-232739" srcset="https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-5-1024x576.png 1024w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-5-300x169.png 300w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-5-768x432.png 768w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-5-1536x864.png 1536w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-5-599x337.png 599w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene-IndexWriter-Flush-机制详解-5.png 2048w" sizes="auto, (max-width: 1024px) 100vw, 1024px" /></figure>
+<h3 class="wp-block-heading">9.4 校验点</h3>
+<p class="wp-block-paragraph">表格</p>
+<figure class="wp-block-table">
+<table class="has-fixed-layout">
+<thead>
+<tr>
+<th class="has-text-align-left" data-align="left">说法</th>
+<th class="has-text-align-left" data-align="left">是否正确</th>
+<th class="has-text-align-left" data-align="left">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="has-text-align-left" data-align="left">FST 支持原地删除 key</td>
+<td class="has-text-align-left" data-align="left">❌</td>
+<td class="has-text-align-left" data-align="left">没有通用删除操作</td>
+</tr>
+<tr>
+<td class="has-text-align-left" data-align="left">Lucene 删除文档会立即删 FST</td>
+<td class="has-text-align-left" data-align="left">❌</td>
+<td class="has-text-align-left" data-align="left">只标记 live docs</td>
+</tr>
+<tr>
+<td class="has-text-align-left" data-align="left">合并时可能剔除无文档 term</td>
+<td class="has-text-align-left" data-align="left">✅</td>
+<td class="has-text-align-left" data-align="left">新段会重建词典</td>
+</tr>
+<tr>
+<td class="has-text-align-left" data-align="left">FST 删除与文档删除是一回事</td>
+<td class="has-text-align-left" data-align="left">❌</td>
+<td class="has-text-align-left" data-align="left">两者层级不同</td>
+</tr>
+</tbody>
+</table>
+</figure>
+<hr class="wp-block-separator has-alpha-channel-opacity"/>
+<h2 class="wp-block-heading">10. Trie / FSA / FST 对比</h2>
+<p class="wp-block-paragraph">表格</p>
+<figure class="wp-block-table">
+<table class="has-fixed-layout">
+<thead>
+<tr>
+<th class="has-text-align-left" data-align="left">结构</th>
+<th class="has-text-align-left" data-align="left">类型</th>
+<th class="has-text-align-left" data-align="left">能力</th>
+<th class="has-text-align-left" data-align="left">共享能力</th>
+<th class="has-text-align-left" data-align="left">典型用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="has-text-align-left" data-align="left">Trie</td>
+<td class="has-text-align-left" data-align="left">字符串 FSM</td>
+<td class="has-text-align-left" data-align="left">判断 key 是否存在</td>
+<td class="has-text-align-left" data-align="left">只共享前缀</td>
+<td class="has-text-align-left" data-align="left">简单字典、前缀展示</td>
+</tr>
+<tr>
+<td class="has-text-align-left" data-align="left">FSA</td>
+<td class="has-text-align-left" data-align="left">确定无环接收器</td>
+<td class="has-text-align-left" data-align="left">判断 key 是否存在</td>
+<td class="has-text-align-left" data-align="left">前缀 + 后缀共享</td>
+<td class="has-text-align-left" data-align="left">静态字符串集合压缩</td>
+</tr>
+<tr>
+<td class="has-text-align-left" data-align="left">FST</td>
+<td class="has-text-align-left" data-align="left">确定无环转换器</td>
+<td class="has-text-align-left" data-align="left">key → value</td>
+<td class="has-text-align-left" data-align="left">前缀 + 后缀共享</td>
+<td class="has-text-align-left" data-align="left">Lucene term 词典、有序 Map</td>
+</tr>
+</tbody>
+</table>
+</figure>
+<hr class="wp-block-separator has-alpha-channel-opacity"/>
+<h2 class="wp-block-heading">11. 结论</h2>
+<p class="wp-block-paragraph">FSM 是基础模型，Trie、FSA、FST 都是它的特殊形式。</p>
+<ul class="wp-block-list">
+<li><strong>Trie</strong> 最简单，但只能共享前缀；</li>
+<li><strong>FSA</strong> 可以判断 key 是否存在，并通过前后缀共享压缩空间；</li>
+<li><strong>FST</strong> 在 FSA 之上增加输出能力，成为紧凑的有序 Map；</li>
+<li><strong>Lucene FST</strong> 通过有序输入、freezeTail、输出分配和节点复用，实现 term 词典的低内存、高性能查询。</li>
+</ul>
+<p class="wp-block-paragraph">理解 FST，最重要的不是 “它是一种状态机”，而是理解这四个机制：</p>
+<ol class="wp-block-list">
+<li><strong>有序输入</strong>；</li>
+<li><strong>freezeTail 安全冻结尾部</strong>；</li>
+<li><strong>输出分配保持每个 key 结果唯一</strong>；</li>
+<li><strong>节点复用实现前后缀压缩</strong>。</li>
+</ol>
+<p class="wp-block-paragraph">这也是 Lucene FST 能成为 term 词典核心结构的根本原因。</p>
+<p class="wp-block-paragraph">
+<p class="wp-block-paragraph">
+<p class="wp-block-paragraph"><a href="https://www.pingquan.vip" target="_blank" rel="noopener">https://github.com/BinaryTreeNode/FST-Cplusplus</a><br /><a href="https://www.pingquan.vip" target="_blank" rel="noopener">https://github.com/yhirose/cpp-fstlib/blob/master/README.md</a><br /><a href="https://www.pingquan.vip" target="_blank" rel="noopener">https://github.com/jsalzbergedu/fst-fast-system/tree/master/src</a><br /><a href="https://www.pingquan.vip" target="_blank" rel="noopener">https://github.com/search?l=C%2B%2B&amp;q=fst+index&amp;type=Repositories</a><br /><a href="https://www.pingquan.vip" target="_blank" rel="noopener">https://github.com/KeyviDev/keyvi</a><br /><a href="https://www.pingquan.vip" target="_blank" rel="noopener">https://download.csdn.net/download/weixin_42125826/14967167</a></p>
+<h2>相关阅读</h2>
+<ul>
+<li><a href="https://www.pingquan.vip/lucene-forward-and-inverted-index/" target="_blank" rel="noopener">Lucene倒排详解</a></li>
+<li><a href="https://www.pingquan.vip/lucene-indexing-pipeline/" target="_blank" rel="noopener">Lucene 索引构建流程</a></li>
+<li><a href="https://www.pingquan.vip/lucene-search-pipeline/" target="_blank" rel="noopener">Lucene 查询流程</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/fst%e7%ae%97%e6%b3%95%e8%af%a6%e8%a7%a3/），并保留本页链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/fst%e7%ae%97%e6%b3%95%e8%af%a6%e8%a7%a3/" title="Lucene fst算法详解" target="_blank" rel="external">https://www.pingquan.vip/fst%e7%ae%97%e6%b3%95%e8%af%a6%e8%a7%a3/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E8%B5%84%E6%96%99%E4%B8%8E%E6%95%99%E7%A8%8B/%E5%85%A8%E6%96%87%E6%A3%80%E7%B4%A2%E5%BC%95%E6%93%8E%E8%B5%84%E6%96%99/Lucene/232732/">/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E8%B5%84%E6%96%99%E4%B8%8E%E6%95%99%E7%A8%8B/%E5%85%A8%E6%96%87%E6%A3%80%E7%B4%A2%E5%BC%95%E6%93%8E%E8%B5%84%E6%96%99/Lucene/232732/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自
+            <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+  </div>
+</main>
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by cofess base on pure.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+</body>
+</html>

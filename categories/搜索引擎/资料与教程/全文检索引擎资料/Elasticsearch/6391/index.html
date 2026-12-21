@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Elasticsearch 存储详解 | 麒麟科技</title>
+  <meta name="description" content="从 path.data、节点/索引/分片目录到 translog，说明 Elasticsearch 在磁盘上写了哪些文件。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Elasticsearch 存储详解">
+  <meta property="og:url" content="https://www.pingquan.vip/elasticsearch-%e5%9f%ba%e7%a1%80-storage-%e5%ad%98%e5%82%a8%e8%af%a6%e8%a7%a3/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="从 path.data、节点/索引/分片目录到 translog，说明 Elasticsearch 在磁盘上写了哪些文件。">
+  <meta property="og:locale" content="zh_CN">
+  <link rel="canonical" href="https://www.pingquan.vip/elasticsearch-%e5%9f%ba%e7%a1%80-storage-%e5%ad%98%e5%82%a8%e8%af%a6%e8%a7%a3/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+    }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; flex: 1; margin: 0 0 14px; color: #5d6b67;
+      font-size: 13px; line-height: 1.8;
+    }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283; margin-right: 10px;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    @media (max-width: 640px) {
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+</head>
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+<li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+            <i class="icon icon-book-fill"></i>
+            <span class="menu-title">书单</span>
+          </a>
+          <ul class="menu-sub">
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96%e4%b8%93%e6%a0%8f/" target="_blank" rel="noopener">C 性能优化专栏</a></li>
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e8%bf%9b%e9%98%b6/" target="_blank" rel="noopener">C 进阶</a></li>
+          </ul>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">一木科技</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://mp.weixin.qq.com/mp/appmsgalbum?__biz=MzcwNzMxNDk5Mg==&action=getalbum&album_id=4516791809070432262&subscene=159&subscene=&scenenote=https%3A%2F%2Fmp.weixin.qq.com%2Fs%2F5UMcNX_tC-quE5JNBH94Og&mid=2247486822&idx=1&nolastread=1#wechat_redirect" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">微信公众号</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.toutiao.com/c/user/token/MS4wLjABAAAAcxnqNcwjZxuiARJFykbwjOuPpo6f-gEQ76068BByWEg/?source=tuwen_detail&entrance_gid=7716784313689244223&log_from=453246a2865c88_1796788849948" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">今日头条</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.zhihu.com/people/yong8502-18" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">知乎</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://blog.csdn.net/yong8502?spm=1000.2115.3001.10640" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">CSDN</span></a></li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-6391" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/elasticsearch-%e5%9f%ba%e7%a1%80-storage-%e5%ad%98%e5%82%a8%e8%af%a6%e8%a7%a3/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">Elasticsearch 存储详解</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/elasticsearch-%e5%9f%ba%e7%a1%80-storage-%e5%ad%98%e5%82%a8%e8%af%a6%e8%a7%a3/" target="_blank">
+            <time datetime="2020-02-24T09:00:00" itemprop="datePublished">2020-02-24</time>
+          </a>
+        </span>
+        <span class="article-category"><i class="icon icon-folder"></i> <a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E8%B5%84%E6%96%99%E4%B8%8E%E6%95%99%E7%A8%8B/">资料与教程</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E8%B5%84%E6%96%99%E4%B8%8E%E6%95%99%E7%A8%8B/%E5%85%A8%E6%96%87%E6%A3%80%E7%B4%A2%E5%BC%95%E6%93%8E%E8%B5%84%E6%96%99/">全文检索引擎资料</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E8%B5%84%E6%96%99%E4%B8%8E%E6%95%99%E7%A8%8B/%E5%85%A8%E6%96%87%E6%A3%80%E7%B4%A2%E5%BC%95%E6%93%8E%E8%B5%84%E6%96%99/Elasticsearch/">Elasticsearch</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e5%2585%25a8%25e6%2596%2587%25e6%25a3%2580%25e7%25b4%25a2%25e5%25bc%2595%25e6%2593%258e%25e8%25b5%2584%25e6%2596%2599/" rel="tag" target="_blank">全文检索引擎资料</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e5%25ad%2598%25e5%2582%25a8/" rel="tag" target="_blank">存储</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e6%2590%259c%25e7%25b4%25a2%25e5%25bc%2595%25e6%2593%258e/" rel="tag" target="_blank">搜索引擎</a> </span>
+        <span class="post-comment"><i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/elasticsearch-%e5%9f%ba%e7%a1%80-storage-%e5%ad%98%e5%82%a8%e8%af%a6%e8%a7%a3/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自
+        <a href="https://www.pingquan.vip/elasticsearch-%e5%9f%ba%e7%a1%80-storage-%e5%ad%98%e5%82%a8%e8%af%a6%e8%a7%a3/" target="_blank" rel="noopener">www.pingquan.vip</a>，
+        动态图已本地化为 GIF，其余链接与图片指向源站。
+        <a href="https://www.pingquan.vip/elasticsearch-%e5%9f%ba%e7%a1%80-storage-%e5%ad%98%e5%82%a8%e8%af%a6%e8%a7%a3/" target="_blank" rel="noopener">查看原文</a>
+      </div>
+      <h2 class="wp-block-heading">简介</h2>
+<p class="wp-block-paragraph">很多初学者容易混淆：</p>
+<ul class="wp-block-list">
+<li><strong>index（索引）</strong>：逻辑上是一类文档集合；物理上由若干分片（shard）分散在集群节点上，是分片的集合，不是 “物理分割单位”。</li>
+<li><strong>type（类型）</strong>：ES 7.0 之后已经彻底移除多 type 支持；7.x 只允许一个索引下 <code>_doc</code> 单一类型；6.x 及更早支持多 type。<strong>type 不是标准的逻辑分割推荐方式，老版本的 “type 类似表” 是过时类比</strong>。</li>
+<li>物理最小数据单元：<strong>分片（shard）</strong>，也是集群数据迁移、负载均衡的最小单位。</li>
+</ul>
+<p class="wp-block-paragraph">ES 数据目录标准路径结构（新版）：</p>
+<pre class="wp-block-code"><code>${path.data}/nodes/{node.id}
+${path.data}/nodes/{node.id}/indices
+${path.data}/nodes/{node.id}/indices/{index.uuid}/{shard.id}
+</code></pre>
+<p class="wp-block-paragraph">示例： <code>/da2/search/es_data/data/nodes/0/indices/1WbruTd9SgSSoN9WDO7WcQ/5</code></p>
+<p class="wp-block-paragraph">路径释义修正：</p>
+<ul class="wp-block-list">
+<li><code>path.data</code>：索引数据根目录（配置里 <code>path.data</code> 可以配置多目录 <code>path.data: ["/disk1","/disk2"]</code>，ES 会自动分片轮询存放）</li>
+<li><code>nodes/0</code>：node.id，不是机器序号；一台机器可以启动多个 ES 实例，会出现 <code>nodes/0</code>、<code>nodes/1</code>；单实例一般只有 <code>nodes/0</code></li>
+<li><code>indices</code>：所有索引数据目录</li>
+<li><code>1WbruTd9SgSSoN9WDO7WcQ</code>：<strong>索引的 UUID（内部唯一标识），不是索引名称编码</strong>，索引名称存在索引元数据里</li>
+<li><code>5</code>：shard id，分片编号</li>
+</ul>
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph">原注修正：老版本一个索引下多个 type 的文档物理上混在同一个分片目录，没有按 type 单独隔离；7+ 无多 type，不再适用 “索引是库、type 是表” 类比，更合适类比：index ≈ 一张表，document ≈ 行。</p>
+</blockquote>
+<figure class="wp-block-image size-large"><img loading="lazy" decoding="async" width="1024" height="575" src="https://www.pingquan.vip/wp-content/uploads/2020/02/Elasticsearch存储详解与问题修正-1024x575.png" alt="" class="wp-image-233155" srcset="https://www.pingquan.vip/wp-content/uploads/2020/02/Elasticsearch存储详解与问题修正-1024x575.png 1024w, https://www.pingquan.vip/wp-content/uploads/2020/02/Elasticsearch存储详解与问题修正-300x169.png 300w, https://www.pingquan.vip/wp-content/uploads/2020/02/Elasticsearch存储详解与问题修正-767x431.png 767w, https://www.pingquan.vip/wp-content/uploads/2020/02/Elasticsearch存储详解与问题修正-1536x863.png 1536w, https://www.pingquan.vip/wp-content/uploads/2020/02/Elasticsearch存储详解与问题修正-scaled.png 2048w, https://www.pingquan.vip/wp-content/uploads/2020/02/Elasticsearch存储详解与问题修正-600x337.png 600w" sizes="auto, (max-width: 1024px) 100vw, 1024px" /></figure>
+<p class="wp-block-paragraph">本文从 ES 配置路径出发，逐层拆解节点、索引、分片、Lucene 段文件、translog、refresh/flush 流程、快照、文件压缩、forcemerge 原理，帮助理解磁盘上真实存储的数据。</p>
+<h2 class="wp-block-heading">1、从 Elasticsearch 路径说起</h2>
+<p class="wp-block-paragraph">ES 配置中常见路径（修正原文错误）：</p>
+<ul class="wp-block-list">
+<li><code>path.home</code>：ES 程序主目录（解压 / 安装目录，不是进程用户的操作系统主目录），存放 bin、lib 等，原文此处描述错误。</li>
+<li><code>path.conf</code>：配置目录，存放 <code>elasticsearch.yml</code>、<code>jvm.options</code> 等，新版标准是 <code>$path.home/config</code>，也可以单独指定。</li>
+<li><code>path.plugins</code>：插件目录，存放安装的插件，支持软链接。</li>
+<li><code>path.logs</code>：日志目录，建议和数据盘分开，防止日志打满磁盘影响写入。</li>
+<li><code>path.data</code>：核心数据目录，分片、Lucene 索引、translog、索引元数据都落在这里，支持多路径配置分散 IO。</li>
+</ul>
+<h2 class="wp-block-heading">2、文件从哪里来？</h2>
+<p class="wp-block-paragraph">ES 底层依赖 Lucene 实现倒排索引存储：</p>
+<ul class="wp-block-list">
+<li><strong>Lucene</strong>：负责 segment 段文件、倒排索引、正向存储、列存、删除信息等索引数据文件。</li>
+<li><strong>Elasticsearch</strong>：在 Lucene 之上维护 ES 自身元数据：索引 settings、mappings、别名、生命周期、分片状态、集群状态、事务日志 translog、快照元数据等。</li>
+</ul>
+<p class="wp-block-paragraph">Lucene 只关心单分片内部索引结构；ES 负责分布式、集群、事务、搜索编排能力。</p>
+<h2 class="wp-block-heading">3、节点数据</h2>
+<p class="wp-block-paragraph">空数据目录启动 ES 后，会在 <code>nodes/{node.id}/</code> 生成节点级元数据：</p>
+<ul class="wp-block-list">
+<li><code>node.lock</code>：节点锁文件，防止多个 ES 进程同时挂载同一个数据目录，避免数据损坏。</li>
+<li><code>global-*.st</code>：集群全局状态文件，二进制，保存集群级元数据：集群名称、所有索引、模板、ILM、集群设置等，后缀数字是状态版本号，单调递增。</li>
+</ul>
+<p class="wp-block-paragraph">⚠️ 重要提醒：不要手动修改这类二进制状态文件，极易造成集群元数据损坏、索引不可用。</p>
+<p class="wp-block-paragraph">节点目录还会保存节点自身标识、持久化的节点信息。</p>
+<figure class="wp-block-image size-large"><img loading="lazy" decoding="async" width="1024" height="552" src="https://www.pingquan.vip/wp-content/uploads/2020/02/Elasticsearch存储详解与问题修正-1-1024x552.png" alt="" class="wp-image-233156" srcset="https://www.pingquan.vip/wp-content/uploads/2020/02/Elasticsearch存储详解与问题修正-1-1024x552.png 1024w, https://www.pingquan.vip/wp-content/uploads/2020/02/Elasticsearch存储详解与问题修正-1-300x162.png 300w, https://www.pingquan.vip/wp-content/uploads/2020/02/Elasticsearch存储详解与问题修正-1-766x413.png 766w, https://www.pingquan.vip/wp-content/uploads/2020/02/Elasticsearch存储详解与问题修正-1-1536x828.png 1536w, https://www.pingquan.vip/wp-content/uploads/2020/02/Elasticsearch存储详解与问题修正-1-scaled.png 2048w, https://www.pingquan.vip/wp-content/uploads/2020/02/Elasticsearch存储详解与问题修正-1-599x323.png 599w" sizes="auto, (max-width: 1024px) 100vw, 1024px" /></figure>
+<h2 class="wp-block-heading">4、索引数据</h2>
+<p class="wp-block-paragraph">创建索引后，<code>indices/{indexUuid}/</code> 下主要包含两类目录：</p>
+<ol class="wp-block-list">
+<li><code>_state</code>：索引状态目录，<code>state-{version}.st</code>，保存这个索引独有的元数据：索引名称、创建时间、settings、mappings、别名、生命周期策略等。</li>
+<li><code>{shardId}</code>：各个分片目录，比如 <code>0</code>、<code>1</code>、<code>2</code>，主分片和副本分片各自独立存储，分散在不同节点。</li>
+</ol>
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph">注意：索引名称是逻辑名，磁盘目录使用 index.uuid，索引改名 / 重建不会直接和目录名绑定。</p>
+</blockquote>
+<h2 class="wp-block-heading">5、分片数据</h2>
+<p class="wp-block-paragraph">分片目录 <code>{shardId}/</code> 内部结构：</p>
+<ul class="wp-block-list">
+<li><code>_state</code>：分片状态文件，记录分片版本、角色（primary/replica）、分配状态等分片元数据。</li>
+<li><code>index/</code>：Lucene 索引目录，存放 segment 段文件，绝大多数业务数据在这里。</li>
+<li><code>translog/</code>：事务日志目录，存放 translog 事务文件。</li>
+</ul>
+<p class="wp-block-paragraph">版本修正： 旧版本独立的 <code>_checksums</code>、<code>.cks</code> 校验文件已经废弃；新版 Lucene 在每个索引文件末尾自带端到端校验和，用于数据损坏检测。</p>
+<p class="wp-block-paragraph">Lucene 的 <code>index/</code> 目录由 Lucene 全权管理，ES 正常情况下不直接修改里面的段文件。</p>
+<h2 class="wp-block-heading">6、每个分片的事务日志（Translog）</h2>
+<h3 class="wp-block-heading">背景</h3>
+<p class="wp-block-paragraph">Lucene 提交（commit）代价高：需要 fsync 持久化 segment 元数据，频繁 commit 会拖慢写入。ES 依靠 Near Real-Time（NRT）+ translog 实现 “写入安全 + 近实时搜索”。</p>
+<p class="wp-block-paragraph">完整流程：</p>
+<ol class="wp-block-list">
+<li>文档写入时，先写入 <code>translog</code> 持久化，再交给 Lucene IndexWriter 缓存。</li>
+<li><code>refresh</code>（默认 1s）：Lucene 打开新的 reader，缓存中的文档变成可搜索，<strong>不做 Lucene commit，translog 保留</strong>。</li>
+<li><code>flush</code>：触发 Lucene commit，把内存中 segment 持久落地，commit 成功后，对应的 translog 可以清理。</li>
+<li>故障恢复：节点重启时，先加载已经 commit 的 Lucene segment，再重放还没 flush 的 translog，保证数据不丢。</li>
+</ol>
+<p class="wp-block-paragraph">translog 有大小、时长阈值，达到阈值自动触发 flush；也可以手动 <code>_flush</code>。</p>
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph">区分：</p>
+<ul class="wp-block-list">
+<li>refresh：近实时可见，不保证磁盘持久</li>
+<li>flush：Lucene commit，落地段文件，回收 translog</li>
+<li>translog：宕机恢复的保障</li>
+</ul>
+</blockquote>
+<figure class="wp-block-image size-large"><img loading="lazy" decoding="async" width="1024" height="553" src="https://www.pingquan.vip/wp-content/uploads/2020/02/Elasticsearch存储详解与问题修正-2-1024x553.png" alt="" class="wp-image-233157" srcset="https://www.pingquan.vip/wp-content/uploads/2020/02/Elasticsearch存储详解与问题修正-2-1024x553.png 1024w, https://www.pingquan.vip/wp-content/uploads/2020/02/Elasticsearch存储详解与问题修正-2-300x162.png 300w, https://www.pingquan.vip/wp-content/uploads/2020/02/Elasticsearch存储详解与问题修正-2-767x414.png 767w, https://www.pingquan.vip/wp-content/uploads/2020/02/Elasticsearch存储详解与问题修正-2-1536x829.png 1536w, https://www.pingquan.vip/wp-content/uploads/2020/02/Elasticsearch存储详解与问题修正-2-scaled.png 2048w, https://www.pingquan.vip/wp-content/uploads/2020/02/Elasticsearch存储详解与问题修正-2-598x323.png 598w" sizes="auto, (max-width: 1024px) 100vw, 1024px" /></figure>
+<h2 class="wp-block-heading">7、Lucene 索引文件</h2>
+<p class="wp-block-paragraph">Lucene 的核心是 <strong>Segment（段）</strong>：不可变的小索引片段，写入只新增 segment，删除、更新是标记删除，后续通过合并（merge）清理。</p>
+<p class="wp-block-paragraph">常见 Lucene 文件（新版汇总，修正过时后缀）：</p>
+<ul class="wp-block-list">
+<li><code>segments_N</code>：段提交文件，记录当前分片所有可用 segment、版本、校验信息，是 Lucene 恢复入口；旧版 <code>segments.gen</code> 在新版本逐步弱化 / 移除。</li>
+<li><code>.fdt / .fdx</code>：正向存储（Stored Fields），<code>fdt</code> 存原始字段值，<code>fdx</code> 是索引偏移，<code>_source</code> 默认存在这里。</li>
+<li><code>.tim / .tip</code>：倒排索引词典：<code>tim</code> 词典数据，<code>tip</code> 词典索引（随机查找，内存占用高）。</li>
+<li><code>.doc</code>：倒排 posting 列表，文档 id、词频等。</li>
+<li><code>.pos / .pay</code>：位置信息、载荷，用于短语检索、高亮。</li>
+<li><code>.dvd / .dvm</code>：DocValues（列存），用于排序、聚合、范围过滤；<code>dvm</code> 是元数据索引，经常加载到内存。</li>
+<li><code>.liv</code>：live docs，记录哪些文档没有被删除（替代老 <code>.del</code> 删除文件）。</li>
+<li><code>.cfs / .cfe</code>：复合文件，多个小 segment 文件打包进 <code>.cfs</code>，<code>.cfe</code> 是目录表，目的减少文件句柄数量，降低打开文件开销。</li>
+<li><code>.si</code>：segment 信息文件，记录段元数据。</li>
+</ul>
+<p class="wp-block-paragraph">内存加载特点（仅供参考，随版本变化）： <code>.fdx</code>、<code>.tip</code>、<code>.dvm</code> 等索引元数据会被频繁读入内存；<code>.fdt</code>、<code>.tim</code>、<code>.dvd</code> 是大体积数据文件，一般走 page cache，不一定常驻堆内存。</p>
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph">补充：<code>codec: best_compression</code>：是 Lucene 存储编解码器，对 stored fields（含 <code>_source</code>）使用更高压缩级别（deflate），换取更低磁盘占用，代价是更高 CPU 解压开销，不是压缩倒排索引。</p>
+</blockquote>
+<h2 class="wp-block-heading">8、修复损坏分片</h2>
+<p class="wp-block-paragraph">分片底层是 Lucene 索引，可以使用 Lucene 自带 <code>CheckIndex</code> 工具校验段完整性。</p>
+<p class="wp-block-paragraph">⚠️ 重要前提：</p>
+<ul class="wp-block-list">
+<li>优先方案：依靠 ES 集群副本自动同步修复、或者 reindex 重建；</li>
+<li>CheckIndex 属于兜底手段，修复可能丢失损坏文档，操作前务必备份数据目录；</li>
+<li>命令随版本变化很大，不同 ES 版本内置的 Lucene 版本不同，命令不能直接复制旧脚本。</li>
+</ul>
+<p class="wp-block-paragraph">大致用法思路：</p>
+<ol class="wp-block-list">
+<li>停止对应 ES 节点，保证分片目录不被占用；</li>
+<li>使用对应版本 ES 包内的 CheckIndex 工具校验；</li>
+<li>增加 <code>-fix</code> 参数尝试修复；</li>
+<li>修复完成后再启动节点，校验分片状态。</li>
+</ol>
+<p class="wp-block-paragraph">不建议生产环境优先使用该工具。</p>
+<h2 class="wp-block-heading">9、存储快照（Snapshot）</h2>
+<p class="wp-block-paragraph">ES 快照不是直接复制磁盘上所有原始分片文件，而是增量快照：</p>
+<ul class="wp-block-list">
+<li>快照仓库支持文件系统、S3、OSS 等；</li>
+<li>快照元数据：仓库根保存所有快照清单、集群元数据；每个快照保存当时集群状态、索引 settings/mappings；</li>
+<li>分片层面：复用已经存在、没有变更的 Lucene 段文件，只上传新增 / 变更的段；</li>
+<li>段文件重命名：避免索引删除重建后同名文件内容不一致，通过快照元数据维护逻辑名称映射 + 校验和；</li>
+<li><code>compress: true</code>：对快照元数据、清单文件压缩（新版默认行为有变化，需要核对对应版本文档），业务段数据本身一般不重复二次压缩。</li>
+</ul>
+<p class="wp-block-paragraph">恢复时，ES 根据快照元数据拉取对应的 segment 文件，重建分片。</p>
+<figure class="wp-block-image size-large"><img loading="lazy" decoding="async" width="1024" height="550" src="https://www.pingquan.vip/wp-content/uploads/2020/02/Elasticsearch存储详解与问题修正-3-1024x550.png" alt="" class="wp-image-233158" srcset="https://www.pingquan.vip/wp-content/uploads/2020/02/Elasticsearch存储详解与问题修正-3-1024x550.png 1024w, https://www.pingquan.vip/wp-content/uploads/2020/02/Elasticsearch存储详解与问题修正-3-300x161.png 300w, https://www.pingquan.vip/wp-content/uploads/2020/02/Elasticsearch存储详解与问题修正-3-767x412.png 767w, https://www.pingquan.vip/wp-content/uploads/2020/02/Elasticsearch存储详解与问题修正-3-1536x825.png 1536w, https://www.pingquan.vip/wp-content/uploads/2020/02/Elasticsearch存储详解与问题修正-3-scaled.png 2048w, https://www.pingquan.vip/wp-content/uploads/2020/02/Elasticsearch存储详解与问题修正-3-600x322.png 600w" sizes="auto, (max-width: 1024px) 100vw, 1024px" /></figure>
+<h2 class="wp-block-heading">10、ForceMerge 原理（补充扩充）</h2>
+<p class="wp-block-paragraph"><code>POST /indexName/_forcemerge?max_num_segments=1</code></p>
+<ul class="wp-block-list">
+<li>作用：主动触发段合并，把一个分片上多个小 segment 合并成一个大 segment；</li>
+<li>适用场景：<strong>静态、不再写入的索引</strong>（比如历史日志）；</li>
+<li>风险：正在写入的索引不要频繁 forcemerge，合并会大量消耗 IO、CPU；写入持续发生时，新 segment 还会不断产生；</li>
+<li>合并后：删除标记文档被物理清理，文件数量下降，文件句柄占用降低，有利于查询性能。</li>
+</ul>
+<h2 class="wp-block-heading">11、小结</h2>
+<p class="wp-block-paragraph">ES 磁盘存储是分层结构：集群全局状态 → 节点 → 索引元数据 → 分片 → translog + Lucene segment。</p>
+<ul class="wp-block-list">
+<li>Lucene 负责倒排、列存、原始文档存储；</li>
+<li>ES 负责分布式分片、事务日志、集群元数据、快照、分配；</li>
+<li>磁盘占用通常高于原始文档：倒排索引、DocValues、词典、位置信息都会额外占用空间；</li>
+<li>日常运维优先理解 refresh、flush、merge、translog、快照流程；尽量不要手动修改底层数据文件。</li>
+</ul>
+<h2 class="wp-block-heading">12、新增运维补充（扩充）</h2>
+<ol class="wp-block-list">
+<li><strong>多 path.data 配置</strong>：多个磁盘路径时，ES 按分片轮询分配，不是单文档分散；一块盘故障会影响分配在上面的分片。</li>
+<li><strong>文件句柄风险</strong>：分片多 + 小 segment 多，会打开大量 Lucene 文件，需要调高系统 <code>ulimit</code>；<code>.cfs</code> 复合文件就是用来缓解这个问题。</li>
+<li><strong>磁盘膨胀排查思路</strong>：通过 <code>_segments</code> 看段数量，<code>_cat/shards</code> 看分片大小，结合 Lucene 文件占比判断是 <code>_source</code>、倒排还是 DocValues 占用高。</li>
+<li><strong>压缩权衡</strong>：<code>best_compression</code> 省磁盘、耗 CPU；默认压缩速度更快，适合写入压力高的业务。</li>
+</ol>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/elasticsearch-%e5%9f%ba%e7%a1%80-storage-%e5%ad%98%e5%82%a8%e8%af%a6%e8%a7%a3/），并保留本页链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+<p><!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/elasticsearch-%e5%9f%ba%e7%a1%80-%e6%a6%82%e5%bf%b5-elasticsearch-index_%e5%92%8c_type_%e7%9a%84%e5%8c%ba%e5%88%ab/" target="_blank" rel="noopener">Elasticsearch index_和_type_的区别</a></li>
+<li><a href="https://www.pingquan.vip/es-api-reference/" target="_blank" rel="noopener">Elasticsearch API 手册</a></li>
+<li><a href="https://www.pingquan.vip/es-operations/" target="_blank" rel="noopener">Elasticsearch 运维指南</a></li>
+</ul>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/elasticsearch-%e5%9f%ba%e7%a1%80-storage-%e5%ad%98%e5%82%a8%e8%af%a6%e8%a7%a3/" title="Elasticsearch 存储详解" target="_blank" rel="external">https://www.pingquan.vip/elasticsearch-%e5%9f%ba%e7%a1%80-storage-%e5%ad%98%e5%82%a8%e8%af%a6%e8%a7%a3/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E8%B5%84%E6%96%99%E4%B8%8E%E6%95%99%E7%A8%8B/%E5%85%A8%E6%96%87%E6%A3%80%E7%B4%A2%E5%BC%95%E6%93%8E%E8%B5%84%E6%96%99/Elasticsearch/6391/">/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E8%B5%84%E6%96%99%E4%B8%8E%E6%95%99%E7%A8%8B/%E5%85%A8%E6%96%87%E6%A3%80%E7%B4%A2%E5%BC%95%E6%93%8E%E8%B5%84%E6%96%99/Elasticsearch/6391/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自
+            <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+  </div>
+</main>
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by cofess base on pure.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+</body>
+</html>

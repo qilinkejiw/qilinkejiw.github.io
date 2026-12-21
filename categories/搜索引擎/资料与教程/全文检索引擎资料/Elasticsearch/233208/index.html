@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ActionModule es集群Transport Action 注册中枢源码详解 | 麒麟科技</title>
+  <meta name="description" content="概述 ActionModule 是 Elasticsearc…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="ActionModule es集群Transport Action 注册中枢源码详解">
+  <meta property="og:url" content="https://www.pingquan.vip/actionmodule-es%e9%9b%86%e7%be%a4transport-action-%e6%b3%a8%e5%86%8c%e4%b8%ad%e6%9e%a2%e6%ba%90%e7%a0%81%e8%af%a6%e8%a7%a3/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="概述 ActionModule 是 Elasticsearc…">
+  <meta property="og:locale" content="zh_CN">
+  <link rel="canonical" href="https://www.pingquan.vip/actionmodule-es%e9%9b%86%e7%be%a4transport-action-%e6%b3%a8%e5%86%8c%e4%b8%ad%e6%9e%a2%e6%ba%90%e7%a0%81%e8%af%a6%e8%a7%a3/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+    }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; flex: 1; margin: 0 0 14px; color: #5d6b67;
+      font-size: 13px; line-height: 1.8;
+    }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283; margin-right: 10px;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    @media (max-width: 640px) {
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+</head>
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+<li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+            <i class="icon icon-book-fill"></i>
+            <span class="menu-title">书单</span>
+          </a>
+          <ul class="menu-sub">
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96%e4%b8%93%e6%a0%8f/" target="_blank" rel="noopener">C 性能优化专栏</a></li>
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e8%bf%9b%e9%98%b6/" target="_blank" rel="noopener">C 进阶</a></li>
+          </ul>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">一木科技</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://mp.weixin.qq.com/mp/appmsgalbum?__biz=MzcwNzMxNDk5Mg==&action=getalbum&album_id=4516791809070432262&subscene=159&subscene=&scenenote=https%3A%2F%2Fmp.weixin.qq.com%2Fs%2F5UMcNX_tC-quE5JNBH94Og&mid=2247486822&idx=1&nolastread=1#wechat_redirect" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">微信公众号</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.toutiao.com/c/user/token/MS4wLjABAAAAcxnqNcwjZxuiARJFykbwjOuPpo6f-gEQ76068BByWEg/?source=tuwen_detail&entrance_gid=7716784313689244223&log_from=453246a2865c88_1796788849948" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">今日头条</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.zhihu.com/people/yong8502-18" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">知乎</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://blog.csdn.net/yong8502?spm=1000.2115.3001.10640" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">CSDN</span></a></li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-233208" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/actionmodule-es%e9%9b%86%e7%be%a4transport-action-%e6%b3%a8%e5%86%8c%e4%b8%ad%e6%9e%a2%e6%ba%90%e7%a0%81%e8%af%a6%e8%a7%a3/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">ActionModule es集群Transport Action 注册中枢源码详解</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/actionmodule-es%e9%9b%86%e7%be%a4transport-action-%e6%b3%a8%e5%86%8c%e4%b8%ad%e6%9e%a2%e6%ba%90%e7%a0%81%e8%af%a6%e8%a7%a3/" target="_blank">
+            <time datetime="2026-12-18T03:00:51" itemprop="datePublished">2026-12-18</time>
+          </a>
+        </span>
+        <span class="article-category"><i class="icon icon-folder"></i> <a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E8%B5%84%E6%96%99%E4%B8%8E%E6%95%99%E7%A8%8B/">资料与教程</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E8%B5%84%E6%96%99%E4%B8%8E%E6%95%99%E7%A8%8B/%E5%85%A8%E6%96%87%E6%A3%80%E7%B4%A2%E5%BC%95%E6%93%8E%E8%B5%84%E6%96%99/">全文检索引擎资料</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E8%B5%84%E6%96%99%E4%B8%8E%E6%95%99%E7%A8%8B/%E5%85%A8%E6%96%87%E6%A3%80%E7%B4%A2%E5%BC%95%E6%93%8E%E8%B5%84%E6%96%99/Elasticsearch/">Elasticsearch</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i></span>
+        <span class="post-comment"><i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/actionmodule-es%e9%9b%86%e7%be%a4transport-action-%e6%b3%a8%e5%86%8c%e4%b8%ad%e6%9e%a2%e6%ba%90%e7%a0%81%e8%af%a6%e8%a7%a3/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自
+        <a href="https://www.pingquan.vip/actionmodule-es%e9%9b%86%e7%be%a4transport-action-%e6%b3%a8%e5%86%8c%e4%b8%ad%e6%9e%a2%e6%ba%90%e7%a0%81%e8%af%a6%e8%a7%a3/" target="_blank" rel="noopener">www.pingquan.vip</a>，
+        动态图已本地化为 GIF，其余链接与图片指向源站。
+        <a href="https://www.pingquan.vip/actionmodule-es%e9%9b%86%e7%be%a4transport-action-%e6%b3%a8%e5%86%8c%e4%b8%ad%e6%9e%a2%e6%ba%90%e7%a0%81%e8%af%a6%e8%a7%a3/" target="_blank" rel="noopener">查看原文</a>
+      </div>
+      <figure class="wp-block-image size-full"><img loading="lazy" decoding="async" width="2848" height="1600" src="https://www.pingquan.vip/wp-content/uploads/2026/12/Elasticsearch-ActionModule-详解.png" alt="" class="wp-image-233209"/></figure>
+<h2 class="wp-block-heading">概述</h2>
+<p class="wp-block-paragraph"><code>ActionModule</code> 是 Elasticsearch 启动阶段的核心模块，承担<strong>全集群 RPC 动作注册中心</strong>的职责。ES 将每一类操作抽象为 <code>ActionType</code>（动作定义），再绑定对应的 <code>TransportAction</code>（传输执行处理器）；外部 HTTP 请求、集群内部节点间通信，最终都通过这套注册表路由到对应的业务逻辑。</p>
+<p class="wp-block-paragraph">REST 接口只是对外表现形式，集群内部主从协同、分片分发、副本恢复、批量写入、分布式检索，底层全部依靠 <code>ActionModule</code> 维护的动作映射表调度。下面基于 <code>ActionModule</code> 内原始注册代码，附带逐行注释，结合架构原理一起拆解。</p>
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph">版本：Elasticsearch 7.x</p>
+</blockquote>
+<h2 class="wp-block-heading">核心概念前置区分</h2>
+<ol class="wp-block-list">
+<li><strong>XXXAction.INSTANCE</strong> 动作单例，即 <code>ActionType</code>，是动作的协议标识，内置动作名称、请求 Request、响应 Response 类型，是鉴权、任务追踪、路由匹配的主键。</li>
+<li><strong>TransportXXXAction.class</strong> 动作的服务端执行逻辑，分为两类：
+<ul class="wp-block-list">
+<li>单参数注册：只有一个 <code>TransportAction</code>，动作在目标节点直接执行；</li>
+<li>双 / 三参数注册：协调节点分发处理器 + 分片本地子处理器，分布式读写、多索引字段能力探测这类场景使用。</li>
+</ul>
+</li>
+<li><strong>ActionPlugin 扩展</strong> ES 提供插件 SPI 机制，自定义动作可以通过插件注入，和内置动作共用同一套 Transport 通信、任务、鉴权体系。</li>
+</ol>
+<h2 class="wp-block-heading">ActionModule 源码（带详细注释）</h2>
+<pre class="wp-block-code"><code>// ActionModule：ES 动作注册模块，集群 RPC 注册表
+// 核心模型：ActionType（动作标识 + Request/Response 定义）→ TransportAction（节点执行逻辑）
+// 重载说明：
+//   register(action, transportAction)：单处理器，动作在目标节点统一执行
+//   register(action, transportAction, shardAction)：两级，协调节点分发 + 分片本地子动作
+actions.register(MainAction.INSTANCE, TransportMainAction.class);
+// 集群基础入口，/_ 根路径信息，返回集群基础版本等信息
+actions.register(NodesInfoAction.INSTANCE, TransportNodesInfoAction.class);
+// nodes info：获取集群各节点基础配置、版本、角色、绑定地址等静态信息
+actions.register(RemoteInfoAction.INSTANCE, TransportRemoteInfoAction.class);
+// remote info：跨集群远程集群配置信息（CCR / cross cluster search）
+actions.register(NodesStatsAction.INSTANCE, TransportNodesStatsAction.class);
+// nodes stats：节点运行指标，内存、磁盘、线程池、索引读写统计
+actions.register(NodesUsageAction.INSTANCE, TransportNodesUsageAction.class);
+// nodes usage：节点资源使用统计，区分不同动作类型的资源消耗
+actions.register(NodesHotThreadsAction.INSTANCE, TransportNodesHotThreadsAction.class);
+// hot_threads：抓取节点繁忙线程栈，定位 CPU 高、阻塞问题
+actions.register(ListTasksAction.INSTANCE, TransportListTasksAction.class);
+// list tasks：列出集群内正在运行的任务（search / bulk / reroute 等）
+actions.register(GetTaskAction.INSTANCE, TransportGetTaskAction.class);
+// get task：查询单个指定任务详情
+actions.register(CancelTasksAction.INSTANCE, TransportCancelTasksAction.class);
+// cancel tasks：取消正在执行的长时间任务，例如大查询
+actions.register(AddVotingConfigExclusionsAction.INSTANCE, TransportAddVotingConfigExclusionsAction.class);
+// 投票配置排除：节点禁止参与选主，运维下线节点防脑裂
+actions.register(ClearVotingConfigExclusionsAction.INSTANCE, TransportClearVotingConfigExclusionsAction.class);
+// 清除投票排除配置，恢复节点参与选主资格
+actions.register(ClusterAllocationExplainAction.INSTANCE, TransportClusterAllocationExplainAction.class);
+// allocation explain：解释分片为什么无法分配，排分片未分配问题
+actions.register(ClusterStatsAction.INSTANCE, TransportClusterStatsAction.class);
+// cluster stats：集群聚合统计，索引数量、分片、磁盘、文档总量
+actions.register(ClusterStateAction.INSTANCE, TransportClusterStateAction.class);
+// cluster state：获取完整集群元数据（索引、mapping、路由、节点、模板等）
+actions.register(ClusterHealthAction.INSTANCE, TransportClusterHealthAction.class);
+// cluster health：集群健康状态，green/yellow/red，分片分配健康检查
+actions.register(ClusterUpdateSettingsAction.INSTANCE, TransportClusterUpdateSettingsAction.class);
+// 更新集群级别动态设置，持久到集群状态
+actions.register(ClusterRerouteAction.INSTANCE, TransportClusterRerouteAction.class);
+// reroute：手动控制分片移动、取消分配、强制分配，运维调度分片
+actions.register(ClusterSearchShardsAction.INSTANCE, TransportClusterSearchShardsAction.class);
+// search shards：查询搜索命中哪些分片，协调节点路由前置能力
+actions.register(PendingClusterTasksAction.INSTANCE, TransportPendingClusterTasksAction.class);
+// pending cluster tasks：master 待执行集群任务队列，排查 master 阻塞
+actions.register(PutRepositoryAction.INSTANCE, TransportPutRepositoryAction.class);
+// put repository：注册快照仓库（fs / s3 等）
+actions.register(GetRepositoriesAction.INSTANCE, TransportGetRepositoriesAction.class);
+// get repositories：查询已注册快照仓库列表
+actions.register(DeleteRepositoryAction.INSTANCE, TransportDeleteRepositoryAction.class);
+// delete repository：删除快照仓库定义
+actions.register(VerifyRepositoryAction.INSTANCE, TransportVerifyRepositoryAction.class);
+// verify repository：校验仓库读写权限、连通性
+actions.register(GetSnapshotsAction.INSTANCE, TransportGetSnapshotsAction.class);
+// get snapshots：列出仓库内所有快照
+actions.register(DeleteSnapshotAction.INSTANCE, TransportDeleteSnapshotAction.class);
+// delete snapshot：删除指定快照
+actions.register(CreateSnapshotAction.INSTANCE, TransportCreateSnapshotAction.class);
+// create snapshot：执行快照备份
+actions.register(RestoreSnapshotAction.INSTANCE, TransportRestoreSnapshotAction.class);
+// restore snapshot：从快照恢复索引
+actions.register(SnapshotsStatusAction.INSTANCE, TransportSnapshotsStatusAction.class);
+// snapshot status：查询正在执行快照/恢复的进度状态
+actions.register(IndicesStatsAction.INSTANCE, TransportIndicesStatsAction.class);
+// indices stats：索引粒度读写、缓存、段级统计指标
+actions.register(IndicesSegmentsAction.INSTANCE, TransportIndicesSegmentsAction.class);
+// indices segments：查看索引底层 Lucene 段信息，段数量、大小、内存
+actions.register(IndicesShardStoresAction.INSTANCE, TransportIndicesShardStoresAction.class);
+// shard stores：查看分片存储位置、副本状态、可用副本清单
+actions.register(CreateIndexAction.INSTANCE, TransportCreateIndexAction.class);
+// create index：新建索引，写入集群元数据
+actions.register(ResizeAction.INSTANCE, TransportResizeAction.class);
+// resize：索引缩放到更少分片（shrink）、拆分分片（split）
+actions.register(RolloverAction.INSTANCE, TransportRolloverAction.class);
+// rollover：索引滚动，满足条件自动新建索引，切换别名
+actions.register(DeleteIndexAction.INSTANCE, TransportDeleteIndexAction.class);
+// delete index：删除索引，清理集群元数据 + 磁盘数据
+actions.register(GetIndexAction.INSTANCE, TransportGetIndexAction.class);
+// get index：查询索引定义、settings、mappings、aliases
+actions.register(OpenIndexAction.INSTANCE, TransportOpenIndexAction.class);
+// open index：打开关闭的索引，恢复读写
+actions.register(CloseIndexAction.INSTANCE, TransportCloseIndexAction.class);
+// close index：关闭索引，释放资源，不可读写
+actions.register(IndicesExistsAction.INSTANCE, TransportIndicesExistsAction.class);
+// indices exists：判断索引是否存在
+actions.register(TypesExistsAction.INSTANCE, TransportTypesExistsAction.class);
+// types exists：判断 type 是否存在（7.x 逐步弃用 type）
+actions.register(GetMappingsAction.INSTANCE, TransportGetMappingsAction.class);
+// get mappings：获取索引 mapping 定义
+actions.register(GetFieldMappingsAction.INSTANCE, TransportGetFieldMappingsAction.class,
+        TransportGetFieldMappingsIndexAction.class);
+// get field mappings：字段维度 mapping 查询；二级：协调节点 + 单分片/索引本地动作
+actions.register(PutMappingAction.INSTANCE, TransportPutMappingAction.class);
+// put mapping：新增/更新字段映射
+actions.register(IndicesAliasesAction.INSTANCE, TransportIndicesAliasesAction.class);
+// aliases：批量增删索引别名
+actions.register(UpdateSettingsAction.INSTANCE, TransportUpdateSettingsAction.class);
+// update index settings：修改索引级别动态参数
+actions.register(AnalyzeAction.INSTANCE, TransportAnalyzeAction.class);
+// analyze：测试分词器，文本分词调试
+actions.register(PutIndexTemplateAction.INSTANCE, TransportPutIndexTemplateAction.class);
+// put template：创建索引模板，新建索引自动套用模板配置
+actions.register(GetIndexTemplatesAction.INSTANCE, TransportGetIndexTemplatesAction.class);
+// get templates：查询索引模板
+actions.register(DeleteIndexTemplateAction.INSTANCE, TransportDeleteIndexTemplateAction.class);
+// delete template：删除索引模板
+actions.register(ValidateQueryAction.INSTANCE, TransportValidateQueryAction.class);
+// validate query：校验 DSL 是否合法，不实际执行检索
+actions.register(RefreshAction.INSTANCE, TransportRefreshAction.class);
+// refresh：刷新，将内存文档可见，生成新搜索点（不刷盘）
+actions.register(FlushAction.INSTANCE, TransportFlushAction.class);
+// flush：执行 Lucene flush，将 in-memory buffer 写入磁盘段
+actions.register(SyncedFlushAction.INSTANCE, TransportSyncedFlushAction.class);
+// synced flush：同步刷盘，用于快速快照、分片恢复同步标记（7.x 逐步弱化）
+actions.register(ForceMergeAction.INSTANCE, TransportForceMergeAction.class);
+// force merge：强制合并 Lucene 段，减少段数量，优化查询
+actions.register(UpgradeAction.INSTANCE, TransportUpgradeAction.class);
+// upgrade：Lucene 段版本升级（旧版本迁移能力）
+actions.register(UpgradeStatusAction.INSTANCE, TransportUpgradeStatusAction.class);
+// upgrade status：段升级任务状态查询
+actions.register(UpgradeSettingsAction.INSTANCE, TransportUpgradeSettingsAction.class);
+// upgrade settings：段升级相关配置
+actions.register(ClearIndicesCacheAction.INSTANCE, TransportClearIndicesCacheAction.class);
+// clear cache：清空字段缓存、查询缓存等索引缓存
+actions.register(GetAliasesAction.INSTANCE, TransportGetAliasesAction.class);
+// get aliases：查询别名列表
+actions.register(AliasesExistAction.INSTANCE, TransportAliasesExistAction.class);
+// aliases exist：判断别名是否存在
+actions.register(GetSettingsAction.INSTANCE, TransportGetSettingsAction.class);
+// get settings：读取索引 settings 配置
+actions.register(IndexAction.INSTANCE, TransportIndexAction.class);
+// index：单文档写入 / 索引文档
+actions.register(GetAction.INSTANCE, TransportGetAction.class);
+// get：根据 id 单文档查询
+actions.register(TermVectorsAction.INSTANCE, TransportTermVectorsAction.class);
+// term vectors：获取文档词向量信息
+actions.register(MultiTermVectorsAction.INSTANCE, TransportMultiTermVectorsAction.class,
+        TransportShardMultiTermsVectorAction.class);
+// multi term vectors：批量词向量；二级：协调节点分发 + 分片本地执行
+actions.register(DeleteAction.INSTANCE, TransportDeleteAction.class);
+// delete：按文档 id 删除文档
+actions.register(UpdateAction.INSTANCE, TransportUpdateAction.class);
+// update：文档局部更新（upsert / script update）
+actions.register(MultiGetAction.INSTANCE, TransportMultiGetAction.class,
+        TransportShardMultiGetAction.class);
+// multi get：批量根据 id 查文档；协调节点 + 分片子动作
+actions.register(BulkAction.INSTANCE, TransportBulkAction.class,
+        TransportShardBulkAction.class);
+// bulk：批量写入、更新、删除；最核心写入链路，两级分发模型
+actions.register(SearchAction.INSTANCE, TransportSearchAction.class);
+// search：标准 DSL 查询入口
+actions.register(SearchScrollAction.INSTANCE, TransportSearchScrollAction.class);
+// scroll：滚动查询，大批量拉取结果（不推荐深度分页）
+actions.register(MultiSearchAction.INSTANCE, TransportMultiSearchAction.class);
+// msearch：批量多条 DSL 同时查询
+actions.register(ExplainAction.INSTANCE, TransportExplainAction.class);
+// explain：解释一条文档为什么匹配/不匹配 query，打分详情
+actions.register(ClearScrollAction.INSTANCE, TransportClearScrollAction.class);
+// clear scroll：主动释放 scroll 上下文资源
+actions.register(RecoveryAction.INSTANCE, TransportRecoveryAction.class);
+// recovery：分片恢复内部动作，主副分片数据同步、恢复流程
+actions.register(NodesReloadSecureSettingsAction.INSTANCE, TransportNodesReloadSecureSettingsAction.class);
+// reload secure settings：节点重载安全加密配置，无需重启
+// Indexed scripts 存储脚本
+actions.register(PutStoredScriptAction.INSTANCE, TransportPutStoredScriptAction.class);
+// put stored script：保存脚本到集群状态
+actions.register(GetStoredScriptAction.INSTANCE, TransportGetStoredScriptAction.class);
+// get stored script：读取存储脚本
+actions.register(DeleteStoredScriptAction.INSTANCE, TransportDeleteStoredScriptAction.class);
+// delete stored script：删除存储脚本
+actions.register(FieldCapabilitiesAction.INSTANCE, TransportFieldCapabilitiesAction.class,
+    TransportFieldCapabilitiesIndexAction.class);
+// field capabilities：探测一批索引下字段类型、是否可搜索/聚合；二级分发
+actions.register(PutPipelineAction.INSTANCE, PutPipelineTransportAction.class);
+// put ingest pipeline：注册 ingest 预处理管道
+actions.register(GetPipelineAction.INSTANCE, GetPipelineTransportAction.class);
+// get pipeline：查询 ingest 管道定义
+actions.register(DeletePipelineAction.INSTANCE, DeletePipelineTransportAction.class);
+// delete pipeline：删除 ingest 管道
+actions.register(SimulatePipelineAction.INSTANCE, SimulatePipelineTransportAction.class);
+// simulate pipeline：模拟测试 ingest 管道效果
+// 插件扩展点：加载所有 ActionPlugin 自定义动作，注册进统一注册表
+actionPlugins.stream().flatMap(p -&gt; p.getActions().stream()).forEach(actions::register);
+// PersistentTask：持久任务，任务状态保存在集群状态，重启不丢失
+actions.register(StartPersistentTaskAction.INSTANCE, StartPersistentTaskAction.TransportAction.class);
+// start persistent task：启动持久后台任务
+actions.register(UpdatePersistentTaskStatusAction.INSTANCE, UpdatePersistentTaskStatusAction.TransportAction.class);
+// update persistent task status：更新持久任务运行状态
+actions.register(CompletionPersistentTaskAction.INSTANCE, CompletionPersistentTaskAction.TransportAction.class);
+// complete persistent task：标记持久任务完成
+actions.register(RemovePersistentTaskAction.INSTANCE, RemovePersistentTaskAction.TransportAction.class);
+// remove persistent task：移除持久任务记录
+// RetentionLease：保留租约，7.x 软删除、副本恢复、CCR 核心机制
+actions.register(RetentionLeaseActions.Add.INSTANCE, RetentionLeaseActions.Add.TransportAction.class);
+// add retention lease：新增保留租约，标记版本不能被清理
+actions.register(RetentionLeaseActions.Renew.INSTANCE, RetentionLeaseActions.Renew.TransportAction.class);
+// renew retention lease：续租租约，延长版本保留时间
+actions.register(RetentionLeaseActions.Remove.INSTANCE, RetentionLeaseActions.Remove.TransportAction.class);
+// remove retention lease：删除租约，允许对应版本被清理
+</code></pre>
+<h2 class="wp-block-heading">动作分类梳理</h2>
+<p class="wp-block-paragraph">通读注册代码，所有内置动作可以划分为七大域，方便理解 ES 能力边界：</p>
+<ol class="wp-block-list">
+<li><strong>节点观测类</strong>：节点信息、指标、hot_threads、远程集群信息，用于监控和故障排查；</li>
+<li><strong>集群调度与元数据类</strong>：集群健康、集群状态、reroute、投票配置、pending task，控制集群主节点与分片分配；</li>
+<li><strong>快照备份类</strong>：仓库管理、快照创建、删除、恢复，数据容灾能力；</li>
+<li><strong>索引元数据与运维类</strong>：索引增删开闭、mapping、别名、模板、refresh/flush/force_merge，索引生命周期运维；</li>
+<li><strong>数据读写检索类</strong>：单文档、bulk、search、msearch、term vector，面向业务数据；</li>
+<li><strong>扩展能力类</strong>：Ingest 流水线、存储脚本、字段能力探测；</li>
+<li><strong>底层支撑类</strong>：持久任务、保留租约、分片恢复，支撑副本、长任务、软删除一致性。</li>
+</ol>
+<h2 class="wp-block-heading">请求完整流转链路</h2>
+<p class="wp-block-paragraph">一条外部请求，最终落到 <code>TransportAction</code> 的路径：</p>
+<ol class="wp-block-list">
+<li>HTTP 请求抵达 Netty，<code>RestXXXAction</code> 解析参数，组装对应 <code>Request</code>；</li>
+<li>调用 <code>client.execute(actionType, request)</code> 发起动作；</li>
+<li><code>ActionModule</code> 维护的注册表，根据 <code>ActionType</code> 匹配对应的 <code>TransportAction</code>；</li>
+<li><code>TcpTransport</code> 判断目标节点：本地则直接执行 <code>doExecute</code>；远端节点则序列化，通过内部 TCP 发送；</li>
+<li>目标节点收到内部消息，再次查表找到处理器执行；</li>
+<li>结果回传给协调节点，聚合后返回上层 Rest 层，输出 HTTP 响应。</li>
+</ol>
+<p class="wp-block-paragraph">这里有一个关键设计差异：元数据变更类动作（创建索引、更新 setting）通常会转发到 master 节点执行，由 master 发布集群状态；而数据读写动作可以由任意协调节点路由到对应数据分片。</p>
+<p class="wp-block-paragraph">两级 <code>TransportAction</code> 的设计，是分布式读写的精髓：协调节点负责路由、分片分发、结果聚合；分片子动作只关心单分片本地 Lucene 读写，职责解耦，便于限流、隔离、并发控制。Bulk、MultiGet、Search 都是这套模式。</p>
+<h2 class="wp-block-heading">设计思想解读</h2>
+<ol class="wp-block-list">
+<li><strong>统一抽象</strong>：全部操作收敛到 <code>ActionType + Request + Response + TransportAction</code>，客户端不需要区分是元数据操作还是数据检索；</li>
+<li><strong>集中注册、统一管控</strong>：所有内置动作集中登记，安全插件的权限校验、Task 任务追踪、熔断限流，都以 Action 名称作为标识；</li>
+<li><strong>插件可扩展</strong>：<code>actionPlugins</code> 流式注册，自定义动作可以复用 ES 原生的传输框架，不用重复开发节点 RPC；</li>
+<li><strong>分层解耦分布式逻辑</strong>：协调节点编排逻辑和分片本地执行分离，适配 ES 分布式架构。</li>
+</ol>
+<h2 class="wp-block-heading">源码对应的运维与排坑要点</h2>
+<ul class="wp-block-list">
+<li>权限报错：权限策略里的资源名称，就是这里注册的 Action 标识；</li>
+<li>Task API 看到的任务类型，底层就是 <code>ActionType</code>；</li>
+<li><code>PersistentTask</code> 对应的动作，是长周期后台任务，集群重启任务不会消失；</li>
+<li><code>RetentionLease</code> 租约动作是 7.x 软删除、副本恢复、跨集群复制一致性保障的底层依赖；</li>
+<li>集群阻塞问题优先查看 <code>PendingClusterTasksAction</code>，定位 master 任务队列堆积。</li>
+</ul>
+<h2 class="wp-block-heading">总结</h2>
+<p class="wp-block-paragraph"><code>ActionModule</code> 本身并不实现复杂业务逻辑，它是 ES 分布式 RPC 的注册中心。上面这一长串 <code>actions.register</code>，就是 ES 在启动时一次性登记全部内部契约。REST 只是对外入口，真正串联整个集群协同、元数据变更、分布式读写、运维命令流转的，是这套 <code>ActionType + TransportAction</code> 分发模型。读懂这份注册清单，就打通了从外部 HTTP 到集群内部分片执行的主线，为后续阅读 Bulk、Search、MasterService、分片恢复源码打下基础。</p>
+<h2 style="margin-top:34px;">相关阅读</h2>
+<ul style="line-height:1.9;">
+<li><a href="https://www.pingquan.vip/searchmodule-es%e6%90%9c%e7%b4%a2%e5%90%af%e5%8a%a8%e5%85%a5%e5%8f%a3%e6%ba%90%e7%a0%81%e8%af%a6%e8%a7%a3/" target="_blank" rel="noopener">SearchModule ES搜索启动入口源码详解</a></li>
+<li><a href="https://www.pingquan.vip/commonanalysisplugin-es%e5%86%85%e7%bd%ae%e5%88%86%e8%af%8d%e6%8f%92%e4%bb%b6%e6%80%bb%e5%85%a5%e5%8f%a3%e6%ba%90%e7%a0%81%e8%af%a6%e8%a7%a3/" target="_blank" rel="noopener">CommonAnalysisPlugin es内置分词插件总入口源码详解</a></li>
+<li><a href="https://www.pingquan.vip/analysismodule-es%e6%96%87%e6%9c%ac%e5%88%86%e6%9e%90%e5%90%af%e5%8a%a8%e8%a3%85%e9%85%8d%e7%b1%bb%e6%ba%90%e7%a0%81%e8%af%a6%e8%a7%a3/" target="_blank" rel="noopener">AnalysisModule es文本分析启动装配类源码详解</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/actionmodule-es%e9%9b%86%e7%be%a4transport-action-%e6%b3%a8%e5%86%8c%e4%b8%ad%e6%9e%a2%e6%ba%90%e7%a0%81%e8%af%a6%e8%a7%a3/），并保留本页链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/actionmodule-es%e9%9b%86%e7%be%a4transport-action-%e6%b3%a8%e5%86%8c%e4%b8%ad%e6%9e%a2%e6%ba%90%e7%a0%81%e8%af%a6%e8%a7%a3/" title="ActionModule es集群Transport Action 注册中枢源码详解" target="_blank" rel="external">https://www.pingquan.vip/actionmodule-es%e9%9b%86%e7%be%a4transport-action-%e6%b3%a8%e5%86%8c%e4%b8%ad%e6%9e%a2%e6%ba%90%e7%a0%81%e8%af%a6%e8%a7%a3/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E8%B5%84%E6%96%99%E4%B8%8E%E6%95%99%E7%A8%8B/%E5%85%A8%E6%96%87%E6%A3%80%E7%B4%A2%E5%BC%95%E6%93%8E%E8%B5%84%E6%96%99/Elasticsearch/233208/">/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E8%B5%84%E6%96%99%E4%B8%8E%E6%95%99%E7%A8%8B/%E5%85%A8%E6%96%87%E6%A3%80%E7%B4%A2%E5%BC%95%E6%93%8E%E8%B5%84%E6%96%99/Elasticsearch/233208/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自
+            <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+  </div>
+</main>
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by cofess base on pure.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+</body>
+</html>

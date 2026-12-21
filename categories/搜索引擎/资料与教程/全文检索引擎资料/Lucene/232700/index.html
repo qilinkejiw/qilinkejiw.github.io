@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lucene 索引目录结构详解 | 麒麟科技</title>
+  <meta name="description" content="很多人以为 Lucene 索引是一个单独文件，实际上 Luc…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Lucene 索引目录结构详解">
+  <meta property="og:url" content="https://www.pingquan.vip/lucene-%e7%b4%a2%e5%bc%95%e7%9b%ae%e5%bd%95%e7%bb%93%e6%9e%84%e8%af%a6%e8%a7%a3/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="很多人以为 Lucene 索引是一个单独文件，实际上 Luc…">
+  <meta property="og:locale" content="zh_CN">
+  <link rel="canonical" href="https://www.pingquan.vip/lucene-%e7%b4%a2%e5%bc%95%e7%9b%ae%e5%bd%95%e7%bb%93%e6%9e%84%e8%af%a6%e8%a7%a3/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+    }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; flex: 1; margin: 0 0 14px; color: #5d6b67;
+      font-size: 13px; line-height: 1.8;
+    }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283; margin-right: 10px;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    @media (max-width: 640px) {
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+</head>
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+<li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+            <i class="icon icon-book-fill"></i>
+            <span class="menu-title">书单</span>
+          </a>
+          <ul class="menu-sub">
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96%e4%b8%93%e6%a0%8f/" target="_blank" rel="noopener">C 性能优化专栏</a></li>
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e8%bf%9b%e9%98%b6/" target="_blank" rel="noopener">C 进阶</a></li>
+          </ul>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">一木科技</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://mp.weixin.qq.com/mp/appmsgalbum?__biz=MzcwNzMxNDk5Mg==&action=getalbum&album_id=4516791809070432262&subscene=159&subscene=&scenenote=https%3A%2F%2Fmp.weixin.qq.com%2Fs%2F5UMcNX_tC-quE5JNBH94Og&mid=2247486822&idx=1&nolastread=1#wechat_redirect" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">微信公众号</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.toutiao.com/c/user/token/MS4wLjABAAAAcxnqNcwjZxuiARJFykbwjOuPpo6f-gEQ76068BByWEg/?source=tuwen_detail&entrance_gid=7716784313689244223&log_from=453246a2865c88_1796788849948" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">今日头条</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.zhihu.com/people/yong8502-18" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">知乎</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://blog.csdn.net/yong8502?spm=1000.2115.3001.10640" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">CSDN</span></a></li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-232700" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/lucene-%e7%b4%a2%e5%bc%95%e7%9b%ae%e5%bd%95%e7%bb%93%e6%9e%84%e8%af%a6%e8%a7%a3/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">Lucene 索引目录结构详解</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/lucene-%e7%b4%a2%e5%bc%95%e7%9b%ae%e5%bd%95%e7%bb%93%e6%9e%84%e8%af%a6%e8%a7%a3/" target="_blank">
+            <time datetime="2026-12-16T03:38:53" itemprop="datePublished">2026-12-16</time>
+          </a>
+        </span>
+        <span class="article-category"><i class="icon icon-folder"></i> <a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E8%B5%84%E6%96%99%E4%B8%8E%E6%95%99%E7%A8%8B/">资料与教程</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E8%B5%84%E6%96%99%E4%B8%8E%E6%95%99%E7%A8%8B/%E5%85%A8%E6%96%87%E6%A3%80%E7%B4%A2%E5%BC%95%E6%93%8E%E8%B5%84%E6%96%99/">全文检索引擎资料</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E8%B5%84%E6%96%99%E4%B8%8E%E6%95%99%E7%A8%8B/%E5%85%A8%E6%96%87%E6%A3%80%E7%B4%A2%E5%BC%95%E6%93%8E%E8%B5%84%E6%96%99/Lucene/">Lucene</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i></span>
+        <span class="post-comment"><i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/lucene-%e7%b4%a2%e5%bc%95%e7%9b%ae%e5%bd%95%e7%bb%93%e6%9e%84%e8%af%a6%e8%a7%a3/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自
+        <a href="https://www.pingquan.vip/lucene-%e7%b4%a2%e5%bc%95%e7%9b%ae%e5%bd%95%e7%bb%93%e6%9e%84%e8%af%a6%e8%a7%a3/" target="_blank" rel="noopener">www.pingquan.vip</a>，
+        动态图已本地化为 GIF，其余链接与图片指向源站。
+        <a href="https://www.pingquan.vip/lucene-%e7%b4%a2%e5%bc%95%e7%9b%ae%e5%bd%95%e7%bb%93%e6%9e%84%e8%af%a6%e8%a7%a3/" target="_blank" rel="noopener">查看原文</a>
+      </div>
+      <p class="wp-block-paragraph">很多人以为 Lucene 索引是一个单独文件，实际上 Lucene 索引是目录下一组协同工作的文件集合。索引的核心单元是 <strong>段（segment）</strong>，段是一次 flush 生成、一旦写入就不可变的独立索引单元。 默认开启复合文件 <code>useCompoundFile=true</code>，一个段会打包成 <code>.cfs</code> + <code>.cfe</code>，看不到细分文件；关闭复合文件后，才能看到词典、倒排、存储字段、DocValues 等独立文件族。本文梳理索引目录里所有核心文件、提交点、锁文件，以及每一类文件的职责。</p>
+<figure class="wp-block-image size-large"><img loading="lazy" decoding="async" width="1024" height="554" src="https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene索引详解-1024x554.png" alt="" class="wp-image-232703" srcset="https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene索引详解-1024x554.png 1024w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene索引详解-300x162.png 300w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene索引详解-767x415.png 767w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene索引详解-1536x831.png 1536w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene索引详解-scaled.png 2048w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene索引详解-599x324.png 599w" sizes="auto, (max-width: 1024px) 100vw, 1024px" /></figure>
+<p class="wp-block-paragraph">
+<h2 class="wp-block-heading">一、提交点文件 segments_N</h2>
+<p class="wp-block-paragraph"><code>segments_N</code> 是整个索引的 “快照入口”，N 是版本号，每次 commit 会生成新的版本。</p>
+<ul class="wp-block-list">
+<li>保存内容：当前索引包含哪些段、每个段的元信息引用、删除信息、版本号、检查点</li>
+<li>访问方：<code>IndexWriter</code> 提交、<code>DirectoryReader</code> 打开索引、异常恢复</li>
+<li>特点：Lucene 打开索引时，自动找到最新的 <code>segments_N</code>，以此恢复索引视图；删除旧的提交点需要单独清理。</li>
+</ul>
+<h2 class="wp-block-heading">二、段元数据文件 .si</h2>
+<p class="wp-block-paragraph">Segment info 文件，每个段一份。</p>
+<ul class="wp-block-list">
+<li>保存：段文档数量、使用的 codec、版本、段 ID、诊断信息</li>
+<li>访问方：<code>SegmentReader</code>，打开段的时候首先读取该文件，知道该用什么解析器读取后续文件</li>
+</ul>
+<h2 class="wp-block-heading">三、字段信息文件 .fnm（FieldInfos）</h2>
+<p class="wp-block-paragraph">Field 元数据，所有字段的定义清单。</p>
+<ul class="wp-block-list">
+<li>保存：字段编号、字段名称、<code>IndexOptions</code>（是否存词频、位置）、<code>DocValuesType</code>、是否存储 stored、是否开启 norms 等</li>
+<li>访问方：读、写全链路，所有读取器都依赖它知道字段配置；判断一个字段是否支持检索、排序、取原文。</li>
+</ul>
+<h2 class="wp-block-heading">四、词典文件族 .tim + .tip</h2>
+<p class="wp-block-paragraph">BlockTree 词典结构，是 term 查找入口：</p>
+<ul class="wp-block-list">
+<li><code>.tim</code>：term 正文块，按前缀分块存放 term 字节数据</li>
+<li><code>.tip</code>：term 索引（FST 有限状态机），常驻内存，用来快速定位 term 所在的块偏移</li>
+<li>访问方：<code>TermsEnum</code>、<code>TermQuery</code>，先在 FST 定位 term，再去 .tim 读取 term 附加信息，拿到 postings 起始位置。</li>
+</ul>
+<h2 class="wp-block-heading">五、Postings 倒排文件族 .doc/.pos/.pay</h2>
+<ul class="wp-block-list">
+<li><code>.doc</code>：核心 postings，存储 docID 差值、词频 freq、跳表 skip 数据、impacts 打分上界</li>
+<li><code>.pos</code>：term 在文档内的位置偏移，短语查询、邻近查询、高亮依赖</li>
+<li><code>.pay</code>：payload、字符 offset 等附加信息，自定义附加数据、高亮偏移会存在这里</li>
+<li>访问方：<code>PostingsEnum</code>、<code>Scorer</code> 打分流程。</li>
+</ul>
+<h2 class="wp-block-heading">六、Norms 归一化文件 .nvd/.nvm</h2>
+<p class="wp-block-paragraph">norms 用于 BM25 相关性打分，记录字段长度归一化因子。</p>
+<ul class="wp-block-list">
+<li><code>.nvd</code>：norms 数据</li>
+<li><code>.nvm</code>：norms 元数据</li>
+<li>访问方：打分阶段；如果字段关闭 norms，就不会生成这组文件。</li>
+</ul>
+<h2 class="wp-block-heading">七、Stored Fields 存储字段 .fdt/.fdx/.fdm</h2>
+<p class="wp-block-paragraph">用来取回文档原始字段值（正排原文）：</p>
+<ul class="wp-block-list">
+<li><code>.fdx</code>：文档索引，记录每个文档在 .fdt 中的偏移</li>
+<li><code>.fdt</code>：压缩后的原始字段值，按 chunk 分块压缩存储</li>
+<li><code>.fdm</code>：元数据信息</li>
+<li>访问方：<code>IndexSearcher.doc()</code>，搜索结果展示原文。</li>
+</ul>
+<h2 class="wp-block-heading">八、DocValues 列式存储 .dvd/.dvm</h2>
+<p class="wp-block-paragraph">列式正排，面向排序、聚合、分组。</p>
+<ul class="wp-block-list">
+<li><code>.dvd</code>：列数据</li>
+<li><code>.dvm</code>：列元数据、类型、压缩信息</li>
+<li>访问方：<code>DocValuesIterator</code>，排序、facet 聚合、函数查询。</li>
+</ul>
+<h2 class="wp-block-heading">九、TermVector 向量 .tvd/.tvx/.tvm</h2>
+<p class="wp-block-paragraph">词向量，保存单篇文档内 term 列表、词频、位置。</p>
+<ul class="wp-block-list">
+<li><code>.tvx</code>：文档索引</li>
+<li><code>.tvd</code>：term vector 数据</li>
+<li><code>.tvm</code>：元数据</li>
+<li>访问方：term vector 读取、文本相似度分析。</li>
+</ul>
+<h2 class="wp-block-heading">十、点索引（BKD 树）.dim/.dii</h2>
+<p class="wp-block-paragraph">数值、地理位置多维范围索引（<code>IntPoint</code>、<code>LongPoint</code>、<code>LatLonPoint</code>），用于范围查询。</p>
+<ul class="wp-block-list">
+<li><code>.dii</code>：索引元数据</li>
+<li><code>.dim</code>：BKD 树数据</li>
+<li>访问方：<code>PointRangeQuery</code>。</li>
+</ul>
+<h2 class="wp-block-heading">十一、活文档位图 .liv</h2>
+<p class="wp-block-paragraph">Live Docs，删除标记墓碑。</p>
+<ul class="wp-block-list">
+<li>保存：哪些 docID 是被删除的；不是立刻删除文档，只是标记失效</li>
+<li>访问方：搜索过滤；段合并的时候才会物理清除删除文档。</li>
+<li>如果段没有任何删除，这个文件可以不存在。</li>
+</ul>
+<h2 class="wp-block-heading">十二、复合文件 .cfs/.cfe</h2>
+<p class="wp-block-paragraph">开启 <code>useCompoundFile=true</code> 时，把一个段的多个小文件打包成一个大文件。</p>
+<ul class="wp-block-list">
+<li><code>.cfe</code>：清单，记录打包后的各个子文件在 cfs 内的偏移</li>
+<li><code>.cfs</code>：合并后的二进制数据体</li>
+<li>目的：减少目录文件数量，降低文件句柄开销；调试底层结构建议关闭复合文件。</li>
+</ul>
+<h2 class="wp-block-heading">十三、write.lock 写锁</h2>
+<p class="wp-block-paragraph">保证同一时间只有一个 <code>IndexWriter</code> 操作索引目录，防止多写冲突。进程正常关闭会释放锁；异常宕机需要手动清理锁。</p>
+<h2 class="wp-block-heading">补充：内存写入缓冲（前置）</h2>
+<p class="wp-block-paragraph">写入阶段不是直接写磁盘文件：IndexWriter 分配 <code>DWPT</code>（DocumentsWriterPerThread），每个线程独立缓冲，积累 postings、stored、DocValues 数据，达到阈值 flush 之后，才生成上面这些段文件。</p>
+<p class="wp-block-paragraph">
+<figure class="wp-block-image size-large"><img loading="lazy" decoding="async" width="1024" height="548" src="https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene索引详解-1-1024x548.png" alt="" class="wp-image-232704" srcset="https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene索引详解-1-1024x548.png 1024w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene索引详解-1-300x161.png 300w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene索引详解-1-768x411.png 768w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene索引详解-1-1536x822.png 1536w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene索引详解-1-scaled.png 2048w, https://www.pingquan.vip/wp-content/uploads/2026/12/Lucene索引详解-1-600x321.png 600w" sizes="auto, (max-width: 1024px) 100vw, 1024px" /></figure>
+<h2 class="wp-block-heading">小结</h2>
+<p class="wp-block-paragraph">Lucene 的索引目录是 “提交点 + 多个不可变段”，每个段内部按职责拆分文件：词典负责找 term，postings 负责文档列表，stored fields 负责原文，DocValues 负责列式计算，BKD 负责数值范围。理解文件后缀，就能快速判断一条查询走了哪条数据链路。</p>
+<h2>相关阅读</h2>
+<ul>
+<li><a href="https://www.pingquan.vip/lucene-forward-and-inverted-index/" target="_blank" rel="noopener">Lucene倒排详解</a></li>
+<li><a href="https://www.pingquan.vip/lucene-indexing-pipeline/" target="_blank" rel="noopener">Lucene 索引构建流程</a></li>
+<li><a href="https://www.pingquan.vip/lucene-search-pipeline/" target="_blank" rel="noopener">Lucene 查询流程</a></li>
+</ul>
+<p><!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/lucene-%e7%b4%a2%e5%bc%95%e7%9b%ae%e5%bd%95%e7%bb%93%e6%9e%84%e8%af%a6%e8%a7%a3/），并保留本页链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/lucene-%e7%b4%a2%e5%bc%95%e7%9b%ae%e5%bd%95%e7%bb%93%e6%9e%84%e8%af%a6%e8%a7%a3/" title="Lucene 索引目录结构详解" target="_blank" rel="external">https://www.pingquan.vip/lucene-%e7%b4%a2%e5%bc%95%e7%9b%ae%e5%bd%95%e7%bb%93%e6%9e%84%e8%af%a6%e8%a7%a3/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E8%B5%84%E6%96%99%E4%B8%8E%E6%95%99%E7%A8%8B/%E5%85%A8%E6%96%87%E6%A3%80%E7%B4%A2%E5%BC%95%E6%93%8E%E8%B5%84%E6%96%99/Lucene/232700/">/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E8%B5%84%E6%96%99%E4%B8%8E%E6%95%99%E7%A8%8B/%E5%85%A8%E6%96%87%E6%A3%80%E7%B4%A2%E5%BC%95%E6%93%8E%E8%B5%84%E6%96%99/Lucene/232700/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自
+            <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+  </div>
+</main>
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by cofess base on pure.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+</body>
+</html>
