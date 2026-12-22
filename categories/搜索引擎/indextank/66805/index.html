@@ -366,7 +366,7 @@ def put_doc(index, docid, **fields):
 print(put_doc("idx", "post3", text="I love Morrowind"))
 # 观察点：状态码 2xx 之后，再用 q=love 查询，结果里应该多出 post3</code></pre>
 <figure style="margin:1.8rem 0;text-align:center">
-<img src="https://www.pingquan.vip/wp-content/uploads/2026/11/indextank-api-diagram.png" alt="原理：为什么会这样（示意图）" width="2000" height="1280" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：原理：为什么会这样</figcaption></figure>
+<img src="/images/wp-uploads/2026/11/indextank-api-diagram.png" alt="原理：为什么会这样（示意图）" width="2000" height="1280" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：原理：为什么会这样</figcaption></figure>
 <h2>原理：为什么会这样</h2>
 <p>先看 Launcher 到底做了什么。它的 <code>main</code> 里没有业务逻辑，只做三件事：把一串参数拼成数组，交给 <code>EmbeddedIndexEngine.instantiate(params)</code> 建出引擎；用 <code>IndexEngineApi</code> 把引擎包一层；最后调用 <code>JettyHelper.server(端口, "/v1/*", EmbeddedApiV1, api)</code> 把 HTTP 挂上去。所以一个进程里只有一个引擎、一个逻辑索引，REST 只是这个引擎的话筒。</p>
 <p>再看路由。EmbeddedApiV1 继承 RoutesList，在 <code>map()</code> 里一条条登记「HTTP 方法 + 路径模板 → 实现类」。所以接口存在与否是编译期定死的，而接口是否真有语义，是另一回事。登记表里，真正干活的只有四条：<code>PUT /indexes/:name/docs</code>、<code>DELETE /indexes/:name/docs</code>、<code>GET /indexes/:name/search</code>、<code>GET /indexes/:name/autocomplete</code>；其余三条索引级路由与两条集合级路由，写的都是占位响应。</p>
