@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Havenask 倒排索引详解 | 麒麟科技</title>
+  <meta name="description" content="倒排索引解决的问题是：给定一个 term，如何尽快找到包含它…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Havenask 倒排索引详解">
+  <meta property="og:url" content="https://www.pingquan.vip/havenask-inverted-index-structure/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="倒排索引解决的问题是：给定一个 term，如何尽快找到包含它…">
+  <meta property="og:locale" content="zh_CN">
+  <link rel="canonical" href="https://www.pingquan.vip/havenask-inverted-index-structure/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+    }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; flex: 1; margin: 0 0 14px; color: #5d6b67;
+      font-size: 13px; line-height: 1.8;
+    }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283; margin-right: 10px;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    @media (max-width: 640px) {
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+</head>
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+<li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+            <i class="icon icon-book-fill"></i>
+            <span class="menu-title">书单</span>
+          </a>
+          <ul class="menu-sub">
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96%e4%b8%93%e6%a0%8f/" target="_blank" rel="noopener">C 性能优化专栏</a></li>
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e8%bf%9b%e9%98%b6/" target="_blank" rel="noopener">C 进阶</a></li>
+          </ul>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">一木科技</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://mp.weixin.qq.com/mp/appmsgalbum?__biz=MzcwNzMxNDk5Mg==&action=getalbum&album_id=4516791809070432262&subscene=159&subscene=&scenenote=https%3A%2F%2Fmp.weixin.qq.com%2Fs%2F5UMcNX_tC-quE5JNBH94Og&mid=2247486822&idx=1&nolastread=1#wechat_redirect" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">微信公众号</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.toutiao.com/c/user/token/MS4wLjABAAAAcxnqNcwjZxuiARJFykbwjOuPpo6f-gEQ76068BByWEg/?source=tuwen_detail&entrance_gid=7716784313689244223&log_from=453246a2865c88_1796788849948" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">今日头条</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.zhihu.com/people/yong8502-18" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">知乎</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://blog.csdn.net/yong8502?spm=1000.2115.3001.10640" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">CSDN</span></a></li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-233489" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/havenask-inverted-index-structure/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">Havenask 倒排索引详解</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/havenask-inverted-index-structure/" target="_blank">
+            <time datetime="2026-12-20T13:30:42" itemprop="datePublished">2026-12-20</time>
+          </a>
+        </span>
+        <span class="article-category"><i class="icon icon-folder"></i> <a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/havenask/">havenask</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><a class="article-tag-link-link" href="https://www.pingquan.vip/tag/havenask/" rel="tag" target="_blank">Havenask</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e5%2580%2592%25e6%258e%2592/" rel="tag" target="_blank">倒排</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e5%2580%2592%25e6%258e%2592%25e7%25b4%25a2%25e5%25bc%2595/" rel="tag" target="_blank">倒排索引</a> </span>
+        <span class="post-comment"><i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/havenask-inverted-index-structure/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自
+        <a href="https://www.pingquan.vip/havenask-inverted-index-structure/" target="_blank" rel="noopener">www.pingquan.vip</a>，
+        动态图已本地化为 GIF，其余链接与图片指向源站。
+        <a href="https://www.pingquan.vip/havenask-inverted-index-structure/" target="_blank" rel="noopener">查看原文</a>
+      </div>
+      <p><em>倒排索引解决的问题是：给定一个 term，如何尽快找到包含它的 docid，并在需要时继续拿到词位置 pos。Havenask 的倒排字段目录把“词典、文档列表、位置列表、位图”分开存放，再用偏移和格式标志串起来。</em></p>
+<h2>一、倒排字段目录：文件不是一坨，而是按访问路径分工</h2>
+<p>每个倒排字段在 segment 下有独立目录：<code>segment_&lt;id&gt;/index/&lt;field&gt;/</code>。目录中的文件由字段的索引类型和配置决定，常见文件族如下：</p>
+<table>
+<thead>
+<tr>
+<th>文件/目录</th>
+<th>作用</th>
+<th>关键内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>index_format_option</code></td>
+<td>格式开关</td>
+<td>是否有 tf、docPayload、fieldMap、短列表编码等</td>
+</tr>
+<tr>
+<td><code>dictionary</code></td>
+<td>词项词典</td>
+<td>term → 词典项、<code>TermMeta</code>、posting 偏移</td>
+</tr>
+<tr>
+<td><code>posting</code></td>
+<td>倒排列表</td>
+<td><code>DocListFormat</code> + <code>PositionListFormat</code></td>
+</tr>
+<tr>
+<td><code>bitmap_dictionary</code></td>
+<td>位图词典</td>
+<td>词项 → 位图块</td>
+</tr>
+<tr>
+<td><code>bitmap_posting</code></td>
+<td>位图列表</td>
+<td>docid 位图，按块组织</td>
+</tr>
+<tr>
+<td><code>bitmap_posting_expand</code></td>
+<td>位图扩展</td>
+<td>位图块扩展数据</td>
+</tr>
+<tr>
+<td><code>range_info</code></td>
+<td>范围/日期辅助</td>
+<td>range、date 等类型使用</td>
+</tr>
+<tr>
+<td><code>index/&lt;field&gt;_section/</code></td>
+<td>SectionAttribute</td>
+<td>section 级位置统计与过滤</td>
+</tr>
+</tbody>
+</table>
+<p>源码中的倒排类型包括 <code>text</code>、<code>string</code>、<code>number</code>、<code>expack</code>、<code>pack</code>、<code>date</code>、<code>range</code>、<code>bitmap</code>、<code>spatial</code>、<code>adaptive_bitmap</code>、<code>dynamic</code> 等。它们共享字段目录约定，但具体文件会按类型选择，例如 bitmap 字段走 <code>bitmap_*</code>，range/date 可能带 <code>range_info</code>。</p>
+<figure class="wp-block-image"><img src="https://www.pingquan.vip/wp-content/uploads/2026/12/havenask-inverted-overview.png" alt="倒排字段目录与文件关系，展示 dictionary、posting、bitmap 及 range_info 的分工" width="1800" height="1200" loading="lazy" decoding="async" style="max-width:100%;height:auto"/><figcaption>图 1：倒排字段目录总览。dictionary 负责找词项，posting 负责取 docid/pos，bitmap 是另一条集合访问路径。</figcaption></figure>
+<h2>二、四个核心结构</h2>
+</p>
+<h3>2.1 TermMeta：词典项里保存的词项摘要</h3>
+<p>词典命中后，词典项会给出 <code>TermMeta</code>。它至少承载三个统计量：<code>df</code>（文档频率）、<code>ttf</code>（总词频）和 <code>payload</code>（词项载荷）。同时，词典项还保存指向 posting 的偏移或句柄，用来定位该词的文档列表。若 posting 极短，还可以通过 <code>DictInline</code> 直接内联在词典项里，省去一次 posting 读取。</p>
+<h3>2.2 DocListFormat：文档列表</h3>
+<p><code>DocListFormat</code> 负责回答“哪些文档包含这个词”。它的核心字段包括：</p>
+<ul>
+<li><code>DocId</code>：文档编号，块内通常使用差值编码；</li>
+<li><code>Tf</code>：词频，即 term 在该文档中出现的次数；</li>
+<li><code>DocPayload</code>：可选的文档级载荷；</li>
+<li><code>FieldMap</code>：可选字段映射；</li>
+<li><code>DocListSkipList</code>：块级跳转表，用于跳过整块数据。</li>
+</ul>
+<p><code>DocListFormatOption</code> 决定哪些字段存在：<code>hasTf</code>、<code>hasTfList</code>、<code>hasTfBitmap</code>、<code>hasDocPayload</code>、<code>hasFieldMap</code>、<code>shortListVbyteCompress</code> 等。源码常量显示一个 DocList record 以 128 个 doc 为块（<code>MAX_DOC_PER_RECORD = 128</code>），skip list 也按块建立。</p>
+<h3>2.3 PositionListFormat：位置列表</h3>
+<p>只有需要短语、邻近、高亮或 section 等位置信息时，才需要读 <code>PositionListFormat</code>。它按 docid 组织位置链，核心字段是 <code>Pos</code>、可选的 <code>PosPayload</code> 和 <code>PositionSkipList</code>。一个位置 record 同样以 128 个位置为块（<code>MAX_POS_PER_RECORD = 128</code>）。查询时先用 docid 和 tf 定位到对应位置链，再用位置 skip list 跳到目标块。</p>
+<h3>2.4 PostingFormat 与 Bitmap</h3>
+</p>
+<p><code>PostingFormat</code> 是 <code>DocListFormat</code> 与 <code>PositionListFormat</code> 的组合：前者先给出 docid 集合，后者按需补充位置。对 bitmap 索引，则走另一条路径：<code>bitmap_dictionary → bitmap_posting → bitmap_posting_expand</code>，用 256 个 doc 为一个位图块（<code>MAX_DOC_PER_BITMAP_BLOCK = 256</code>），适合集合求交、过滤等批量操作。</p>
+<figure class="wp-block-image"><img src="https://www.pingquan.vip/wp-content/uploads/2026/12/havenask-doclist-position-list.png" alt="DocList、PositionList、SkipList、DictInline 与 Bitmap 的结构关系" width="1800" height="1200" loading="lazy" decoding="async" style="max-width:100%;height:auto"/><figcaption>图 2：DocList 给 docid/tf，PositionList 给 pos/posPayload；skip list、DictInline 和 bitmap 是不同场景下的加速结构。</figcaption></figure>
+<h2>三、结构之间如何关联</h2>
+</p>
+<table>
+<thead>
+<tr>
+<th>起点</th>
+<th>关联字段</th>
+<th>到达结构</th>
+<th>得到什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dictionary</code> 中的词项</td>
+<td>posting 偏移</td>
+<td><code>posting / DocList</code></td>
+<td>该词的文档列表入口</td>
+</tr>
+<tr>
+<td>词典项</td>
+<td><code>TermMeta</code></td>
+<td>df / ttf / payload</td>
+<td>词项统计，可用于提前判断与打分</td>
+</tr>
+<tr>
+<td><code>DocList</code></td>
+<td>docid、tf</td>
+<td><code>PositionList</code></td>
+<td>某个 docid 的位置链</td>
+</tr>
+<tr>
+<td><code>DocList</code></td>
+<td>块级 skip</td>
+<td>下一个 doc 块</td>
+<td>避免逐条线性扫描</td>
+</tr>
+<tr>
+<td><code>bitmap_dictionary</code></td>
+<td>位图块索引</td>
+<td><code>bitmap_posting</code></td>
+<td>批量 docid 位图</td>
+</tr>
+</tbody>
+</table>
+<p>关键点是：<strong>docid 是连接倒排列表与位置列表的主键</strong>。先通过 DocList 得到 docid 和 tf，再由 docid + tf 找到该文档的位置链。若查询不需要位置，就完全跳过 PositionList。</p>
+<h2>四、查询链路：term 如何变成 docid 与 pos</h2>
+</p>
+<ol>
+<li><strong>输入 term</strong>：对查询词做与分析器一致的处理，得到待查词项。</li>
+<li><strong>查 dictionary</strong>：命中词项后拿到词典项；若命中 <code>DictInline</code>，短 posting 可直接在词典项中解出。</li>
+<li><strong>读 TermMeta 与 posting 偏移</strong>：得到 df、ttf、payload，并定位 posting 起始位置。</li>
+<li><strong>读 DocList</strong>：利用 skip list 定位块，解出 docid、tf、docPayload、fieldmap；docid 块内使用差值编码。</li>
+<li><strong>按需读 PositionList</strong>：只有短语、邻近、高亮、section 等算子才继续用 docid + tf 定位位置链，解出 pos / posPayload。</li>
+<li><strong>映射与归并</strong>：把 segment 内 local docid 映射成 global docid，跨 segment 合并，再按 <code>deletionmap</code> 过滤。</li>
+</ol>
+<figure class="wp-block-image"><img src="https://www.pingquan.vip/wp-content/uploads/2026/12/havenask-inverted-query-flow.png" alt="倒排查询链路图：term → dictionary → TermMeta → DocList → PositionList → docid/pos" width="1800" height="1180" loading="lazy" decoding="async" style="max-width:100%;height:auto"/><figcaption>图 3：倒排查询主链。docid 是主结果，pos 是按需读取的结果；skip list 和 DictInline 分别加速块跳转与短列表读取。</figcaption></figure>
+<h3>4.1 为什么查询不一定读位置</h3>
+</p>
+<p>布尔查询、过滤和只按词频打分的场景，只需要 docid、tf 和少量 payload。此时读取 PositionList 会增加随机读和解析成本。Havenask 把位置列表作为 posting 中的独立部分，正是为了让“要 docid”的查询和“要 docid + pos”的查询走不同代价的路径。</p>
+</p>
+<h3>4.2 Bitmap 与 SectionAttribute 的边界</h3>
+<p>Bitmap 字段不按普通 posting 逐个 docid 扫描，而是通过 <code>bitmap_dictionary</code> 找到位图块，再做位运算。它适合集合求交、差集和过滤，但不能替代需要词频和位置的文本倒排。<code>SectionAttribute</code> 则位于 <code>index/&lt;field&gt;_section/</code>，按 section 组织位置统计，服务于 section 过滤或摘要等访问，也不是 PositionList 的替代品。</p>
+<h2>五、速查：要什么信息，读哪一层</h2>
+</p>
+<table>
+<thead>
+<tr>
+<th>目标</th>
+<th>读取结构</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>词项是否存在、df/ttf</td>
+<td><code>dictionary</code> → <code>TermMeta</code></td>
+</tr>
+<tr>
+<td>哪些文档包含词项</td>
+<td><code>posting</code> → <code>DocList</code> → docid</td>
+</tr>
+<tr>
+<td>词在文档中出现多少次</td>
+<td><code>DocList</code> → tf</td>
+</tr>
+<tr>
+<td>词在文档中的位置</td>
+<td><code>PositionList</code> → pos</td>
+</tr>
+<tr>
+<td>批量集合运算</td>
+<td><code>bitmap_dictionary</code> → <code>bitmap_posting</code></td>
+</tr>
+<tr>
+<td>section 级过滤/统计</td>
+<td><code>index/&lt;field&gt;_section/</code>（SectionAttribute）</td>
+</tr>
+</tbody>
+</table>
+<p><strong>结构速记：</strong>dictionary 负责“找词”，TermMeta 负责“描述词”，DocList 负责“找 docid”，PositionList 负责“找 pos”，Bitmap 负责“批量 docid 集合”。四者通过偏移、docid、tf 和 skip list 串成一条查询链。</p>
+<p><!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/havenask-directory-structure/" target="_blank" rel="noopener">Havenask 目录详解</a></li>
+<li><a href="https://www.pingquan.vip/havenask%e5%85%a5%e9%97%a8/" target="_blank" rel="noopener">havenask入门</a></li>
+<li><a href="https://www.pingquan.vip/havenask-architecture-overview/" target="_blank" rel="noopener">Havenask 简介</a></li>
+</ul>
+<p><!--/wap-related--><br />
+<!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/havenask-inverted-index-structure/），并保留本页链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/havenask-inverted-index-structure/" title="Havenask 倒排索引详解" target="_blank" rel="external">https://www.pingquan.vip/havenask-inverted-index-structure/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/havenask/233489/">/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/havenask/233489/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自
+            <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+  </div>
+</main>
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by cofess base on pure.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+</body>
+</html>

@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Havenask 正排详解 | 麒麟科技</title>
+  <meta name="description" content="在 Havenask/indexlib 中，正排索引主要对应…">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Havenask 正排详解">
+  <meta property="og:url" content="https://www.pingquan.vip/havenask-forward-index-structure/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="在 Havenask/indexlib 中，正排索引主要对应…">
+  <meta property="og:locale" content="zh_CN">
+  <link rel="canonical" href="https://www.pingquan.vip/havenask-forward-index-structure/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+    }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; flex: 1; margin: 0 0 14px; color: #5d6b67;
+      font-size: 13px; line-height: 1.8;
+    }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283; margin-right: 10px;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    @media (max-width: 640px) {
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+</head>
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+<li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+            <i class="icon icon-book-fill"></i>
+            <span class="menu-title">书单</span>
+          </a>
+          <ul class="menu-sub">
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96%e4%b8%93%e6%a0%8f/" target="_blank" rel="noopener">C 性能优化专栏</a></li>
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e8%bf%9b%e9%98%b6/" target="_blank" rel="noopener">C 进阶</a></li>
+          </ul>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">一木科技</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://mp.weixin.qq.com/mp/appmsgalbum?__biz=MzcwNzMxNDk5Mg==&action=getalbum&album_id=4516791809070432262&subscene=159&subscene=&scenenote=https%3A%2F%2Fmp.weixin.qq.com%2Fs%2F5UMcNX_tC-quE5JNBH94Og&mid=2247486822&idx=1&nolastread=1#wechat_redirect" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">微信公众号</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.toutiao.com/c/user/token/MS4wLjABAAAAcxnqNcwjZxuiARJFykbwjOuPpo6f-gEQ76068BByWEg/?source=tuwen_detail&entrance_gid=7716784313689244223&log_from=453246a2865c88_1796788849948" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">今日头条</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.zhihu.com/people/yong8502-18" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">知乎</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://blog.csdn.net/yong8502?spm=1000.2115.3001.10640" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">CSDN</span></a></li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-233491" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/havenask-forward-index-structure/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">Havenask 正排详解</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/havenask-forward-index-structure/" target="_blank">
+            <time datetime="2026-12-20T13:30:42" itemprop="datePublished">2026-12-20</time>
+          </a>
+        </span>
+        <span class="article-category"><i class="icon icon-folder"></i> <a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/havenask/">havenask</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><a class="article-tag-link-link" href="https://www.pingquan.vip/tag/havenask/" rel="tag" target="_blank">Havenask</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e6%25ad%25a3%25e6%258e%2592/" rel="tag" target="_blank">正排</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e6%25ad%25a3%25e6%258e%2592%25e7%25b4%25a2%25e5%25bc%2595/" rel="tag" target="_blank">正排索引</a> </span>
+        <span class="post-comment"><i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/havenask-forward-index-structure/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自
+        <a href="https://www.pingquan.vip/havenask-forward-index-structure/" target="_blank" rel="noopener">www.pingquan.vip</a>，
+        动态图已本地化为 GIF，其余链接与图片指向源站。
+        <a href="https://www.pingquan.vip/havenask-forward-index-structure/" target="_blank" rel="noopener">查看原文</a>
+      </div>
+      <p><em>在 Havenask/indexlib 中，正排索引主要对应 Attribute：已知 docid，直接取出该文档的字段值。正排的关键不是“存了什么”，而是 <code>data</code>、<code>offset</code>、<code>data_info</code>、slice 与 patch 如何协同，让一次查询只读需要的字节。</em></p>
+<h2>一、正排字段目录：data、offset 与元信息</h2>
+</p>
+<p>每个正排字段在 segment 下有独立目录：<code>segment_&lt;id&gt;/attribute/&lt;field&gt;/</code>。但不是每个字段都拥有相同文件：单值定长字段通常只需要 <code>data</code> 和 <code>data_info</code>；变长、多值、压缩或可更新字段才会出现 <code>offset</code>、扩展文件、slice 或 patch。</p>
+</p>
+<table>
+<thead>
+<tr>
+<th>文件/目录</th>
+<th>作用</th>
+<th>何时出现</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>data</code></td>
+<td>存放字段值字节</td>
+<td>几乎所有 Attribute 字段</td>
+</tr>
+<tr>
+<td><code>offset</code></td>
+<td>docid → 字节偏移/长度</td>
+<td>变长、部分多值格式</td>
+</tr>
+<tr>
+<td><code>data_info</code></td>
+<td>文件级元信息</td>
+<td>描述 uniqItemCount、maxItemLen、sliceCount 等</td>
+</tr>
+<tr>
+<td><code>offset.extend64</code></td>
+<td>64 位偏移扩展</td>
+<td>32 位 offset 不够时</td>
+</tr>
+<tr>
+<td><code>slice_&lt;n&gt;/</code></td>
+<td>数据分片目录</td>
+<td>数据量超过 slice 阈值时</td>
+</tr>
+<tr>
+<td><code>update_info</code></td>
+<td>可更新字段的更新元信息</td>
+<td><code>updatable</code> 开启时</td>
+</tr>
+<tr>
+<td><code>extend_slice_data</code>、<code>extend_equal_compress</code></td>
+<td>切片/压缩扩展数据</td>
+<td>按压缩与扩展配置出现</td>
+</tr>
+<tr>
+<td><code>&lt;from&gt;_&lt;to&gt;.patch</code></td>
+<td>更新补丁</td>
+<td>存在增量更新时</td>
+</tr>
+</tbody>
+</table>
+<figure class="wp-block-image"><img src="https://www.pingquan.vip/wp-content/uploads/2026/12/havenask-attribute-layout.png" alt="正排 Attribute 字段目录，展示 data、offset、data_info、slice、patch 与扩展文件" width="1800" height="1200" loading="lazy" decoding="async" style="max-width:100%;height:auto"/><figcaption>图 1：Attribute 文件族。data 存值，offset 定位，data_info 描述规模，slice 分片，patch 负责更新叠加。</figcaption></figure>
+<h3>1.1 data_info 与 slice</h3>
+<p><code>data_info</code> 描述的是“文件级事实”：<code>AttributeDataInfo</code> 包含 <code>uniqItemCount</code>、<code>maxItemLen</code> 和 <code>sliceCount</code> 等信息。当单个文件超过配置的 slice 阈值（默认 64MB，可配置）时，数据会被切到 <code>slice_&lt;n&gt;/</code> 中，每个 slice 内部仍按 data / offset 组织。查询时先根据 docid 和 slice 配置确定 <code>sliceIdx</code>，再进入对应 slice 定位值。</p>
+</p>
+<h2>二、正排有哪几种：单值/多值 × 定长/变长</h2>
+<p>从数据结构看，Attribute 可以先分成“单值还是多值”，再分成“定长还是变长”。这两步决定了是否有 <code>offset</code>，以及 <code>data</code> 如何定位。</p>
+<table>
+<thead>
+<tr>
+<th>类型</th>
+<th>定位方式</th>
+<th>关键特征</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>单值定长</td>
+<td><code>data[docid × recordSize]</code></td>
+<td>通常不需要逐 doc offset，直接乘算定位</td>
+</tr>
+<tr>
+<td>单值变长</td>
+<td><code>offset[docid] → data[start, len]</code></td>
+<td>offset 可能用 <code>offset.extend64</code> 扩展</td>
+</tr>
+<tr>
+<td>多值定长</td>
+<td><code>fixedValueCount × fixedValueLength</code></td>
+<td>docid 定位一个固定大小的值区</td>
+</tr>
+<tr>
+<td>多值变长</td>
+<td><code>offset[docid] → count + [len,value]...</code></td>
+<td>data 中连续存放多个变长值</td>
+</tr>
+<tr>
+<td>PackAttribute</td>
+<td>先读 Pack 行，再按字段偏移拆分</td>
+<td>一次随机读取多个字段，减少 I/O</td>
+</tr>
+</tbody>
+</table>
+<figure class="wp-block-image"><img src="https://www.pingquan.vip/wp-content/uploads/2026/12/havenask-attribute-types.png" alt="正排四种值形态与 PackAttribute 对比图" width="1800" height="1200" loading="lazy" decoding="async" style="max-width:100%;height:auto"/><figcaption>图 2：四种值形态与 PackAttribute。单值/多值决定是否有多个值，定长/变长决定是否需要 offset。</figcaption></figure>
+<h3>2.1 单值定长</h3>
+<p>单值定长字段的 <code>data</code> 是按记录连续排列的字节数组。给定 docid，直接按 <code>docid × recordSize</code> 得到槽位，几乎不需要额外索引。它常用于 int、float、date 等固定宽度字段；某些类型还会经过压缩或转换器处理。</p>
+<h3>2.2 单值变长与多值变长</h3>
+<p>变长字段不能靠乘法直接定位，因此需要有 <code>offset</code>：<code>offset[docid]</code> 指向该文档在 <code>data</code> 中的起止位置。多值变长字段在 data 区段中连续存放多个值，读取时按长度逐项解出。若 offset 超出 32 位范围，使用 <code>offset.extend64</code> 扩展。</p>
+</p>
+<h3>2.3 多值定长与 PackAttribute</h3>
+<p>多值定长字段用 <code>fixedValueCount</code> 和 <code>fixedValueLength</code> 描述，每个 docid 对应一个固定大小的值区，区段内连续存放固定数量的值。<code>PackAttribute</code> 则把多个字段打成一行 Pack 记录：读取时先做一次随机读，再按字段偏移拆分多个值。它改变的是物理组织，不改变每个字段本身的单值/多值逻辑。</p>
+<h2>三、data_info、offset、data、slice、patch 的关系</h2>
+<ol>
+<li><strong>data_info</strong>：描述文件规模与切片数，不直接存字段值。</li>
+</p>
+<li><strong>slice</strong>：按 docid 与切片配置确定读取哪个 <code>slice_&lt;n&gt;/</code>。</li>
+<li><strong>offset</strong>：变长/多值字段用 docid 查 offset，得到 data 中的字节范围；定长字段可直接乘算。</li>
+<li><strong>data</strong>：按得到的范围读值，若配置压缩则按 <code>compress_type</code> 解码，必要时读取 <code>extend_*</code> 辅助文件。</li>
+<li><strong>update_info / patch</strong>：可更新字段先读 base，再按 docid 叠加 patch，避免重写整个 segment。</li>
+</ol>
+<p>压缩、更新、slice 都是叠加在基础 <code>data/offset</code> 之上的机制。判断字段怎么读时，先看字段形态，再看这些附加配置。</p>
+</p>
+<h2>四、查询链路：docid 如何变成字段值</h2>
+<ol>
+<li><strong>输入 docid</strong>：通常来自倒排检索、主键查询或上游算子。</li>
+<li><strong>定位 slice</strong>：根据 docid、sliceCount 和切片配置计算 <code>sliceIdx</code>，进入对应 slice。</li>
+</p>
+<li><strong>判断字段形态</strong>：单值/多值、定长/变长、是否 Pack。</li>
+<li><strong>定位字节区段</strong>：定长直接用 <code>docid × recordSize</code>；变长/多值先查 <code>offset[docid]</code>；Pack 则定位 Pack 行。</li>
+<li><strong>读取与解码</strong>：读取 data 或 Pack 行，按 <code>compress_type</code> 解压/解码。</li>
+</p>
+<li><strong>叠加更新</strong>：若字段可更新，读取 <code>update_info</code> 与 patch，按 docid 覆盖或追加。</li>
+<li><strong>返回值</strong>：得到单值或多值字段结果，供排序、过滤或展示。</li>
+</ol>
+<figure class="wp-block-image"><img src="https://www.pingquan.vip/wp-content/uploads/2026/12/havenask-attribute-query-flow.png" alt="正排查询链路图：docid → slice/offset → data → decode → patch → 字段值" width="1800" height="1180" loading="lazy" decoding="async" style="max-width:100%;height:auto"/><figcaption>图 3：正排查询路径。先用 docid 定位 slice 和字节区段，再解码并叠加 patch；不同形态只在定位公式上分叉。</figcaption></figure>
+<h3>4.1 定长与变长的分叉</h3>
+<p>定长字段走“乘法定位”，没有逐 doc offset 的额外随机读；变长和多值字段则要走 <code>offset[docid]</code>，再进入 data 区段。多值读取还要按值的数量/长度逐项解出。PackAttribute 的优化点在“一次读多个字段”，而不是改变单字段的定位逻辑。</p>
+<h2>五、速查：不同正排形态怎么读</h2>
+</p>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>读取顺序</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>单值定长</td>
+<td>docid → slice → <code>data[docid × recordSize]</code> → decode</td>
+</tr>
+<tr>
+<td>单值变长</td>
+<td>docid → slice → <code>offset[docid]</code> → data 范围 → decode</td>
+</tr>
+<tr>
+<td>多值定长</td>
+<td>docid → 固定值区 → 按 fixedValueCount 解出多个值</td>
+</tr>
+<tr>
+<td>多值变长</td>
+<td>docid → offset → 多值区段 → 按长度逐项解出</td>
+</tr>
+<tr>
+<td>可更新字段</td>
+<td>base 读取结果 + <code>update_info</code>/patch 叠加</td>
+</tr>
+<tr>
+<td>PackAttribute</td>
+<td>docid → Pack 行 → 按字段偏移拆分多个字段</td>
+</tr>
+</tbody>
+</table>
+<p><strong>结构速记：</strong>正排的核心是“docid → 值区段”。定长靠位置计算，变长靠 offset，多值在值区内再分项，slice 管大文件，patch 管更新，Pack 管多字段合并读取。</p>
+<p><!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/havenask-inverted-index-structure/" target="_blank" rel="noopener">Havenask 倒排索引详解</a></li>
+<li><a href="https://www.pingquan.vip/havenask-directory-structure/" target="_blank" rel="noopener">Havenask 目录详解</a></li>
+<li><a href="https://www.pingquan.vip/havenask%e5%85%a5%e9%97%a8/" target="_blank" rel="noopener">havenask入门</a></li>
+</ul>
+<p><!--/wap-related--><br />
+<!--wap-rights-decl:start--></p>
+<div class="wap-rights-decl" role="note">
+<div class="wap-rights-decl-title">⚠️ 版权声明</div>
+<p>本文为免费文章，欢迎转载。转载请注明出处：一木科技（https://www.pingquan.vip/havenask-forward-index-structure/），并保留本页链接。</p>
+</div>
+<p><!--wap-rights-decl:end--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/havenask-forward-index-structure/" title="Havenask 正排详解" target="_blank" rel="external">https://www.pingquan.vip/havenask-forward-index-structure/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/havenask/233491/">/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/havenask/233491/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自
+            <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+  </div>
+</main>
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by cofess base on pure.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+</body>
+</html>

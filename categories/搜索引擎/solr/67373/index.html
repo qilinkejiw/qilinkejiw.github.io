@@ -1,0 +1,1613 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Solr实战 | 麒麟科技</title>
+  <meta name="description" content="一句话点题：先决定“什么算一条文档”，再决定“哪些字段要搜、要回、要排”，最后才调分析链；这套约定在 Solr 里叫 schema（模式）。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Solr实战">
+  <meta property="og:url" content="https://www.pingquan.vip/solr-schema/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="一句话点题：先决定“什么算一条文档”，再决定“哪些字段要搜、要回、要排”，最后才调分析链；这套约定在 Solr 里叫 schema（模式）。">
+  <meta property="og:locale" content="zh_CN">
+  <link rel="canonical" href="https://www.pingquan.vip/solr-schema/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+    }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; flex: 1; margin: 0 0 14px; color: #5d6b67;
+      font-size: 13px; line-height: 1.8;
+    }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283; margin-right: 10px;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    @media (max-width: 640px) {
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+</head>
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+<li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+            <i class="icon icon-book-fill"></i>
+            <span class="menu-title">书单</span>
+          </a>
+          <ul class="menu-sub">
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96%e4%b8%93%e6%a0%8f/" target="_blank" rel="noopener">C 性能优化专栏</a></li>
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e8%bf%9b%e9%98%b6/" target="_blank" rel="noopener">C 进阶</a></li>
+          </ul>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">一木科技</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://mp.weixin.qq.com/mp/appmsgalbum?__biz=MzcwNzMxNDk5Mg==&action=getalbum&album_id=4516791809070432262&subscene=159&subscene=&scenenote=https%3A%2F%2Fmp.weixin.qq.com%2Fs%2F5UMcNX_tC-quE5JNBH94Og&mid=2247486822&idx=1&nolastread=1#wechat_redirect" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">微信公众号</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.toutiao.com/c/user/token/MS4wLjABAAAAcxnqNcwjZxuiARJFykbwjOuPpo6f-gEQ76068BByWEg/?source=tuwen_detail&entrance_gid=7716784313689244223&log_from=453246a2865c88_1796788849948" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">今日头条</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.zhihu.com/people/yong8502-18" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">知乎</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://blog.csdn.net/yong8502?spm=1000.2115.3001.10640" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">CSDN</span></a></li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-67373" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/solr-schema/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">Solr实战</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/solr-schema/" target="_blank">
+            <time datetime="2019-04-21T09:00:00" itemprop="datePublished">2019-04-21</time>
+          </a>
+        </span>
+        <span class="article-category"><i class="icon icon-folder"></i> <a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/solr/">solr</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><a class="article-tag-link-link" href="https://www.pingquan.vip/tag/document/" rel="tag" target="_blank">Document</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/fieldtype/" rel="tag" target="_blank">FieldType</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/java/" rel="tag" target="_blank">Java</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/schema/" rel="tag" target="_blank">Schema</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/solr/" rel="tag" target="_blank">Solr</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e5%2585%25a8%25e6%2596%2587%25e6%25a3%2580%25e7%25b4%25a2/" rel="tag" target="_blank">全文检索</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e5%25ad%2597%25e6%25ae%25b5%25e7%25b1%25bb%25e5%259e%258b/" rel="tag" target="_blank">字段类型</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e6%2590%259c%25e7%25b4%25a2%25e5%25bc%2595%25e6%2593%258e/" rel="tag" target="_blank">搜索引擎</a> </span>
+        <span class="post-comment"><i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/solr-schema/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自
+        <a href="https://www.pingquan.vip/solr-schema/" target="_blank" rel="noopener">www.pingquan.vip</a>，
+        动态图已本地化为 GIF，其余链接与图片指向源站。
+        <a href="https://www.pingquan.vip/solr-schema/" target="_blank" rel="noopener">查看原文</a>
+      </div>
+      <ol start="1" class="wp-block-list">
+<li>实测环境与阅读约定</li>
+</ol>
+<figure class="wp-block-table">
+<table class="has-fixed-layout">
+<tbody>
+<tr>
+<td>项</td>
+<td>实测值</td>
+</tr>
+<tr>
+<td>操作系统</td>
+<td>Ubuntu 22.04 (Linux x86_64)</td>
+</tr>
+<tr>
+<td>JDK</td>
+<td>OpenJDK 11.0.33（Solr 9.x 要求 Java 11+）</td>
+</tr>
+<tr>
+<td>Solr</td>
+<td>9.11.0，bin 二进制包，解压后 381 MB</td>
+</tr>
+<tr>
+<td>端口</td>
+<td>8983（单机 user-managed 模式）</td>
+</tr>
+<tr>
+<td>集合</td>
+<td><code>demo</code>，配置集 <code>minimal</code>（本文第 3、4 节的 XML 就是它）</td>
+</tr>
+</tbody>
+</table>
+</figure>
+<p class="wp-block-paragraph">下载这一步值得单独说：<a href="https://www.pingquan.vip" target="_blank" rel="noopener"><code>archive.apache.org</code></a> 在我这里只有约 20 KB/s，282 MB 要下四个多小时；换清华镜像 11.8 MB/s，几十秒完事。</p>
+<pre class="wp-block-code"><code># 镜像站（快）
+curl -LO https://mirrors.tuna.tsinghua.edu.cn/apache/solr/solr/9.11.0/solr-9.11.0.tgz
+tar xzf solr-9.11.0.tgz &amp;&amp; cd solr-9.11.0
+# 官方归档（慢，仅作备选）
+# https://archive.apache.org/dist/solr/solr/9.11.0/solr-9.11.0.tgz</code></pre>
+<p class="wp-block-paragraph">两个约定：</p>
+<ul class="wp-block-list">
+<li>文中 <code>$SOLR</code> 指解压出来的 <code>solr-9.11.0</code> 目录，<code>$B</code> 指 <a href="https://www.pingquan.vip" target="_blank" rel="noopener"><code>http://localhost:8983/solr/demo</code></a>；</li>
+<li>所有 <code>curl</code> 都能直接复制执行，返回体是我这边真实结果，只删了不影响判断的字段。</li>
+</ul>
+<ol start="1" class="wp-block-list">
+<li>目录与配置体系：先搞清楚「改哪个文件，怎么生效」</li>
+</ol>
+<p class="wp-block-paragraph">官方文档把配置分散在七八个页面里，实际排障时你只需要一张表。下面这张表是我按「改完要做什么才能生效」整理的，第 2～11 节的每个坑都能对回它的某一行。</p>
+<figure class="wp-block-image size-large"><img loading="lazy" decoding="async" width="1024" height="423" src="https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-1024x423.png" alt="" class="wp-image-233460" srcset="https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-1024x423.png 1024w, https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-300x124.png 300w, https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-766x316.png 766w, https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-1536x634.png 1536w, https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-scaled.png 2048w, https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-599x247.png 599w" sizes="auto, (max-width: 1024px) 100vw, 1024px" /></figure>
+<figure class="wp-block-table">
+<table class="has-fixed-layout">
+<tbody>
+<tr>
+<td>文件 / 目录</td>
+<td>作用</td>
+<td>改完怎么生效</td>
+</tr>
+<tr>
+<td><code>bin/solr.in.sh</code></td>
+<td>环境变量：堆大小、端口、JVM 参数、日志配置路径</td>
+<td><strong>必须重启进程</strong></td>
+</tr>
+<tr>
+<td><code>server/solr/solr.xml</code></td>
+<td>节点级配置：core 自动发现、共享库路径</td>
+<td>重启</td>
+</tr>
+<tr>
+<td><code>server/etc/jetty.xml</code></td>
+<td>HTTP 端口、线程池、请求头限制</td>
+<td>重启</td>
+</tr>
+<tr>
+<td><code>server/resources/log4j2.xml</code></td>
+<td>日志级别、appender、slow 日志文件</td>
+<td>异步 logger 需重启；级别可用 API 热改（第 11 节）</td>
+</tr>
+<tr>
+<td><code>server/solr/configsets/&lt;name&gt;/conf/solrconfig.xml</code></td>
+<td>请求处理器、缓存、提交策略、慢查询阈值</td>
+<td>只影响<strong>下一次</strong><code>create</code>；已建集合要改实例目录那份</td>
+</tr>
+<tr>
+<td><code>server/solr/&lt;core&gt;/conf/solrconfig.xml</code></td>
+<td>同上，但这是<strong>正在被加载</strong>的那一份</td>
+<td><code>RELOAD</code> 或重启</td>
+</tr>
+<tr>
+<td><code>server/solr/&lt;core&gt;/conf/managed-schema.xml</code></td>
+<td>字段、字段类型、动态字段、copyField</td>
+<td><code>RELOAD</code>；用 Schema API 改会自动落盘并立即生效</td>
+</tr>
+<tr>
+<td><code>server/solr/&lt;core&gt;/data/</code></td>
+<td>Lucene 索引二进制（segments、.si、.fdt 等）</td>
+<td>不手工改，删除等于清空索引</td>
+</tr>
+<tr>
+<td><code>server/logs/solr.log</code></td>
+<td>主日志（请求、searcher 注册、报错栈）</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+</figure>
+<p class="wp-block-paragraph">最短的那条链路是：<code>bin/solr</code>（shell 脚本）→ source <code>bin/solr.in.sh</code> → 拼出 <code>java -Dsolr.solr.home=... -jar start.jar</code> → 内嵌 Jetty 监听 8983。所以「我改了配置没生效」的第一嫌疑永远是<strong>改的不是进程正在读的那份文件</strong>，而不是 Solr 有 bug。</p>
+<figure class="wp-block-image size-large"><img loading="lazy" decoding="async" width="1024" height="444" src="https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-1-1024x444.png" alt="" class="wp-image-233461" srcset="https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-1-1024x444.png 1024w, https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-1-300x130.png 300w, https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-1-768x333.png 768w, https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-1-1536x666.png 1536w, https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-1-scaled.png 2048w, https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-1-599x260.png 599w" sizes="auto, (max-width: 1024px) 100vw, 1024px" /></figure>
+<p class="wp-block-paragraph">关键区别一句话：<code>create</code> 是把 configset <strong>复制</strong>到 <code>server/solr/&lt;core&gt;/conf/</code>，之后两者再无关系；改模板不影响已建集合，改实例目录不影响下次 create。</p>
+<ol start="2" class="wp-block-list">
+<li>solr.in.sh：决定「进程怎么起」的唯一入口</li>
+</ol>
+<p class="wp-block-paragraph"><code>bin/solr.in.sh</code> 是唯一被 source 的环境文件，所有 JVM 层面的东西都从这里进。常用的就这几项：</p>
+<figure class="wp-block-table">
+<table class="has-fixed-layout">
+<tbody>
+<tr>
+<td>变量</td>
+<td>默认</td>
+<td>什么时候要改</td>
+</tr>
+<tr>
+<td><code>SOLR_HEAP</code></td>
+<td>未设 → 512m</td>
+<td>数据量大、facet 多；生产 2g～8g 起</td>
+</tr>
+<tr>
+<td><code>SOLR_JAVA_MEM</code></td>
+<td>未设</td>
+<td>需要 <code>-Xms</code> 与 <code>-Xmx</code> 不等时用，优先级高于 <code>SOLR_HEAP</code></td>
+</tr>
+<tr>
+<td><code>SOLR_PORT</code></td>
+<td>8983</td>
+<td>多实例同机</td>
+</tr>
+<tr>
+<td><code>SOLR_OPTS</code></td>
+<td>空</td>
+<td>追加 <code>-D</code> 系统属性（见下）</td>
+</tr>
+<tr>
+<td><code>GC_TUNE</code></td>
+<td>G1 参数串</td>
+<td>大堆调 GC</td>
+</tr>
+<tr>
+<td><code>LOG4J_PROPS</code></td>
+<td><code>server/resources/log4j2.xml</code></td>
+<td>换日志配置</td>
+</tr>
+<tr>
+<td><code>SOLR_ULIMIT_CHECKS</code></td>
+<td>true</td>
+<td>容器里进程数限制改不动时设 false</td>
+</tr>
+</tbody>
+</table>
+</figure>
+<p class="wp-block-paragraph">第一次启动你会看到这条警告，它不是错误但值得处理：</p>
+<pre class="wp-block-code"><code>*** &#91;WARN] ***  Your Max Processes Limit is currently 17224. It should be set to 65000 to avoid operational disruption. If you no longer wish to see this warning, set SOLR_ULIMIT_CHECKS to false in your profile or solr.in.sh</code></pre>
+<p class="wp-block-paragraph"><code>SOLR_OPTS</code> 的四种典型用法，都能直接抄：</p>
+<pre class="wp-block-code"><code># 1) 临时改提交策略（不改 XML，优先级高于 solrconfig 里的占位符）
+export SOLR_OPTS="$SOLR_OPTS -Dsolr.autoSoftCommit.maxTime=1000 -Dsolr.autoCommit.maxTime=15000"
+# 2) 开 JVM 远程调试（见 5.4，suspend=n 才不卡启动）
+export SOLR_OPTS="$SOLR_OPTS -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005"
+# 3) 关闭匿名指标接口的 cookie 支持（容器场景常见）
+export SOLR_OPTS="$SOLR_OPTS -Dsolr.http.disableCookies=true"
+# 4) 指定共享库目录，放第三方分词插件
+export SOLR_OPTS="$SOLR_OPTS -Dsolr.sharedLib=/opt/solr-plugins"</code></pre>
+<p class="wp-block-paragraph">注意：<code>bin/solr start</code> 会 fork 子进程，<code>SOLR_OPTS</code> 必须在<strong>启动命令所在的那个 shell</strong> 里 export 或在 <code>solr.in.sh</code> 里写死，否则不生效。</p>
+<ol start="3" class="wp-block-list">
+<li>solrconfig.xml：一份实测可用、只有 40 行的版本</li>
+</ol>
+<p class="wp-block-paragraph"><code>_default</code> 那份 <code>solrconfig.xml</code> 有 1026 行，注释占七成，新人改起来只会迷路。下面这份是我实测建核成功的最小版本，<strong>每一行都有存在理由</strong>，可以直接当模板用（文件也在 <code>conf/solrconfig.xml</code>）。</p>
+<pre class="wp-block-code"><code>&lt;?xml version="1.0" encoding="UTF-8" ?&gt;
+&lt;config&gt;
+  &lt;!-- 1. Lucene 兼容版本：跟 Solr 版本号不是一回事（9.11 自带的是 9.12） --&gt;
+  &lt;luceneMatchVersion&gt;9.12&lt;/luceneMatchVersion&gt;
+  &lt;!-- 2. 索引目录：留空即 &lt;core&gt;/data --&gt;
+  &lt;dataDir&gt;${solr.data.dir:}&lt;/dataDir&gt;
+  &lt;directoryFactory name="DirectoryFactory" class="${solr.directoryFactory:solr.NRTCachingDirectoryFactory}"/&gt;
+  &lt;codecFactory class="solr.SchemaCodecFactory"/&gt;
+  &lt;!-- 3. 关键：受管 schema 叫什么名字，就加载哪个文件 --&gt;
+  &lt;schemaFactory class="ManagedIndexSchemaFactory"&gt;
+    &lt;bool name="mutable"&gt;true&lt;/bool&gt;
+    &lt;str name="managedSchemaResourceName"&gt;managed-schema.xml&lt;/str&gt;
+  &lt;/schemaFactory&gt;
+  &lt;indexConfig&gt;
+    &lt;lockType&gt;${solr.lock.type:native}&lt;/lockType&gt;
+  &lt;/indexConfig&gt;
+  &lt;!-- 4. 更新链路：updateLog 是原子更新 / RTG 的前提 --&gt;
+  &lt;updateHandler class="solr.DirectUpdateHandler2"&gt;
+    &lt;updateLog&gt;
+      &lt;str name="dir"&gt;${solr.ulog.dir:}&lt;/str&gt;
+    &lt;/updateLog&gt;
+    &lt;!-- 硬提交：15s 一次，但 openSearcher=false，不因落盘就刷新可见视图 --&gt;
+    &lt;autoCommit&gt;
+      &lt;maxTime&gt;${solr.autoCommit.maxTime:15000}&lt;/maxTime&gt;
+      &lt;openSearcher&gt;false&lt;/openSearcher&gt;
+    &lt;/autoCommit&gt;
+    &lt;!-- 软提交：1s 一次，只换 searcher，适合调试与近实时 --&gt;
+    &lt;autoSoftCommit&gt;
+      &lt;maxTime&gt;${solr.autoSoftCommit.maxTime:1000}&lt;/maxTime&gt;
+    &lt;/autoSoftCommit&gt;
+  &lt;/updateHandler&gt;
+  &lt;query&gt;
+    &lt;!-- 5. 慢查询阈值：QTime 超过它就写 WARN 到 solr_slow_requests.log，-1 关闭 --&gt;
+    &lt;slowQueryThresholdMillis&gt;1000&lt;/slowQueryThresholdMillis&gt;
+    &lt;maxBooleanClauses&gt;${solr.max.booleanClauses:1024}&lt;/maxBooleanClauses&gt;
+    &lt;filterCache size="512" initialSize="512" autowarmCount="0"/&gt;
+    &lt;queryResultCache size="512" initialSize="512" autowarmCount="0"/&gt;
+    &lt;documentCache size="512" initialSize="512" autowarmCount="0"/&gt;
+  &lt;/query&gt;
+  &lt;requestDispatcher handleSelect="false"&gt;
+    &lt;requestParsers enableRemoteStreaming="false" multipartUploadLimitInKB="2048000" formdataUploadLimitInKB="2048"/&gt;
+  &lt;/requestDispatcher&gt;
+  &lt;!-- 6. 查询入口：默认字段 df 决定了 q=Solr 到底搜哪个字段 --&gt;
+  &lt;requestHandler name="/select" class="solr.SearchHandler"&gt;
+    &lt;lst name="defaults"&gt;
+      &lt;str name="echoParams"&gt;explicit&lt;/str&gt;
+      &lt;int name="rows"&gt;10&lt;/int&gt;
+      &lt;str name="df"&gt;title_txt&lt;/str&gt;
+    &lt;/lst&gt;
+  &lt;/requestHandler&gt;
+  &lt;requestHandler name="/update" class="solr.UpdateRequestHandler"/&gt;
+  &lt;requestHandler name="/admin/ping" class="solr.PingRequestHandler"&gt;
+    &lt;lst name="invariants"&gt;
+      &lt;str name="q"&gt;*:*&lt;/str&gt;
+    &lt;/lst&gt;
+  &lt;/requestHandler&gt;
+  &lt;queryResponseWriter name="json" class="solr.JSONResponseWriter"&gt;
+    &lt;str name="content-type"&gt;application/json; charset=UTF-8&lt;/str&gt;
+  &lt;/queryResponseWriter&gt;
+&lt;/config&gt;</code></pre>
+<p class="wp-block-paragraph">六个必须理解的细节：</p>
+<ol start="1" class="wp-block-list">
+<li><code><strong>luceneMatchVersion</strong></code> <strong>写的是 Lucene 版本</strong>。9.11.0 的 <code>_default</code> 里写的就是 <code>9.12</code>，这不是笔误；改成不匹配的值会触发索引格式差异告警。改它等于要求重建索引。</li>
+<li><code><strong>schemaFactory</strong></code> <strong>里的</strong> <code><strong>managedSchemaResourceName</strong></code> <strong>决定加载哪个文件</strong>。如果你手写了一个 <code>schema.xml</code>，但这里指向 <code>managed-schema.xml</code>，那么你改的文件永远不会被读——这是「改 schema 没用」的第一大原因（第 6 节有确认方法）。</li>
+<li><code><strong>autoCommit</strong></code> <strong>的</strong> <code><strong>openSearcher=false</strong></code> 是刻意的：硬提交落盘但不开新 searcher，可见性交给 <code>autoSoftCommit</code>。两者都设 1s 会让段文件疯长。</li>
+<li><code><strong>slowQueryThresholdMillis</strong></code> <strong>放</strong> <code><strong>&lt;query></strong></code> <strong>段</strong>，不是 requestHandler 里。实测把它设为 1 后立刻出现：</li>
+</ol>
+<pre class="wp-block-code"><code>2026-12-20 08:06:58.057 WARN  (...) &#91; x:demo t:localhost-73] o.a.s.c.S.SlowRequest slow: webapp=/solr path=/select params={q=*:*&amp;facet.field=tag_s&amp;rows=100&amp;facet=true} hits=8 status=0 QTime=1</code></pre>
+<p class="wp-block-paragraph">这行日志就是「哪个请求慢、慢在哪、命中多少」的最短证据链。</p>
+<ol start="5" class="wp-block-list">
+<li><code><strong>df</strong></code> <strong>是隐式字段的兜底</strong>。设成 <code>title_txt</code> 后，<code>q=Solr</code> 会解析成 <code>title_txt:solr</code>（第 8 节有 debug 证据）。不设 <code>df</code> 又忘了写字段前缀，就会得到 <code>undefined field text</code> 这类报错。</li>
+<li>缓存三件套先给小值（512），单机调试够用；生产按堆的 10%～20% 分配，别照抄。</li>
+<li>managed-schema.xml：字段设计的硬约束，以及三个真实报错</li>
+</ol>
+<h3 class="wp-block-heading">4.1 完整可用版本</h3>
+<pre class="wp-block-code"><code>&lt;?xml version="1.0" encoding="UTF-8" ?&gt;
+&lt;schema name="demo" version="1.6"&gt;
+  &lt;uniqueKey&gt;id&lt;/uniqueKey&gt;
+  &lt;!-- 基础类型：plong / pint / pdate 不是内置别名，必须自己声明 --&gt;
+  &lt;fieldType name="string_exact" class="solr.StrField" sortMissingLast="true"/&gt;
+  &lt;fieldType name="plong" class="solr.LongPointField" docValues="true"/&gt;
+  &lt;fieldType name="pint"  class="solr.IntPointField"  docValues="true"/&gt;
+  &lt;fieldType name="pdate" class="solr.DatePointField" docValues="true"/&gt;
+  &lt;!-- 文本类型：本例只演示分析链机制，StandardTokenizer 不切中文 --&gt;
+  &lt;fieldType name="text_cn" class="solr.TextField" positionIncrementGap="100"&gt;
+    &lt;analyzer type="index"&gt;
+      &lt;tokenizer class="solr.StandardTokenizerFactory"/&gt;
+      &lt;filter class="solr.LowerCaseFilterFactory"/&gt;
+    &lt;/analyzer&gt;
+    &lt;analyzer type="query"&gt;
+      &lt;tokenizer class="solr.StandardTokenizerFactory"/&gt;
+      &lt;filter class="solr.LowerCaseFilterFactory"/&gt;
+    &lt;/analyzer&gt;
+  &lt;/fieldType&gt;
+  &lt;field name="id"    type="string_exact" indexed="true" stored="true" required="true"/&gt;
+  &lt;field name="title" type="text_cn"      indexed="true" stored="true"/&gt;
+  &lt;field name="brand" type="text_cn"      indexed="true" stored="true"/&gt;
+  &lt;field name="price" type="plong"        indexed="true" stored="true" docValues="true"/&gt;
+  &lt;field name="title_txt" type="text_cn"  indexed="true" stored="false" multiValued="true"/&gt;
+  &lt;!-- 系统字段：_version_ 必须存在，否则建核失败 --&gt;
+  &lt;field name="_version_" type="plong" indexed="true" stored="false" docValues="true"/&gt;
+  &lt;!-- 动态字段：写入时才实例化；要接数组必须 multiValued=true --&gt;
+  &lt;dynamicField name="*_s"   type="string_exact" indexed="true" stored="true" docValues="true" multiValued="true"/&gt;
+  &lt;dynamicField name="*_txt" type="text_cn"      indexed="true" stored="true" multiValued="true"/&gt;
+  &lt;dynamicField name="*_i"   type="pint"         indexed="true" stored="true" docValues="true"/&gt;
+  &lt;dynamicField name="*_dt"  type="pdate"        indexed="true" stored="true" docValues="true"/&gt;
+  &lt;copyField source="title" dest="title_txt"/&gt;
+&lt;/schema&gt;</code></pre>
+<h3 class="wp-block-heading">4.2 属性矩阵：什么时候必须开哪个开关</h3>
+<figure class="wp-block-table">
+<table class="has-fixed-layout">
+<tbody>
+<tr>
+<td>属性</td>
+<td>开了能做什么</td>
+<td>不开的后果</td>
+<td>典型字段</td>
+</tr>
+<tr>
+<td><code>indexed=true</code></td>
+<td>能作为 q / fq 的查询目标</td>
+<td>查该字段直接报 <code>undefined field</code>（若字段完全没声明）或永远 0 命中</td>
+<td>title、title_txt</td>
+</tr>
+<tr>
+<td><code>stored=true</code></td>
+<td>查询结果里能返回原文</td>
+<td><code>fl</code> 里点名也不返回，只占索引不占结果</td>
+<td>title；title_txt 故意关掉</td>
+</tr>
+<tr>
+<td><code>docValues=true</code></td>
+<td>排序、facet、聚合、function query 的快路径（列式存储，不读倒排）</td>
+<td>仍能排序/facet，但走 uninvert 兜底：慢、耗堆；两者皆无则 400</td>
+<td>price、tag_s、*_dt</td>
+</tr>
+<tr>
+<td><code>multiValued=true</code></td>
+<td>能收数组 / 多次 addField</td>
+<td>传数组直接 400，见 4.3 报错①</td>
+<td>tag_s、title_txt</td>
+</tr>
+<tr>
+<td><code>required=true</code></td>
+<td>缺值文档写入失败</td>
+<td>漏字段静默写入，脏数据</td>
+<td>id</td>
+</tr>
+</tbody>
+</table>
+</figure>
+<p class="wp-block-paragraph"><code>uniqueKey</code> 与 <code>_version_</code> 是 schema 的两条硬约束：前者决定「同 id 是覆盖不是追加」，后者是原子更新与分布式版本比较的依据，缺了直接起不来（见 4.3 报错②）。</p>
+<h3 class="wp-block-heading">4.3 建集合时真实撞上的三次报错（这就是「配置怎么配」的答案）</h3>
+<p class="wp-block-paragraph"><strong>报错①：类型没声明</strong></p>
+<pre class="wp-block-code"><code>ERROR: Error CREATEing SolrCore 'demo': Unable to create core &#91;demo]Caused by: Unknown fieldType 'plong' specified on field price</code></pre>
+<p class="wp-block-paragraph">原因：<code>plong</code>、<code>pint</code>、<code>pdate</code>、<code>string</code>、<code>text_general</code> 这些<strong>不是 Solr 内置的隐式类型名</strong>，它们只是 <code>_default</code> configset 的 schema 里声明好的类型。你换一份自己的 schema，就得自己写 <code>&lt;fieldType&gt;</code>。</p>
+<p class="wp-block-paragraph"><strong>报错②：系统字段缺失</strong></p>
+<pre class="wp-block-code"><code>Caused by: _version_ field must exist in schema and be searchable (indexed or docValues)and retrievable (stored or docValues) and not multiValued (_version_ does not exist)</code></pre>
+<p class="wp-block-paragraph">原因：Solr 的更新链路依赖 <code>_version_</code>。补一行 <code>&lt;field name="_version_" type="plong" indexed="true" stored="false" docValues="true"/&gt;</code>。</p>
+<p class="wp-block-paragraph"><strong>报错③：schema 与 solrconfig 互相引用</strong></p>
+<pre class="wp-block-code"><code>Caused by: fieldType 'text_general' not found in the schema</code></pre>
+<p class="wp-block-paragraph">原因：我最初是「拷 <code>_default</code> 的 solrconfig + 自己的 schema」，而 <code>_default</code> 的 solrconfig 里有 <code>add-unknown-fields-to-schema</code> 更新链和 spellcheck 组件，它们内部写死了 <code>text_general</code>、<code>_text_</code>。这解释了为什么第 3 节那份最小 solrconfig 要自己写：<strong>schema 与 solrconfig 是一个自洽系统，不能各拿一半</strong>。</p>
+<p class="wp-block-paragraph">顺带一个现象：建核成功后，你手写的 <code>managed-schema.xml</code> 会被 Solr <strong>规范化重写</strong>（文件头变成 <code>&lt;!-- Solr managed schema - automatically generated - DO NOT EDIT --&gt;</code>，字段顺序也被调整）。所以「我改的 schema 怎么被改了」是正常行为——受管模式下这份文件的合法编辑入口是 Schema API，不是编辑器。</p>
+<ol start="5" class="wp-block-list">
+<li>单机启动、自检、日志、断点</li>
+</ol>
+<h3 class="wp-block-heading">5.1 启动与停止</h3>
+<pre class="wp-block-code"><code>cd $SOLR
+bin/solr start -f -p 8983      # 前台，日志直接打屏，调试首选
+bin/solr start -p 8983         # 后台
+bin/solr start -p 8983 -m 2g   # 指定堆，等价于 SOLR_HEAP=2g
+bin/solr stop -p 8983
+bin/solr restart -p 8983</code></pre>
+<p class="wp-block-paragraph">9.11 启动时会给你一句提醒，提前知道可以少踩坑：</p>
+<pre class="wp-block-code"><code>Solr will start in SolrCloud mode by default in version 10, and you will have toprovide --user-managed if you want to stay on the user-managed (aka. standalone) mode.</code></pre>
+<p class="wp-block-paragraph">也就是说：<strong>9.x 的</strong> <code><strong>bin/solr start</strong></code> <strong>默认是单机（user-managed）模式，10 之后默认变 SolrCloud</strong>。9.11 的 <code>start -h</code> 里还没有 <code>--user-managed</code> 这个参数（只有 <code>-c/--cloud</code>），所以现在什么都不用加；升级到 10 时记得显式指定，别指望默认值。</p>
+<h3 class="wp-block-heading">5.2 自检三连</h3>
+<pre class="wp-block-code"><code>bin/solr status</code></pre>
+<p class="wp-block-paragraph">真实输出（注意 <code>memory</code> 这一项直接告诉你当前堆是不是 512m）：</p>
+<pre class="wp-block-code"><code>{
+  "solr_home": "/home/user/solr-lab/solr-9.11.0/server/solr",
+  "version": "9.11.0 e62cb3b65...",
+  "startTime": "Sun Dec 20 15:59:25 SGT 2026",
+  "uptime": "0 days, 0 hours, 1 minutes, 21 seconds",
+  "memory": "95.7 MB (%18.7) of 512 MB"
+}</code></pre>
+<pre class="wp-block-code"><code># 核心是否加载、加载的是哪份 config / schema —— 排障必用
+curl -s "http://localhost:8983/solr/admin/cores?action=STATUS&amp;core=demo&amp;wt=json"</code></pre>
+<pre class="wp-block-code"><code>{
+  "status": {
+    "demo": {
+      "name": "demo",
+      "instanceDir": "/home/user/solr-lab/solr-9.11.0/server/solr/demo",
+      "dataDir": "/home/user/solr-lab/solr-9.11.0/server/solr/demo/data/",
+      "config": "solrconfig.xml",
+      "schema": "managed-schema.xml",
+      "startTime": "2026-12-20T08:00:19.738Z",
+      …
+    }
+  }
+}</code></pre>
+<pre class="wp-block-code"><code># 集合是否健康（单机也能用）curl -s "http://localhost:8983/solr/demo/admin/ping?wt=json"</code></pre>
+<p class="wp-block-paragraph"><strong>单机不要用 CLUSTERSTATUS</strong>。这是我实测的直接返回：</p>
+<pre class="wp-block-code"><code>{"error":{"msg":"Solr instance is not running in SolrCloud mode.","code":400}}</code></pre>
+<p class="wp-block-paragraph">上一篇给的 <code>CLUSTERSTATUS</code> 观察点只适用于 SolrCloud；单机看 <code>CoreAdmin STATUS</code>，集群才看 <code>CLUSTERSTATUS</code> 的 <code>configName / shards / replicas</code>。这个区别能省掉一次「以为集群坏了」的误判。</p>
+<h3 class="wp-block-heading">5.3 日志在哪、先看哪一行</h3>
+<figure class="wp-block-table">
+<table class="has-fixed-layout">
+<tbody>
+<tr>
+<td>文件（<code>server/logs/</code>）</td>
+<td>内容</td>
+<td>看它解决什么</td>
+</tr>
+<tr>
+<td><code>solr.log</code></td>
+<td>启动、core 加载、schema 解析、异常栈、每条请求一行</td>
+<td>90% 的问题先看这里</td>
+</tr>
+<tr>
+<td><code>YYYY_MM_DD.request.log</code></td>
+<td>纯 HTTP 访问日志（方法、路径、状态码、耗时）</td>
+<td>确认请求有没有打到 Solr、状态码几开头</td>
+</tr>
+<tr>
+<td><code>solr_slow_requests.log</code></td>
+<td>超过 <code>slowQueryThresholdMillis</code> 的请求（WARN）</td>
+<td>慢查询定位</td>
+</tr>
+<tr>
+<td><code>solr_gc.log</code></td>
+<td>GC 明细</td>
+<td>停顿、堆不足</td>
+</tr>
+</tbody>
+</table>
+</figure>
+<p class="wp-block-paragraph">同样一条查询，<code>INFO</code> 与 <code>DEBUG</code> 的差别很直观（这是把 <code>org.apache.solr.core.SolrCore</code> 调到 DEBUG 后的真实两行）：</p>
+<pre class="wp-block-code"><code>DEBUG (qtp2143582219-22-localhost-67) &#91; x:demo t:localhost-67] o.a.s.c.S.Request webapp=/solr path=/select params={q=id:n-001&amp;fl=id}
+INFO  (qtp2143582219-22-localhost-67) &#91; x:demo t:localhost-67] o.a.s.c.S.Request webapp=/solr path=/select params={q=id:n-001&amp;fl=id} hits=0 status=0 QTime=1</code></pre>
+<p class="wp-block-paragraph">行首的 <code>x:demo</code> 是 core 名，<code>t:</code><a href="https://www.pingquan.vip" target="_blank" rel="noopener"><code>localhost</code></a><code>-67</code> 是线程名。多核环境里 grep <code>x:demo</code> 就能把噪音切掉。</p>
+<h3 class="wp-block-heading">5.4 JVM 级断点调试（不是 <code>debug=query</code>，是真的打断点）</h3>
+<p class="wp-block-paragraph">请求级 debug 只能看到「解析成了什么、打了多少分」；要看清「代码怎么走的、schema 在哪一步被判成 undefined field」，得上远程调试。</p>
+<pre class="wp-block-code"><code>export SOLR_OPTS="-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005"
+bin/solr start -f -p 8983
+# server/logs/solr-&lt;port&gt;-console.log 里会出现：Listening for transport dt_socket at address: 5005</code></pre>
+<p class="wp-block-paragraph">IDE 侧选 Remote JVM Debug，host <a href="https://www.pingquan.vip" target="_blank" rel="noopener"><code>localhost</code></a>、port <code>5005</code>。四个值得下断点的位置：</p>
+<figure class="wp-block-table">
+<table class="has-fixed-layout">
+<tbody>
+<tr>
+<td>断点类 / 方法</td>
+<td>能看到什么</td>
+</tr>
+<tr>
+<td><code>SolrDispatchFilter#doFilter</code></td>
+<td>请求进 Solr 的第一站：路径、core 选择、参数集合</td>
+</tr>
+<tr>
+<td><code>SearchHandler#handleRequestBody</code></td>
+<td>搜索组件链的入口，确认你的 <code>/select</code> 用的是哪个 handler</td>
+</tr>
+<tr>
+<td><code>LuceneQParser#parse</code></td>
+<td><code>q</code> 字符串 → Query 对象的现场，字段解析失败在这里抛出</td>
+</tr>
+<tr>
+<td><code>SolrCore#getSearcher</code></td>
+<td>每次提交后的 searcher 切换，验证「为什么新文档还没可见」</td>
+</tr>
+</tbody>
+</table>
+</figure>
+<p class="wp-block-paragraph">两个注意事项：<code>suspend=y</code> 会让 Solr 卡在启动等你连上（生产禁用）；<code>address=*:5005</code> 在 JDK 9+ 上必须带 <code>*:</code>，否则只绑 IPv6 回环，IDE 连不上。</p>
+<ol start="6" class="wp-block-list">
+<li>建集合与「改配置为什么不生效」</li>
+</ol>
+<h3 class="wp-block-heading">6.1 create 的正确姿势</h3>
+<p class="wp-block-paragraph"><code>-d</code> 既可以给 configset 名字（会去 <code>server/solr/configsets/&lt;name&gt;</code> 找），也可以给<strong>绝对路径</strong>。给绝对路径是最省事的，因为你的配置放在哪都行：</p>
+<pre class="wp-block-code"><code># 把第 3、4 节的 solrconfig.xml / managed-schema.xml 放到 /opt/solr-conf/minimal/conf/ 下bin/solr create -c demo -d /opt/solr-conf/minimal</code></pre>
+<p class="wp-block-paragraph">真实输出只有一行，但信息不少：</p>
+<pre class="wp-block-code"><code>Created new core 'demo'</code></pre>
+<p class="wp-block-paragraph">如果 configset 名写错，它的报错也很明确（我第一次就撞了）：</p>
+<pre class="wp-block-code"><code>Specified configuration directory minimal not found!</code></pre>
+<h3 class="wp-block-heading">6.2 三条「生效路径」的验证</h3>
+<p class="wp-block-paragraph"><strong>(a) 确认加载文件</strong>：<code>STATUS</code> 里 <code>config</code> / <code>schema</code> 两个字段（5.2 已给）。</p>
+<p class="wp-block-paragraph"><strong>(b) 改 schema 用 Schema API，别手改文件</strong>：</p>
+<pre class="wp-block-code"><code>curl -s 'http://localhost:8983/solr/demo/schema' -H 'Content-Type: application/json' --data-binary '{
+  "add-field": {
+    "name": "brand_s",
+    "type": "string_exact",
+    "indexed": true,
+    "stored": true,
+    "docValues": true,
+    "multiValued": true
+  }
+}'
+# → {"responseHeader":{"status":0,"QTime":172}}</code></pre>
+<p class="wp-block-paragraph">然后去实例目录验证它真的落盘了（不要凭感觉）：</p>
+<pre class="wp-block-code"><code>grep -n "brand_s" $SOLR/server/solr/demo/conf/managed-schema.xml# 34:  &lt;field name="brand_s" type="string_exact" docValues="true" multiValued="true" indexed="true" stored="true"/&gt;</code></pre>
+<p class="wp-block-paragraph">注意：Solr 写回时会<strong>重排属性顺序</strong>（<code>docValues</code> 跑到 <code>indexed</code> 前面），这不是损坏，别「顺手修好它」。</p>
+<p class="wp-block-paragraph"><strong>(c) 改完生效</strong>：</p>
+<pre class="wp-block-code"><code>curl -s "http://localhost:8983/solr/admin/cores?action=RELOAD&amp;core=demo&amp;wt=json"# → {"responseHeader":{"status":0,"QTime":177}}</code></pre>
+<p class="wp-block-paragraph">RELOAD 会重新读 solrconfig 与 schema、重建 searcher（<code>solr.log</code> 里能看到 <code>Registered new searcher autowarm time: 0 ms</code>）。改 <code>solr.in.sh</code>、改 JVM 参数、换 Jetty 端口，RELOAD 无效，只能 <code>bin/solr restart</code>。</p>
+<h3 class="wp-block-heading">6.3 看「运行时到底生效了什么」</h3>
+<p class="wp-block-paragraph">这是最容易被忽略、但最好用的接口——把配置以 JSON 吐出来：</p>
+<pre class="wp-block-code"><code>curl -s "http://localhost:8983/solr/demo/config?wt=json"</code></pre>
+<pre class="wp-block-code"><code>{
+  "config": {
+    "luceneMatchVersion": "9.12.0",
+    "updateHandler": {
+      "commitWithin": {
+        "softCommit": true
+      },
+      "autoCommit": {
+        "maxDocs": -1,
+        "openSearcher": false,
+        "maxTime": 15000
+      },
+      "autoSoftCommit": {
+        "maxTime": 1000,
+        "maxDocs": -1
+      }
+    },
+    "requestHandler": {
+      "/select": {
+        "defaults": {
+          "echoParams": "explicit",
+          "df": "title_txt",
+          "rows": 10
+        }
+      }
+    }
+  }
+}</code></pre>
+<p class="wp-block-paragraph"><code>${solr.autoSoftCommit.maxTime:1000}</code> 这种占位符解析后的真实值、<code>df</code> 到底是什么，全在这里。<strong>判断「配置有没有生效」不要靠读 XML，靠读这个 JSON。</strong></p>
+<ol start="7" class="wp-block-list">
+<li>索引写入：四种入口 + 三种可见性</li>
+</ol>
+<figure class="wp-block-image size-large"><img loading="lazy" decoding="async" width="1024" height="416" src="https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-2-1024x416.png" alt="" class="wp-image-233463" srcset="https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-2-1024x416.png 1024w, https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-2-300x122.png 300w, https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-2-766x311.png 766w, https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-2-1536x623.png 1536w, https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-2-scaled.png 2048w, https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-2-599x243.png 599w" sizes="auto, (max-width: 1024px) 100vw, 1024px" /></figure>
+<h3 class="wp-block-heading">7.1 JSON 批量写入（最常用）</h3>
+<pre class="wp-block-code"><code>curl -s 'http://localhost:8983/solr/demo/update?commit=true' \
+  -H 'Content-Type: application/json' \
+  --data-binary '&#91;
+  {
+    "id": "b-001",
+    "title": "Solr Schema 入门",
+    "price": 59,
+    "tag_s": &#91;
+      "搜索",
+      "教程"
+    ],
+    "stock_i": 12,
+    "created_dt": "2026-01-05T10:00:00Z"
+  },
+  {
+    "id": "b-002",
+    "title": "Solr 查询与 Debug 实战",
+    "price": 79,
+    "tag_s": &#91;
+      "搜索",
+      "调试"
+    ],
+    "stock_i": 3,
+    "created_dt": "2026-03-11T09:30:00Z"
+  },
+  {
+    "id": "b-003",
+    "title": "Elasticsearch 对比 Solr",
+    "price": 45,
+    "tag_s": &#91;
+      "对比"
+    ],
+    "stock_i": 0,
+    "created_dt": "2025-11-02T12:00:00Z"
+  }
+]'</code></pre>
+<p class="wp-block-paragraph">成功返回只有 <code>{"responseHeader":{"status":0,"QTime":538}}</code>——<strong>status 为 0 才算成功</strong>，别看到有 JSON 就以为成功。</p>
+<h3 class="wp-block-heading">7.2 第一次写入就翻车：multiValued</h3>
+<p class="wp-block-paragraph">我第一版 schema 里 <code>*_s</code> 忘了 <code>multiValued="true"</code>，写上面这条数据立刻 400：</p>
+<pre class="wp-block-code"><code>{"error":{"msg":"ERROR: &#91;doc=b-001] multiple values encountered for non multiValued field tag_s: &#91;搜索, 教程]","code":400}}</code></pre>
+<p class="wp-block-paragraph">这条报错信息非常友好：<strong>字段名 + 冲突值</strong>都给出来了。修法两种：schema 里给 <code>multiValued="true"</code>（推荐），或写入时只给单值。</p>
+<h3 class="wp-block-heading">7.3 CSV 批量（运维最常用的导入方式）</h3>
+<pre class="wp-block-code"><code>printf 'id,title,price\nc-001,"Solr 批量导入 CSV",12\nc-002,"CSV 中文分词",8\n' &gt; books.csv
+curl -s 'http://localhost:8983/solr/demo/update?commit=true' \
+  -H 'Content-Type: application/csv' --data-binary @books.csv</code></pre>
+<p class="wp-block-paragraph">CSV 首行必须是字段名表头，字段名要能在 schema 里解析到（显式字段或动态字段后缀）。写入后再查 <code>q=title:CSV</code> 能命中两条，说明分析链按 <code>title</code> 的 <code>text_cn</code> 走了。</p>
+<p class="wp-block-paragraph">另外 <code>bin/post</code> 这个工具也能用（CSV/JSON/目录都能喂），但本质仍是打同一个 <code>/update</code> 接口，脚本化时直接 curl 更可控。</p>
+<h3 class="wp-block-heading">7.4 原子更新（只改一个字段，不重发整篇文档）</h3>
+<pre class="wp-block-code"><code>curl -s 'http://localhost:8983/solr/demo/update?commit=true' \
+  -H 'Content-Type: application/json' \
+  --data-binary '&#91;
+  {
+    "id": "b-001",
+    "price": {
+      "inc": 10
+    }
+  }
+]'</code></pre>
+<p class="wp-block-paragraph">结果：<code>b-001</code> 的 <code>price</code> 从 59 变成 69（<code>q=id:b-001&amp;fl=price</code> 实测返回 <code>"price":69</code>）。可用的原子操作有 <code>set</code> / <code>add</code> / <code>inc</code> / <code>remove</code>。前提是 <code>updateLog</code> 开着（第 3 节配置里已有），否则原子更新会退化成整文档覆盖或直接报错。</p>
+<h3 class="wp-block-heading">7.5 删除</h3>
+<pre class="wp-block-code"><code># 按 id 删
+curl -s 'http://localhost:8983/solr/demo/update?commit=true' \
+  -H 'Content-Type: application/json' --data-binary '{
+  "delete": {
+    "id": "n-001"
+  }
+}'
+# 按查询删（危险，先 fq 小范围验证）
+curl -s 'http://localhost:8983/solr/demo/update?commit=true' \
+  -H 'Content-Type: application/json' --data-binary '{
+  "delete": {
+    "query": "tag_s:临时"
+  }
+}'</code></pre>
+<p class="wp-block-paragraph">注意删除也是「逻辑删除 + 段合并时物理清理」，<code>data/</code> 目录不会立刻变小。</p>
+<h3 class="wp-block-heading">7.6 三种可见性，实测数据说话</h3>
+<p class="wp-block-paragraph">我写了一条<strong>不带 commit</strong> 的文档，然后立刻查，2 秒后再查：</p>
+<pre class="wp-block-code"><code>POST /update（无 commit） → q=id:n-002   numFound=0sleep 2（autoSoftCommit=1000ms 触发） → q=id:n-002   numFound=1</code></pre>
+<figure class="wp-block-table">
+<table class="has-fixed-layout">
+<tbody>
+<tr>
+<td>方式</td>
+<td>落盘</td>
+<td>立刻可搜</td>
+<td>用在哪</td>
+</tr>
+<tr>
+<td><code>commit=true</code></td>
+<td>是</td>
+<td>是</td>
+<td>调试、批处理收尾</td>
+</tr>
+<tr>
+<td><code>autoCommit</code> 15s + <code>openSearcher=false</code></td>
+<td>是</td>
+<td>否</td>
+<td>生产落盘，不打断查询</td>
+</tr>
+<tr>
+<td><code>autoSoftCommit</code> 1s</td>
+<td>否</td>
+<td>是</td>
+<td>近实时可见，调试默认</td>
+</tr>
+<tr>
+<td><code>commitWithin=2000</code>（文档级参数）</td>
+<td>按策略</td>
+<td>2s 内</td>
+<td>业务写入不想手写 commit</td>
+</tr>
+</tbody>
+</table>
+</figure>
+<p class="wp-block-paragraph">「写进去了但搜不到」十次有九次是可见性问题，先按这张表排除，再去怀疑分词。</p>
+<ol start="8" class="wp-block-list">
+<li>查询接口与 debug：把「搜不到」切成三段</li>
+</ol>
+<figure class="wp-block-image size-large"><img loading="lazy" decoding="async" width="1024" height="417" src="https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-3-1024x417.png" alt="" class="wp-image-233464" srcset="https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-3-1024x417.png 1024w, https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-3-300x122.png 300w, https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-3-766x312.png 766w, https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-3-1536x626.png 1536w, https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-3-scaled.png 2048w, https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-3-599x244.png 599w" sizes="auto, (max-width: 1024px) 100vw, 1024px" /></figure>
+<h3 class="wp-block-heading">8.1 参数速查（够用的一版）</h3>
+<figure class="wp-block-table">
+<table class="has-fixed-layout">
+<tbody>
+<tr>
+<td>参数</td>
+<td>作用</td>
+<td>常见坑</td>
+</tr>
+<tr>
+<td><code>q</code></td>
+<td>主查询</td>
+<td>不带字段前缀时走 <code>df</code></td>
+</tr>
+<tr>
+<td><code>fq</code></td>
+<td>过滤查询，走 filterCache，不计分</td>
+<td>能放 <code>fq</code> 的别塞进 <code>q</code></td>
+</tr>
+<tr>
+<td><code>fl</code></td>
+<td>返回字段</td>
+<td><strong>不含</strong> <code><strong>score</strong></code> <strong>就不算分</strong>，<code>score</code> 会是 null</td>
+</tr>
+<tr>
+<td><code>sort</code></td>
+<td>排序</td>
+<td>字段要 <code>docValues=true</code>；仅 <code>indexed</code> 时靠 uninvert 兜底，两者都没有就 400</td>
+</tr>
+<tr>
+<td><code>start</code> / <code>rows</code></td>
+<td>分页</td>
+<td>深翻页要用 cursorMark</td>
+</tr>
+<tr>
+<td><code>df</code></td>
+<td>默认字段</td>
+<td>没设又没写前缀 → <code>undefined field</code></td>
+</tr>
+<tr>
+<td><code>q.op</code></td>
+<td>词项间 AND / OR</td>
+<td>中文单字切分下差别巨大（见 9.2）</td>
+</tr>
+<tr>
+<td><code>defType</code></td>
+<td>查询解析器</td>
+<td>默认 <code>lucene</code>，<code>edismax</code> 才支持 <code>qf/mm</code></td>
+</tr>
+<tr>
+<td><code>debug</code></td>
+<td><code>query</code> / <code>results</code> / <code>timing</code> / <code>all</code></td>
+<td>只影响输出，不改结果</td>
+</tr>
+<tr>
+<td><code>echoParams</code></td>
+<td>回显实际参数</td>
+<td>排障时特别有用</td>
+</tr>
+<tr>
+<td><code>wt</code> / <code>indent</code></td>
+<td>输出格式 / 美化</td>
+<td>脚本里用 <code>wt=json&amp;indent=true</code></td>
+</tr>
+</tbody>
+</table>
+</figure>
+<h3 class="wp-block-heading">8.2 三条基础查询的真实返回</h3>
+<pre class="wp-block-code"><code>curl -s "$B/select?q=title:Solr&amp;fl=id,title,price&amp;rows=5"</code></pre>
+<pre class="wp-block-code"><code>{
+  "response": {
+    "numFound": 3,
+    "start": 0,
+    "numFoundExact": true,
+    "docs": &#91;
+      {
+        "id": "b-001",
+        "title": "Solr Schema 入门",
+        "price": 59
+      },
+      {
+        "id": "b-003",
+        "title": "Elasticsearch 对比 Solr",
+        "price": 45
+      },
+      {
+        "id": "b-002",
+        "title": "Solr 查询与 Debug 实战",
+        "price": 79
+      }
+    ]
+  }
+}</code></pre>
+<p class="wp-block-paragraph"><code>b-003</code> 也命中，因为标题里确实有 <code>Solr</code>——这类「看起来多召回」的结果先用 <code>debug=query</code> 排除解析问题，再讨论相关性。</p>
+<pre class="wp-block-code"><code>curl -s "$B/select?q=tag_s:%E6%90%9C%E7%B4%A2&amp;fl=id,title"   # 搜索 → 精确匹配
+curl -s "$B/select?q=title_txt:%E5%85%A5%E9%97%A8&amp;fl=id,title" # 入门 → 验证 copyField</code></pre>
+<p class="wp-block-paragraph"><code>tag_s</code> 是 <code>StrField</code>，不做分词，传中文要 URL 编码；<code>title_txt</code> 是 <code>stored=false</code> 的复制目标，能搜到但不在结果里回显——这两条正好验证「indexed 与 stored 是两件事」。</p>
+<h3 class="wp-block-heading">8.3 <code>debug=query</code>：看解析，不看分数</h3>
+<pre class="wp-block-code"><code>curl -s "$B/select?q=title:Solr&amp;fl=id&amp;debug=query"</code></pre>
+<pre class="wp-block-code"><code>{
+  "debug": {
+    "rawquerystring": "title:Solr",
+    "querystring": "title:Solr",
+    "parsedquery": "title:solr",
+    "parsedquery_toString": "title:solr",
+    "QParser": "LuceneQParser"
+  }
+}</code></pre>
+<p class="wp-block-paragraph">四个字段的含义：</p>
+<ul class="wp-block-list">
+<li><code>rawquerystring</code> 是客户端原始串（有没有被 URL 编码搞坏，看这里）；</li>
+<li><code>parsedquery</code> 是 QueryParser 产出的 Query 的 <code>toString</code>，<strong>里面没有的字段/词项，永远不可能命中</strong>；</li>
+<li><code>QParser</code> 告诉你用的是哪个解析器（这里 <code>LuceneQParser</code>，说明没走 edismax）；</li>
+<li>想看完整树用 <code>debugQuery=true</code>（老参数）或 <code>debug=all</code>。</li>
+</ul>
+<p class="wp-block-paragraph">判断法则只有一条：<code><strong>parsedquery</strong></code> <strong>里的词项不对 → 问题在分析或解析；词项对但</strong> <code><strong>numFound=0</strong></code> <strong>→ 问题在索引或字段属性。</strong></p>
+<h3 class="wp-block-heading">8.4 <code>debug=results</code>（explain）：分数怎么来的</h3>
+<pre class="wp-block-code"><code>curl -s "$B/select?q=Solr&amp;fl=id,score&amp;debug=results"</code></pre>
+<p class="wp-block-paragraph">真实 explain（节选）：</p>
+<pre class="wp-block-code"><code>0.06610464 = weight(title_txt:solr in 0) &#91;SchemaSimilarity], result of:
+  0.06610464 = score(freq=1.0), computed as boost * idf * tf from:
+    0.13353139 = idf, computed as log(1 + (N - n + 0.5) / (n + 0.5)) from:
+      3 = n, number of documents containing term
+      3 = N, total number of documents with field
+    0.49504948 = tf, computed as freq / (freq + k1 * (1 - b + b * dl / avgdl)) from:
+      1.0 = freq, occurrences of term within document
+      1.2 = k1, term saturation parameter
+      0.75 = b, length normalization parameter
+      4.0 = dl, length of field
+      5.0 = avgdl, average length of field</code></pre>
+<p class="wp-block-paragraph">注意两点：</p>
+<ol start="1" class="wp-block-list">
+<li>这里字段是 <code><strong>title_txt</strong></code>，不是我写的 <code>title</code>——因为 <code>q=Solr</code> 没带前缀，走了 <code>/select</code> 的默认 <code>df=title_txt</code>。这就是 5.3 里那个 <code>df</code> 配置的直接证据。</li>
+<li><code>dl=4 / avgdl=5</code> 说明短字段占便宜；<code>n=N=3</code> 说明这个词在全部 3 篇文档里都有，idf 被压到 0.133。<strong>相关性调优的抓手就在这里</strong>（换字段权重、加 <code>boost</code>、用 edismax 的 <code>qf</code>），而不是去调 <code>k1/b</code>。</li>
+</ol>
+<p class="wp-block-paragraph">实测结论：<code>numFound</code> 正常但 <code>score=null</code>，就是 <code>fl</code> 里没带 <code>score</code>。加上 <code>fl=id,score</code> 后立刻出现 <code>0.17962044 / 0.14266999</code>。</p>
+<h3 class="wp-block-heading">8.5 <code>debug=timing</code>：慢在哪一段</h3>
+<pre class="wp-block-code"><code>{
+  "debug": {
+    "timing": {
+      "time": 0.0,
+      "prepare": {
+        "time": 0.0,
+        "query": {
+          "time": 0.0
+        },
+        "facet": {
+          "time": 0.0
+        },
+        …
+      },
+      "process": {
+        "time": 0.0,
+        "query": {
+          "time": 0.0
+        },
+        "facet": {
+          "time": 0.0
+        },
+        …
+      }
+    }
+  }
+}</code></pre>
+<p class="wp-block-paragraph"><code>prepare</code> 是准备阶段（解析、取 searcher），<code>process</code> 是执行阶段（query、facet、highlight、fetch）。小数据量下全是 0.0，别当成故障；数据量上来后哪一项大，就优化哪一项（facet 慢考虑 <code>docValues</code>、fetch 慢考虑 <code>fl</code> 精简）。</p>
+<p class="wp-block-paragraph"><code>debug=all</code> 的实际键集合（实测）：</p>
+<pre class="wp-block-code"><code>rawquerystring · querystring · parsedquery · parsedquery_toString · explain · QParser · timing</code></pre>
+<h3 class="wp-block-heading">8.6 报错也是信息：两种最常见的 4xx</h3>
+<pre class="wp-block-code"><code>{"error":{"msg":"undefined field author","code":400}}</code></pre>
+<p class="wp-block-paragraph">字段完全没声明（不是没数据）。处理顺序：<code>/schema/fields</code> 看有没有 → 没有就 <code>add-field</code> → 有就看 <code>indexed</code> 是否为 true。</p>
+<p class="wp-block-paragraph">排序的实际约束比「必须 docValues」更细：<code>indexed=true</code> 的字段也能排（靠 uninvert 兜底），只有 <code>stored=true</code> 但既不 indexed 也不 docValues 的字段才会 400：</p>
+<pre class="wp-block-code"><code>can not sort on a field w/o docValues unless it is indexed=true uninvertible=true and the type sup…</code></pre>
+<p class="wp-block-paragraph">报错文案里已经把修法写出来了，别急着搜。</p>
+<p class="wp-block-paragraph">实测可用的排序 + 过滤 + facet：</p>
+<pre class="wp-block-code"><code>curl -s "$B/select?q=*:*&amp;fq=price:%5B50%20TO%2099%5D&amp;sort=price%20asc&amp;fl=id,price"
+# → numFound=2：&#91;{b-001,59},{b-002,79}]
+curl -s "$B/select?q=*:*&amp;rows=0&amp;facet=true&amp;facet.field=tag_s"
+# → facet_fields: {"tag_s":&#91;"搜索",2,"对比",1,"教程",1,"调试",1]}</code></pre>
+<p class="wp-block-paragraph">facet 能跑，说明 <code>tag_s</code> 的 <code>docValues</code> 生效了。补充一个容易搞反的点：<code>docValues=false</code> 但 <code>indexed=true</code> 的字段（比如 <code>title</code>）facet <strong>也能出结果</strong>，只是走 uninvert 倒排、慢且吃内存（实测 facet <code>title</code> 得到 <code>solr=3、门=2、debug=1…</code>）；真正不行的是既不 indexed 也不 docValues 的字段。所以「能不能 facet」的准确说法是：docValues 是快路径，indexed 是兜底路径。</p>
+<h3 class="wp-block-heading">8.7 多字段检索：edismax 的 qf / mm 才是业务常用姿势</h3>
+<p class="wp-block-paragraph"><code>defType=lucene</code> 只能一个字段一个字段地查，业务里更常见的是「标题权重高、正文兜底」。这时换 edismax，用 <code>qf</code> 给字段加权、用 <code>mm</code> 控制最少命中几个词：</p>
+<pre class="wp-block-code"><code>curl -s "$B/select?defType=edismax&amp;q=Solr%20%E6%9F%A5%E8%AF%A2&amp;qf=title%5E2%20title_txt&amp;mm=100%25&amp;fl=id,score&amp;debug=query"</code></pre>
+<p class="wp-block-paragraph">实测返回（截断）：</p>
+<pre class="wp-block-code"><code>{
+  "response": {
+    "numFound": 1,
+    "maxScore": 2.7061973,
+    "docs": &#91;
+      {
+        "id": "b-002",
+        "score": 2.7061973
+      }
+    ]
+  },
+  "debug": {
+    "parsedquery": "+(DisjunctionMaxQuery((title_txt:solr | (title:solr)^2.0))   DisjunctionMaxQuery(((title:查)^2.0 | title_txt:查))   DisjunctionMaxQuery((title_txt:询 | (title:询)^2.0)))~3"
+  }
+}</code></pre>
+<p class="wp-block-paragraph">三个可读信号：</p>
+<ol start="1" class="wp-block-list">
+<li><code>qf=title^2 title_txt</code> 生效的证据是 <code>(title:solr)^2.0</code>——<strong>权重直接写进了 Query 的 toString</strong>；</li>
+<li><code>mm=100%</code> 变成为 <code>~3</code>（三个词必须全中），所以只有同时含「Solr」和「查询」的文档命中；</li>
+<li><code>DisjunctionMaxQuery</code> 是 edismax 的标准形态，同一位置多字段取最大分（<code>tie</code> 参数控制其余字段的加成）。</li>
+</ol>
+<p class="wp-block-paragraph"><code>debug=query</code> 在这个场景的价值最高：<strong>权重有没有生效、mm 到底解析成几个词，一眼就能看到</strong>，不用猜。</p>
+<h3 class="wp-block-heading">8.8 深翻页：别用大 start，用 cursorMark</h3>
+<p class="wp-block-paragraph"><code>start=10000&amp;rows=20</code> 的代价是每个分片都要先算出前一万条。游标方式没有这个成本：</p>
+<pre class="wp-block-code"><code>curl -s "$B/select?q=*:*&amp;rows=2&amp;sort=id%20asc&amp;cursorMark=*&amp;fl=id"</code></pre>
+<pre class="wp-block-code"><code>{"response":{"numFound":5,"docs":&#91;{"id":"b-001"},{"id":"b-002"}]},"nextCursorMark":"AoElYi0wMDI="}</code></pre>
+<p class="wp-block-paragraph">用法：首次 <code>cursorMark=*</code>，之后把返回的 <code>nextCursorMark</code> 原样传回；<strong>必须带一个唯一且稳定的</strong> <code><strong>sort</strong></code><strong>（如</strong> <code><strong>id asc</strong></code><strong>）</strong>，否则翻页会漏或重。<code>nextCursorMark</code> 与传入值相同即表示到底了。</p>
+<ol start="9" class="wp-block-list">
+<li>分析链：中文为什么会「查得又杂又少」</li>
+</ol>
+<h3 class="wp-block-heading">9.1 先用 analysis 接口看真相，而不是猜</h3>
+<pre class="wp-block-code"><code>curl -s "$B/analysis/field?analysis.fieldtype=text_cn&amp;analysis.fieldvalue=Solr%20Schema%20%E5%85%A5%E9%97%A8&amp;analysis.query=SOLR&amp;wt=json"</code></pre>
+<p class="wp-block-paragraph"><code>fieldvalue</code> 模拟索引期文本，<code>query</code> 模拟查询期文本。实测 index 侧结果：</p>
+<pre class="wp-block-code"><code>StandardTokenizer → &#91;Solr] &#91;Schema] &#91;入] &#91;门]
+  type: &lt;ALPHANUM&gt; &lt;ALPHANUM&gt; &lt;IDEOGRAPHIC&gt; &lt;IDEOGRAPHIC&gt;
+LowerCaseFilter   → &#91;solr] &#91;schema] &#91;入] &#91;门]</code></pre>
+<p class="wp-block-paragraph"><strong>每个汉字被切成独立 token（</strong><code><strong>&lt;IDEOGRAPHIC&gt;</strong></code><strong>），位置递增</strong>。这是 <code>StandardTokenizer</code>（UAX#29）对 CJK 的处理方式，不是配置错。query 侧 <code>SOLR → solr</code> 则证明小写过滤器两侧一致。</p>
+<h3 class="wp-block-heading">9.2 后果：一次误召回的真实数据</h3>
+<p class="wp-block-paragraph">我加了 4 篇文档后再查 <code>title:入门</code>：</p>
+<figure class="wp-block-table">
+<table class="has-fixed-layout">
+<tbody>
+<tr>
+<td>文档</td>
+<td>标题</td>
+<td>为什么命中</td>
+</tr>
+<tr>
+<td>b-001</td>
+<td>Solr Schema 入门</td>
+<td>真有「入门」</td>
+</tr>
+<tr>
+<td>n-001</td>
+<td>门神年画</td>
+<td>只含「门」</td>
+</tr>
+<tr>
+<td>b-009</td>
+<td>SolrJ 写入与查询</td>
+<td>只含「入」</td>
+</tr>
+<tr>
+<td>c-001</td>
+<td>Solr 批量导入 CSV</td>
+<td>只含「入」</td>
+</tr>
+</tbody>
+</table>
+</figure>
+<p class="wp-block-paragraph"><code>numFound=4</code>，其中 3 条是噪声。三条修法，实测都有效：</p>
+<pre class="wp-block-code"><code># 1) 词项间改成 AND
+curl -s --get --data-urlencode "q=title:入门" --data "q.op=AND&amp;fl=id" "$B/select"   # numFound=1
+# 2) 短语查询（单字仍会被当成连续位置，等价于「连续出现」）
+curl -s --get --data-urlencode 'q=title:"入门"' --data "fl=id" "$B/select"          # numFound=1
+# 3) 换中文分词器（根治，见 9.4）</code></pre>
+<p class="wp-block-paragraph"><code>q.op=AND</code> 与短语能救急，但救不了「搜索」和「检索」这类同义词问题——那必须换分词器。</p>
+<h3 class="wp-block-heading">9.3 索引期 / 查询期不对称：一个必现的「查不到」</h3>
+<p class="wp-block-paragraph">这是最隐蔽的一类坑：两侧 analyzer 不一致，索引里根本没有这个词，查询却一直在找它。</p>
+<p class="wp-block-paragraph">我造了一个字段类型 <code>text_idx_stop</code>：<strong>索引期有 StopFilter，查询期没有</strong>。</p>
+<pre class="wp-block-code"><code>curl -s "$B/schema" -H 'Content-Type: application/json' --data-binary '{
+  "add-field-type": {
+    "name": "text_idx_stop",
+    "class": "solr.TextField",
+    "indexAnalyzer": {
+      "tokenizer": {
+        "class": "solr.StandardTokenizerFactory"
+      },
+      "filters": &#91;
+        {
+          "class": "solr.StopFilterFactory",
+          "words": "stopwords.txt",
+          "ignoreCase": true
+        },
+        {
+          "class": "solr.LowerCaseFilterFactory"
+        }
+      ]
+    },
+    "queryAnalyzer": {
+      "tokenizer": {
+        "class": "solr.StandardTokenizerFactory"
+      },
+      "filters": &#91;
+        {
+          "class": "solr.LowerCaseFilterFactory"
+        }
+      ]
+    }
+  },
+  "add-field": {
+    "name": "title_x",
+    "type": "text_idx_stop",
+    "indexed": true,
+    "stored": true
+  }
+}'</code></pre>
+<p class="wp-block-paragraph">（<code>stopwords.txt</code> 里要有 <code>the</code>，否则 StopFilter 什么也不删——我第一次忘了加，测试假通过。）</p>
+<p class="wp-block-paragraph">写入 <code>{"id":"x-001","title_x":"the solr guide"}</code> 后：</p>
+<pre class="wp-block-code"><code>q=title_x:the    → numFound=0     ← 索引期把 the 删了，查询期还去找q=title_x:guide  → numFound=1debug=query      → parsedquery: title_x:the  （解析没问题，是它找不到）</code></pre>
+<p class="wp-block-paragraph">analysis 接口两侧对比（实测）：</p>
+<pre class="wp-block-code"><code>index: StandardTokenizer → &#91;the, solr, guide] → StopFilter → &#91;solr, guide]query: StandardTokenizer → &#91;the]              → LowerCase  → &#91;the]</code></pre>
+<p class="wp-block-paragraph"><strong>定位手法</strong>：<code>debug=query</code> 显示词项正常、<code>numFound=0</code>，就用 <code>analysis/field</code> 对比两侧，一旦看到「某一侧少了一个 token」，就是分析链不对称。修法是两侧保持同一套 filter，改完必须<strong>重建索引</strong>（旧的 token 已经在段里了）。</p>
+<h3 class="wp-block-heading">9.4 接中文分词：步骤与顺序</h3>
+<p class="wp-block-paragraph"><code>text_cn</code> 只是演示结构的壳子。生产中文检索按这个顺序做：</p>
+<ol start="1" class="wp-block-list">
+<li><strong>选插件</strong>：<code>ik-analyzer</code>（最常用）、<code>jieba</code>、或 <code>smartcn</code>（Lucene 自带，质量一般但零依赖）。<strong>版本必须与 Solr / Lucene 大版本对应</strong>，混版本是这类问题最大的坑。</li>
+<li><strong>放 jar</strong>：core 级放到 <code>server/solr/demo/lib/</code>（Solr 会自动加载该目录）；或用 <code>&lt;lib dir="/opt/solr-plugins" regex=".*\.jar"/></code> 写在 <code>solrconfig.xml</code> 顶部，多核共享。</li>
+<li><strong>改 schema</strong>（索引期与查询期都要）：</li>
+</ol>
+<pre class="wp-block-code"><code>&lt;fieldType name="text_cn_ik" class="solr.TextField" positionIncrementGap="100"&gt;
+  &lt;analyzer type="index"&gt;
+    &lt;tokenizer class="org.wltea.analyzer.lucene.IKTokenizerFactory" useSmart="false"/&gt;
+    &lt;filter class="solr.LowerCaseFilterFactory"/&gt;
+  &lt;/analyzer&gt;
+  &lt;analyzer type="query"&gt;
+    &lt;tokenizer class="org.wltea.analyzer.lucene.IKTokenizerFactory" useSmart="true"/&gt;
+    &lt;filter class="solr.LowerCaseFilterFactory"/&gt;
+  &lt;/analyzer&gt;
+&lt;/fieldType&gt;</code></pre>
+<ol start="4" class="wp-block-list">
+<li><code>RELOAD</code> 集合 → <strong>全量重建索引</strong>（旧索引是单字 token，混着用会既不准又不一致）。</li>
+<li>验收：<code>analysis/field</code> 应该看到「入门」是一个 token、<code>useSmart=true</code> 时「中华人民共和国」不被过度切碎。</li>
+</ol>
+<p class="wp-block-paragraph"><code>useSmart</code> 的取舍很实际：索引期 <code>false</code>（细粒度，召回高），查询期 <code>true</code>（粗粒度，减少无意义组合）——这是 IK 的标准用法。</p>
+<ol start="10" class="wp-block-list">
+<li>SolrJ：客户端怎么写、怎么跑起来</li>
+</ol>
+<p class="wp-block-paragraph">HTTP 够用，但工程里通常用 SolrJ。下面这份代码是我实际编译运行的（<code>java/SolrDemo.java</code>）：</p>
+<pre class="wp-block-code"><code>import org.apache.solr.client.solrj.SolrQuery;
+import org.apache.solr.client.solrj.impl.HttpSolrClient;
+import org.apache.solr.client.solrj.response.QueryResponse;
+import org.apache.solr.common.SolrDocument;
+import org.apache.solr.common.SolrDocumentList;
+import org.apache.solr.common.SolrInputDocument;
+import org.apache.solr.common.params.CommonParams;
+import java.util.Arrays;
+public class SolrDemo {
+    public static void main(String&#91;] args) throws Exception {
+        String url = args.length &gt; 0 ? args&#91;0] : "http://localhost:8983/solr/demo";
+        try (HttpSolrClient client = new HttpSolrClient.Builder(url).build()) {
+
+            // 写入：commitWithin=2000，2 秒内可见，生产上避免手写 commit
+            SolrInputDocument doc = new SolrInputDocument();
+            doc.addField("id", "b-009");
+            doc.addField("title", "SolrJ 写入与查询");
+            doc.addField("price", 88);
+            doc.addField("tag_s", Arrays.asList("搜索", "Java"));
+            client.add(doc, 2000);
+            client.commit();
+
+            // 查询：带 debug 参数，直接拿到 parsedquery
+            SolrQuery q = new SolrQuery("title:Solr");
+            q.setFields("id", "title", "price");
+            q.setRows(5);
+            q.set(CommonParams.DEBUG_QUERY, "true");
+            QueryResponse resp = client.query(q);
+            SolrDocumentList list = resp.getResults();
+            System.out.println("numFound=" + list.getNumFound());
+            for (SolrDocument d : list) {
+                System.out.println(d.getFieldValue("id") + " | " + d.getFieldValue("title")                        + " | " + d.getFieldValue("price") + " | score=" + d.getFieldValue("score"));
+
+            }
+            System.out.println("parsedquery=" + resp.getDebugMap().get("parsedquery"));
+
+        }
+
+    }
+}</code></pre>
+<p class="wp-block-paragraph">真实运行结果：</p>
+<pre class="wp-block-code"><code>numFound=3b-001 | Solr Schema 入门 | 59 | score=nullb-003 | Elasticsearch 对比 Solr | 45 | score=nullb-002 | Solr 查询与 Debug 实战 | 79 | score=nullparsedquery=title:solr</code></pre>
+<p class="wp-block-paragraph">两个工程细节：</p>
+<ol start="1" class="wp-block-list">
+<li><code><strong>score=null</strong></code> 是因为 <code>setFields("id","title","price")</code> 没带 <code>score</code>。加上 <code>q.setFields("id","title","price","score")</code> 才为数值。SolrJ 与 HTTP 行为一致，不是客户端 bug。</li>
+<li><strong>依赖</strong>：<code>solr-solrj</code> 只带核心，运行还需要 <code>slf4j-api</code>、HTTP 客户端实现等。第一次直接 <code>java -cp solr-solrj.jar</code> 跑，会得到：</li>
+</ol>
+<pre class="wp-block-code"><code>Exception in thread "main" java.lang.NoClassDefFoundError: org/slf4j/LoggerFactory</code></pre>
+<p class="wp-block-paragraph">正规做法是用 Maven：</p>
+<pre class="wp-block-code"><code>&lt;dependency&gt;  &lt;groupId&gt;org.apache.solr&lt;/groupId&gt;  &lt;artifactId&gt;solr-solrj&lt;/artifactId&gt;  &lt;version&gt;9.11.0&lt;/version&gt;&lt;/dependency&gt;</code></pre>
+<p class="wp-block-paragraph">不想装 Maven 时，用发行包自带的 jar 拼 classpath 也行（我实测这样跑通）：</p>
+<pre class="wp-block-code"><code>CP=$(find $SOLR/server/solr-webapp/webapp/WEB-INF/lib $SOLR/server/lib $SOLR/modules/sql/lib \     -name "*.jar" | tr '\n' ':')javac -cp "$CP" SolrDemo.javajava  -cp ".:$CP" SolrDemo</code></pre>
+<p class="wp-block-paragraph"><code>modules/sql/lib</code> 里带了 <code>httpclient5</code>/<code>httpcore5</code>，<code>server/lib/ext</code> 里有 <code>slf4j-api</code>——这也是为什么要 <code>find</code> 多个目录，而不是只给一个 jar。</p>
+<ol start="11" class="wp-block-list">
+<li>Debug 入口清单：遇到问题，先打开哪一个</li>
+</ol>
+<p class="wp-block-paragraph">把「能观察的东西」列全，比背概念有用。下表每一项我都实际调用过，命令可直接跑。</p>
+<figure class="wp-block-table">
+<table class="has-fixed-layout">
+<tbody>
+<tr>
+<td>入口</td>
+<td>命令</td>
+<td>能看到什么</td>
+<td>用在哪</td>
+</tr>
+<tr>
+<td>请求级 debug</td>
+<td><code>select?...&amp;debug=query</code></td>
+<td><code>parsedquery</code>、<code>QParser</code>、原始串</td>
+<td>查不到 / 多召回</td>
+</tr>
+<tr>
+<td>打分 explain</td>
+<td><code>select?...&amp;debug=results</code></td>
+<td>idf、tf、dl、avgdl、k1、b</td>
+<td>相关性、排序怪</td>
+</tr>
+<tr>
+<td>耗时</td>
+<td><code>select?...&amp;debug=timing</code></td>
+<td>prepare/process 各组件耗时</td>
+<td>慢查询分段</td>
+</tr>
+<tr>
+<td>分析链</td>
+<td><code>/analysis/field?analysis.fieldtype=text_cn&amp;analysis.fieldvalue=...&amp;analysis.query=...</code></td>
+<td>索引期/查询期逐级 token</td>
+<td>分词、大小写、停用词</td>
+</tr>
+<tr>
+<td>字段清单</td>
+<td><code>/schema/fields?wt=json</code></td>
+<td>类型、indexed/stored/docValues/multiValued</td>
+<td><code>undefined field</code>、能不能排序</td>
+</tr>
+<tr>
+<td>字段类型清单</td>
+<td><code>/schema/fieldtypes?wt=json</code></td>
+<td>当前所有 fieldType</td>
+<td>建核报 <code>fieldType not found</code></td>
+</tr>
+<tr>
+<td>运行时配置</td>
+<td><code>/demo/config?wt=json</code></td>
+<td>autoCommit/autoSoftCommit/df… 的真实值</td>
+<td>配置有没有生效</td>
+</tr>
+<tr>
+<td>Core 状态</td>
+<td><code>/admin/cores?action=STATUS&amp;core=demo</code></td>
+<td>instanceDir / config / schema / 启动时间</td>
+<td>加载的是哪份文件</td>
+</tr>
+<tr>
+<td>集合状态（集群）</td>
+<td><code>/admin/collections?action=CLUSTERSTATUS&amp;collection=demo</code></td>
+<td>configName / shard / replica</td>
+<td>仅 SolrCloud；单机 400</td>
+</tr>
+<tr>
+<td>日志级别</td>
+<td><code>/admin/info/logging?set=org.apache.solr.core.SolrCore:DEBUG</code></td>
+<td>各 logger 当前级别</td>
+<td>临时开 DEBUG（无需重启）</td>
+</tr>
+<tr>
+<td>指标</td>
+<td><code>/admin/metrics?wt=json&amp;prefix=CONTAINER.cores</code></td>
+<td>核加载数、缓存命中、请求量</td>
+<td>容量与性能</td>
+</tr>
+<tr>
+<td>线程栈</td>
+<td><code>/admin/info/threads?wt=json</code></td>
+<td>当前线程 + 完整 threadDump</td>
+<td>卡死、线程池打满</td>
+</tr>
+<tr>
+<td>系统信息</td>
+<td><code>/admin/info/system?wt=json</code></td>
+<td>JVM、Solr 版本、solr_home</td>
+<td>环境核对</td>
+</tr>
+<tr>
+<td>慢请求</td>
+<td><code>server/logs/solr_slow_requests.log</code></td>
+<td>WARN + 参数 + QTime</td>
+<td>慢查询取证</td>
+</tr>
+<tr>
+<td>访问日志</td>
+<td><code>server/logs/*.request.log</code></td>
+<td>方法、路径、状态码、字节数</td>
+<td>请求有没有到达</td>
+</tr>
+<tr>
+<td>JVM 断点</td>
+<td><code>-agentlib:jdwp=...</code></td>
+<td>代码级现场</td>
+<td>逻辑级排障（5.4）</td>
+</tr>
+</tbody>
+</table>
+</figure>
+<h3 class="wp-block-heading">11.1 日志级别怎么改（两种都不需要重启）</h3>
+<p class="wp-block-paragraph"><strong>方式一：HTTP 参数热改</strong>（实测立即生效）：</p>
+<pre class="wp-block-code"><code>curl -s "http://localhost:8983/solr/admin/info/logging?set=org.apache.solr.core.SolrCore:DEBUG&amp;wt=json"
+curl -s "http://localhost:8983/solr/admin/info/logging?wt=json" | grep -A2 SolrCore</code></pre>
+<p class="wp-block-paragraph">返回里能看到 <code>{"name":"org.apache.solr.core.SolrCore","level":"DEBUG","set":true}</code>，<code>set:true</code> 表示这一级被显式改过。调回来就把 <code>DEBUG</code> 换成 <code>INFO</code>。</p>
+<p class="wp-block-paragraph"><strong>方式二：改</strong> <code><strong>server/resources/log4j2.xml</strong></code>（持久化）：</p>
+<pre class="wp-block-code"><code>&lt;AsyncLogger name="org.apache.solr.core.SolrCore.SlowRequest" level="info" additivity="false"&gt;
+  &lt;AppenderRef ref="SlowLogFile"/&gt;
+&lt;/AsyncLogger&gt;
+&lt;AsyncRoot level="info"&gt;
+  &lt;AppenderRef ref="MainLogFile"/&gt;
+  &lt;AppenderRef ref="STDOUT"/&gt;
+&lt;/AsyncRoot&gt;</code></pre>
+<p class="wp-block-paragraph"><code>AsyncLogger</code>（异步）与 <code>Logger</code>（同步）的区别：高并发下异步不会拖慢请求，但<strong>改完必须重启</strong>才生效；临时排障用第一种。</p>
+<h3 class="wp-block-heading">11.2 一个完整的排查示例：从现象到证据</h3>
+<p class="wp-block-paragraph">现象：<code>q=title_x:the</code> 返回 0，但文档里明明有 <code>the</code>。</p>
+<pre class="wp-block-code"><code># 第 1 步：解析对不对
+curl -s "$B/select?q=title_x:the&amp;fl=id&amp;debug=query"
+#  → parsedquery: title_x:the  ← 解析正常，排除语法问题
+# 第 2 步：字段在不在、属性对不对
+curl -s "$B/schema/fields/title_x?wt=json"
+#  → type: text_idx_stop, indexed: true
+# 第 3 步：两侧分析链对比（关键一步）
+curl -s "$B/analysis/field?analysis.fieldtype=text_idx_stop&amp;analysis.fieldvalue=the%20solr%20guide&amp;analysis.query=the&amp;wt=json"
+#  → index: …→ StopFilter → &#91;solr, guide]
+#  → query: …→ LowerCase → &#91;the]
+# 第 4 步：结论 —— 索引期删词、查询期不删，改 schema 对齐两侧后重建索引</code></pre>
+<p class="wp-block-paragraph">三步就能定性，不需要重建索引、不需要重装。<strong>这就是本文想传达的方法论：先拿证据，再动手。</strong></p>
+<ol start="12" class="wp-block-list">
+<li>排障决策树与验收清单</li>
+</ol>
+<figure class="wp-block-image size-large"><img loading="lazy" decoding="async" width="1024" height="446" src="https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-4-1024x446.png" alt="" class="wp-image-233465" srcset="https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-4-1024x446.png 1024w, https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-4-300x131.png 300w, https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-4-767x334.png 767w, https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-4-1536x668.png 1536w, https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-4-scaled.png 2048w, https://www.pingquan.vip/wp-content/uploads/2019/04/Solr实战：配置、启动、调试与索引检索-4-600x261.png 600w" sizes="auto, (max-width: 1024px) 100vw, 1024px" /></figure>
+<figure class="wp-block-table">
+<table class="has-fixed-layout">
+<tbody>
+<tr>
+<td>现象</td>
+<td>第一站</td>
+<td>判定</td>
+<td>处理</td>
+</tr>
+<tr>
+<td>查不到，但文档确实写过</td>
+<td><code>debug=query</code></td>
+<td><code>parsedquery</code> 没词项</td>
+<td>查分析链（9.3）</td>
+</tr>
+<tr>
+<td>同上</td>
+<td><code>analysis/field</code></td>
+<td>两侧 token 不一致</td>
+<td>对齐 analyzer + 重建索引</td>
+</tr>
+<tr>
+<td>同上</td>
+<td><code>/select?q=id:xxx</code></td>
+<td>按 id 也查不到</td>
+<td>可见性问题（7.6）</td>
+</tr>
+<tr>
+<td><code>undefined field xxx</code></td>
+<td><code>/schema/fields</code></td>
+<td>字段没声明</td>
+<td>Schema API 加字段 → RELOAD</td>
+</tr>
+<tr>
+<td>中文结果又杂又少</td>
+<td><code>analysis/field</code></td>
+<td>出现 <code>&lt;IDEOGRAPHIC&gt;</code> 单字</td>
+<td>换中文分词 + 重建</td>
+</tr>
+<tr>
+<td>排序 / facet 报错</td>
+<td><code>/schema/fields</code></td>
+<td><code>docValues=false</code></td>
+<td>改 schema（需重建）</td>
+</tr>
+<tr>
+<td>改了配置没反应</td>
+<td><code>/admin/cores?action=STATUS</code></td>
+<td>config/schema 指向别的文件</td>
+<td>改对文件 → RELOAD/重启</td>
+</tr>
+<tr>
+<td>集合起不来</td>
+<td><code>solr.log</code> 尾部</td>
+<td><code>_version_</code> 缺失 / fieldType 未定义 / 端口占用</td>
+<td>见 4.3、5.1</td>
+</tr>
+<tr>
+<td>进程活着但请求超时</td>
+<td><code>/admin/info/threads</code> + <code>solr_gc.log</code></td>
+<td>线程池满 / GC 停顿</td>
+<td>扩池、调堆</td>
+</tr>
+</tbody>
+</table>
+</figure>
+<p class="wp-block-paragraph"><strong>上线前验收清单</strong>（照着打勾，能避开绝大多数「上线才发现」的问题）：</p>
+<ul class="wp-block-list">
+<li><code>bin/solr status</code> 的 <code>memory</code> 是预期堆大小（不是 512m）</li>
+<li><code>STATUS</code> 里 <code>config</code> / <code>schema</code> 指向你想要的那两个文件</li>
+<li><code>/config?wt=json</code> 里 <code>autoSoftCommit.maxTime</code> 与业务可接受的可见延迟一致</li>
+<li><code>analysis/field</code> 对三种典型查询词（英文、中文词、数字）都产出预期 token</li>
+<li><code>debug=query</code> 抽查 3 条业务查询，<code>parsedquery</code> 里的字段与词项符合设计</li>
+<li><code>sort</code> / <code>facet</code> 用的字段全部 <code>docValues=true</code></li>
+<li>写入接口统一带 <code>commitWithin</code> 或依赖 <code>autoCommit</code>，没有散落的 <code>commit=true</code></li>
+<li><code>solr_slow_requests.log</code> 阈值已设（不是 <code>-1</code>），且有人看</li>
+</ul>
+<ol start="13" class="wp-block-list">
+<li>生产上必须知道的几件事</li>
+<li><strong>堆与 commit 策略是一对</strong>：<code>autoSoftCommit</code> 太频繁 → 段文件多、合并压力大；<code>commit=true</code> 每条都打 → IO 打满。生产常见组合是 <code>autoSoftCommit=1~3s</code> + <code>autoCommit=15~60s</code>（<code>openSearcher=false</code>）。</li>
+<li><strong>schema 变更要当发布做</strong>：加字段是安全的（Schema API），改 <code>fieldType</code> / analyzer / <code>indexed</code> 都需要<strong>重建索引</strong>（<code>indexed</code> 决定倒排，改了旧索引就对不上）；改 <code>uniqueKey</code> 等于换库。</li>
+<li><code><strong>stored=false</strong></code> <strong>是省空间的主要手段</strong>：搜索用的字段不必回显（<code>title_txt</code> 就是例子）；但一旦有业务要原文，就得重建索引。</li>
+<li><strong>单机不是「小集群」</strong>：单机没有副本，<code>CLUSTERSTATUS</code> 直接 400；要副本、要水平扩展再上 SolrCloud + ZooKeeper，配置集的行为也随之变化（configset 由 ZK 托管）。</li>
+<li><strong>动态字段是约定，不是保险</strong>：<code>*_s</code> 之类后缀只有写入时才实例化，拼错后缀（<code>tag_ss</code>）不会报错，只会悄悄变成一个你没设计的字段——用 <code>/schema/fields</code> 定期核对。</li>
+<li><strong>生产别开后门</strong>：<code>enableRemoteStreaming=false</code>（本文配置已开）、<code>/admin/*</code> 加鉴权（<code>security.json</code> + BasicAuth 或 Kerberos），调试完把 <code>DEBUG</code> 级别关掉。</li>
+</ol>
+<h2 class="wp-block-heading">附录 A：一键复现脚本</h2>
+<p class="wp-block-paragraph"><code>scripts/run-solr-lab.sh</code> 把本文所有步骤串成一个可执行文件：下载解压 → 写 configset → 启动 → 建集合 → 写入 → 跑完全部查询与 debug → 打印每步的观察点。用法：</p>
+<pre class="wp-block-code"><code>bash scripts/run-solr-lab.sh          # 全流程（默认端口 8983）bash scripts/run-solr-lab.sh --keep   # 保留已下载的发行包，重复执行更快</code></pre>
+<p class="wp-block-paragraph">脚本只做「创建」，不做破坏性操作；唯一会动的目录是 <code>$PWD/solr-lab/</code>。</p>
+<h2 class="wp-block-heading">附录 B：文件清单</h2>
+<figure class="wp-block-table">
+<table class="has-fixed-layout">
+<tbody>
+<tr>
+<td>文件</td>
+<td>说明</td>
+</tr>
+<tr>
+<td><code>Solr实战手册.md</code></td>
+<td>本文</td>
+</tr>
+<tr>
+<td><code>conf/solrconfig.xml</code></td>
+<td>第 3 节的完整最小配置（实测可建核）</td>
+</tr>
+<tr>
+<td><code>conf/managed-schema.xml</code></td>
+<td>第 4 节的完整 schema（实测可建核）</td>
+</tr>
+<tr>
+<td><code>java/SolrDemo.java</code></td>
+<td>第 10 节的 SolrJ 示例（实测可编译运行）</td>
+</tr>
+<tr>
+<td><code>scripts/run-solr-lab.sh</code></td>
+<td>一键复现脚本</td>
+</tr>
+<tr>
+<td><code>figs/fig1..fig5.png</code></td>
+<td>五张流程图（启动链路、配置关系、写入、查询 debug、排障树）</td>
+</tr>
+</tbody>
+</table>
+</figure>
+<h2 class="wp-block-heading">附录 C：curl 速查</h2>
+<pre class="wp-block-code"><code>B=http://localhost:8983/solr/demo
+# 写入
+curl -s "$B/update?commit=true" -H 'Content-Type: application/json' --data-binary @docs.json
+# 查询 + 诊断
+curl -s "$B/select?q=title:Solr&amp;fl=id,title,score&amp;debug=query,results,timing&amp;rows=5&amp;wt=json&amp;indent=true"
+# 字段与类型
+curl -s "$B/schema/fields?wt=json";
+
+curl -s "$B/schema/fieldtypes?wt=json"
+# 分析链
+curl -s "$B/analysis/field?analysis.fieldtype=text_cn&amp;analysis.fieldvalue=Solr%20Schema&amp;analysis.query=SOLR&amp;wt=json"
+# 运行时配置 / 核状态
+curl -s "$B/config?wt=json";
+
+curl -s "http://localhost:8983/solr/admin/cores?action=STATUS&amp;core=demo&amp;wt=json"
+# 日志级别热改
+curl -s "http://localhost:8983/solr/admin/info/logging?set=root:WARN&amp;wt=json"
+# 指标 / 线程
+curl -s "http://localhost:8983/solr/admin/metrics?wt=json&amp;prefix=CONTAINER.cores"
+curl -s "http://localhost:8983/solr/admin/info/threads?wt=json"</code></pre>
+<p class="wp-block-paragraph">有ai协助&amp;版本差异，仅供参考，需自行重新验证</p>
+<p><!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/solr%e7%ae%80%e4%bb%8b/" target="_blank" rel="noopener">solr简介</a></li>
+<li><a href="https://www.pingquan.vip/ft-idx-2748-1-71c113/" target="_blank" rel="noopener">Solr资料</a></li>
+<li><a href="https://www.pingquan.vip/solr-plugin/" target="_blank" rel="noopener">Solr 插件与扩展</a></li>
+</ul>
+<p><!--/wap-related--></p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/solr-schema/" title="Solr实战" target="_blank" rel="external">https://www.pingquan.vip/solr-schema/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/solr/67373/">/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/solr/67373/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自
+            <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+  </div>
+</main>
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by cofess base on pure.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+</body>
+</html>

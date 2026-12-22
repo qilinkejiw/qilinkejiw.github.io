@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Solr 配置与部署 | 麒麟科技</title>
+  <meta name="description" content="Solr 的配置与部署，本质上是在三张图之间建立一致关系：字段如何进入索引、请求如何被解析执行、集群状态由谁维护。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Solr 配置与部署">
+  <meta property="og:url" content="https://www.pingquan.vip/solr-config/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="Solr 的配置与部署，本质上是在三张图之间建立一致关系：字段如何进入索引、请求如何被解析执行、集群状态由谁维护。">
+  <meta property="og:locale" content="zh_CN">
+  <link rel="canonical" href="https://www.pingquan.vip/solr-config/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+    }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; flex: 1; margin: 0 0 14px; color: #5d6b67;
+      font-size: 13px; line-height: 1.8;
+    }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283; margin-right: 10px;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    @media (max-width: 640px) {
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+</head>
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+<li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+            <i class="icon icon-book-fill"></i>
+            <span class="menu-title">书单</span>
+          </a>
+          <ul class="menu-sub">
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96%e4%b8%93%e6%a0%8f/" target="_blank" rel="noopener">C 性能优化专栏</a></li>
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e8%bf%9b%e9%98%b6/" target="_blank" rel="noopener">C 进阶</a></li>
+          </ul>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">一木科技</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://mp.weixin.qq.com/mp/appmsgalbum?__biz=MzcwNzMxNDk5Mg==&action=getalbum&album_id=4516791809070432262&subscene=159&subscene=&scenenote=https%3A%2F%2Fmp.weixin.qq.com%2Fs%2F5UMcNX_tC-quE5JNBH94Og&mid=2247486822&idx=1&nolastread=1#wechat_redirect" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">微信公众号</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.toutiao.com/c/user/token/MS4wLjABAAAAcxnqNcwjZxuiARJFykbwjOuPpo6f-gEQ76068BByWEg/?source=tuwen_detail&entrance_gid=7716784313689244223&log_from=453246a2865c88_1796788849948" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">今日头条</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.zhihu.com/people/yong8502-18" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">知乎</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://blog.csdn.net/yong8502?spm=1000.2115.3001.10640" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">CSDN</span></a></li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-67384" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/solr-config/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">Solr 配置与部署</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/solr-config/" target="_blank">
+            <time datetime="2019-04-21T09:00:00" itemprop="datePublished">2019-04-21</time>
+          </a>
+        </span>
+        <span class="article-category"><i class="icon icon-folder"></i> <a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/solr/">solr</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><a class="article-tag-link-link" href="https://www.pingquan.vip/tag/java/" rel="tag" target="_blank">Java</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/schema/" rel="tag" target="_blank">Schema</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/solr/" rel="tag" target="_blank">Solr</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/solrconfig/" rel="tag" target="_blank">solrconfig</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e5%2585%25a8%25e6%2596%2587%25e6%25a3%2580%25e7%25b4%25a2/" rel="tag" target="_blank">全文检索</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e5%25ad%2597%25e6%25ae%25b5%25e7%25b1%25bb%25e5%259e%258b/" rel="tag" target="_blank">字段类型</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e6%2590%259c%25e7%25b4%25a2%25e5%25bc%2595%25e6%2593%258e/" rel="tag" target="_blank">搜索引擎</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e9%2585%258d%25e7%25bd%25ae/" rel="tag" target="_blank">配置</a> </span>
+        <span class="post-comment"><i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/solr-config/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自
+        <a href="https://www.pingquan.vip/solr-config/" target="_blank" rel="noopener">www.pingquan.vip</a>，
+        动态图已本地化为 GIF，其余链接与图片指向源站。
+        <a href="https://www.pingquan.vip/solr-config/" target="_blank" rel="noopener">查看原文</a>
+      </div>
+      <p><em>Solr 的配置与部署，本质上是在三张图之间建立一致关系：字段如何进入索引、请求如何被解析执行、集群状态由谁维护。</em></p>
+<h2>学完你能做什么</h2>
+<ul>
+<li>能区分 <code>solr.in.sh</code>、<code>solrconfig.xml</code> 与 <code>managed-schema</code> 的职责，并在排障时先定位到正确的层。</li>
+<li>能启动单机 Solr，建立可查询的 core，并验证 <code>indexed</code>、<code>stored</code>、<code>docValues</code> 的差异。</li>
+</p>
+<li>能说明 <code>q</code>、<code>defType</code>、<code>fq</code>、<code>sort</code>、<code>fl</code> 如何进入查询处理器与查询组件。</li>
+<li>能在 SolrCloud 中上传配置集、创建 collection、检查分片与副本，并解释 ZooKeeper 与 Overseer 的作用。</li>
+<li>能针对启动失败、字段不能排序、写入后搜不到、集群状态异常，给出可执行的排查顺序。</li>
+</ul>
+<h2>先建立直觉</h2>
+<p>把 Solr 想成一家图书馆。<code>solr.in.sh</code> 是开馆前的资源安排：用哪个 Java、给多少内存、日志放哪里、连接哪个 ZooKeeper；<code>solrconfig.xml</code> 是馆内的工作流程：前台怎么接单、过滤怎么走、多久把新书上架、缓存留多少；<code>managed-schema</code> 是书目规则：书名、作者、分类中哪些可以被检索，哪些可以排序，哪些需要返回原文。</p>
+<p>查询和写入走的是两条路径。查询先到 <strong>SearchHandler</strong>（请求处理器），再经过 <strong>SearchComponent</strong>（搜索组件）链；写入先进入 <strong>UpdateHandler</strong>（更新处理器），变更可能进入 <strong>transaction log</strong>（事务日志，简称 tlog），提交后才以 Lucene segment 的形式被搜索器看到。集群模式下，ZooKeeper 保存集群状态与配置，Overseer 处理 collection 管理动作，collection 再拆成 shard（分片）与 replica（副本）。</p>
+<p>因此，排障时不要先猜参数。先问四个问题：进程是否起来？core 或 collection 是否加载成功？字段语义是否一致？提交与路由是否生效？</p>
+<h2>从最小实验开始</h2>
+<p>安装时先确认受支持的 Java、目录权限和端口占用。下面的路径、端口、主机名都是占位示例，不是所有部署的固定默认值。</p>
+<pre><code class="language-bash">cd /opt/solr
+bin/solr start -p 8983
+bin/solr status
+</code></pre>
+<p>观察点：启动日志应显示实际监听地址、Solr 主目录和日志位置。如果启动失败，先检查 Java 路径、堆参数、数据与日志目录权限、端口冲突，以及是否误把集群地址配到了单机环境。</p>
+<p>接着复制一份配置集，不要在发行版自带的默认配置上直接做业务修改。创建 core 的命令参数可能随版本变化，必要时先用 <code>bin/solr create -help</code> 核对。</p>
+<pre><code class="language-bash">cp -r server/solr/configsets/_default server/solr/configsets/products
+bin/solr create -c products -d server/solr/configsets/products
+</code></pre>
+<p>然后准备一个最小字段模型。下面只是加进现有 configset 的片段，不是完整 schema；<code>string</code> 等基础类型沿用原配置。</p>
+<pre><code class="language-xml">&lt;schema name="products" version="1.6"&gt;
+  &lt;fieldType name="text_zh" class="solr.TextField" positionIncrementGap="100"&gt;
+    &lt;analyzer type="index"&gt;
+      &lt;tokenizer class="solr.StandardTokenizerFactory"/&gt;
+      &lt;filter class="solr.LowerCaseFilterFactory"/&gt;
+    &lt;/analyzer&gt;
+    &lt;analyzer type="query"&gt;
+      &lt;tokenizer class="solr.StandardTokenizerFactory"/&gt;
+      &lt;filter class="solr.LowerCaseFilterFactory"/&gt;
+    &lt;/analyzer&gt;
+  &lt;/fieldType&gt;
+  &lt;field name="id" type="string" indexed="true" stored="true" required="true"/&gt;
+  &lt;field name="title" type="text_zh" indexed="true" stored="true"/&gt;
+  &lt;field name="category" type="string" indexed="true" stored="true" docValues="true"/&gt;
+  &lt;uniqueKey&gt;id&lt;/uniqueKey&gt;
+&lt;/schema&gt;
+</code></pre>
+<p>这里的 <code>version="1.6"</code> 是 schema 语法版本，不是 Solr 版本；<code>text_zh</code> 只演示索引期与查询期的分析链，<code>StandardTokenizer</code> 并不是中文分词的最佳答案。中文检索应根据语言选择经验证的分析器，并用分析页面检查实际词项。</p>
+<p>写入一条测试文档。测试时显式提交便于观察，生产环境应使用提交策略，而不是每个请求都提交。</p>
+<pre><code class="language-bash">curl -s 'http://localhost:8983/solr/products/update?commit=true' \
+  -H 'Content-Type: application/json' \
+  --data-binary '[{"id":"p1","title":"Solr 配置入门","category":"book"}]'
+</code></pre>
+<p>再用一个查询同时验证查询解析、过滤、排序和返回字段。</p>
+<pre><code class="language-text">http://localhost:8983/solr/products/select?q=solr&amp;defType=edismax&amp;qf=title^3&amp;fq=category:book&amp;fl=id,title,category&amp;sort=category%20asc&amp;rows=10
+</code></pre>
+<p>预期命中 <code>id=p1</code>。若结果为空，先用分析页面比较索引期和查询期产生的词项；若结果有文档但缺少字段，检查 <code>stored</code> 或 docValues 的返回设置；若排序报错，检查字段类型、是否多值以及是否有可用的 docValues。</p>
+<p>把同一批结果交给分面和高亮组件时，可以继续观察组件链的输出：</p>
+<pre><code class="language-text">http://localhost:8983/solr/products/select?q=solr&amp;facet=true&amp;facet.field=category&amp;hl=true&amp;hl.fl=title
+</code></pre>
+<p>预期可以看到分类的计数与标题高亮。stats 组件通常需要数值字段；suggest 通常需要单独配置 handler 和 dictionary，不要假设所有 <code>/select</code> 都自动具备建议功能。</p>
+<details>
+<summary>先想 10 秒：为什么同一个词放在 <code>q</code> 里能参与打分，放在 <code>fq</code> 里却更适合缓存？</summary>
+<p><code>fq</code> 是过滤查询，不参与相关性打分，结果可以表示为文档集合，适合交给 filterCache 复用；<code>q</code> 的分数与查询结构、字段权重和评分参数相关，缓存条件更复杂。</p>
+</details>
+<figure style="margin:1.8rem 0;text-align:center">
+<img src="https://www.pingquan.vip/wp-content/uploads/2026/11/solr-config-diagram.png" alt="原理：为什么会这样（示意图）" width="2000" height="1280" loading="lazy" decoding="async" style="max-width:100%;height:auto;border:1px solid #e3e6ea;border-radius:10px"><figcaption style="margin-top:.6rem;font-size:.92em;color:#62707c">图：原理：为什么会这样</figcaption></figure>
+<h2>原理：为什么会这样</h2>
+<p>理解 Solr 配置，关键是把它拆成三层：字段与索引层、查询执行层、集群与进程管控层。三层之间通过配置连接，但不是同一张表里的参数。</p>
+<h3>solrconfig.xml：请求与写入的流程表</h3>
+<p><strong>解决什么问题：</strong>它描述一个 core 或 configset 如何接收请求、组织 SearchComponent 链、设置缓存、定义更新处理器和提交策略。它不负责定义业务字段。</p>
+<p><strong>最小可验证例子：</strong>下面的配置把 <code>/select</code> 交给 SearchHandler，并设置硬提交与软提交的示例时间。数值只是演示值，不是 8.5.1 的通用默认值。</p>
+<pre><code class="language-xml">&lt;config&gt;
+  &lt;luceneMatchVersion&gt;8.5.1&lt;/luceneMatchVersion&gt;
+  &lt;dataDir&gt;${solr.data.dir:}&lt;/dataDir&gt;
+  &lt;requestHandler name="/select" class="solr.SearchHandler"&gt;
+    &lt;lst name="defaults"&gt;
+      &lt;str name="echoParams"&gt;explicit&lt;/str&gt;
+      &lt;int name="rows"&gt;10&lt;/int&gt;
+    &lt;/lst&gt;
+  &lt;/requestHandler&gt;
+  &lt;updateHandler class="solr.DirectUpdateHandler2"&gt;
+    &lt;autoCommit&gt;
+      &lt;maxTime&gt;15000&lt;/maxTime&gt;
+      &lt;openSearcher&gt;false&lt;/openSearcher&gt;
+    &lt;/autoCommit&gt;
+    &lt;autoSoftCommit&gt;
+      &lt;maxTime&gt;1000&lt;/maxTime&gt;
+    &lt;/autoSoftCommit&gt;
+  &lt;/updateHandler&gt;
+&lt;/config&gt;
+</code></pre>
+<p><strong>底层怎么做：</strong><code>luceneMatchVersion</code> 影响 Lucene 的行为和兼容性；<code>dataDir</code> 决定索引数据的位置；SearchHandler 把公共参数交给 SearchComponent 链；UpdateHandler 接收文档变更并按提交策略处理。<code>openSearcher=false</code> 表示这次硬提交不主动打开新的搜索器，可见性主要由软提交控制；这是示例策略，不是通用结论。</p>
+<p><strong>常见坑与排错：</strong>改完配置没有 reload 或重启；在 SolrCloud 中只改本地文件，却没有上传 configset；把 <code>autoCommit</code> 的频率设得过高，导致提交开销吞掉索引吞吐；把 <code>solrconfig.xml</code> 当成字段定义文件。</p>
+</p>
+<p><strong>什么时候不该用：</strong>默认处理器已经满足需求时，不必复制大量 handler；不要把业务数据或密钥写进配置；不要指望配置层解决字段建模错误。</p>
+<h3>managed-schema 与 fieldType：先决定能不能搜、能不能返回、能不能排</h3>
+<p><strong>解决什么问题：</strong>schema 定义字段、字段类型、唯一键、动态字段、复制字段和相似度等语义。fieldType 中的 analyzer 决定文本在索引期和查询期如何切词、归一化和过滤。</p>
+<p><strong>最小可验证例子：</strong>上面的 <code>title</code> 是可检索文本，<code>category</code> 是精确值字段并开启 docValues；查询时 <code>q=solr</code> 走 title，<code>fq=category:book</code> 走精确过滤。</p>
+<p><strong>底层怎么做：</strong>索引期，analyzer 把原值变成 term，写入倒排索引；查询期，query analyzer 再把用户输入变成 term，只有词项能够匹配才可能命中。<code>indexed=true</code> 决定能否被检索；<code>stored=true</code> 保存原值以便返回；<code>docValues=true</code> 提供适合排序、分面和函数查询的列式值。三者不是同义词。</p>
+<p><strong>常见坑与排错：</strong>索引期做了小写归一化，查询期却没有，导致大小写不同就查不到；把只用于展示的字段设成可索引，浪费空间；把文本字段直接用于排序；改了 analyzer 却没有重建索引。动态字段和 copyField 能减少重复配置，但也会增加索引体积与调试难度，关键字段应显式定义。</p>
+<p><strong>什么时候不该用：</strong>不要让动态字段替代核心字段设计；不要把复制字段当成万能搜索字段；不要在未验证分析结果前就上线中文分词方案。</p>
+<h3>查询层：SearchHandler、SearchComponent 与 QueryComponent</h3>
+</p>
+<p><strong>解决什么问题：</strong>把 HTTP 参数变成 Lucene 查询、过滤条件、排序和返回结果。<code>q</code> 是主查询，<code>defType</code> 选择查询解析器，<code>fq</code> 是过滤查询，<code>sort</code> 决定结果顺序，<code>fl</code> 决定返回哪些可返回字段。</p>
+<p><strong>最小可验证例子：</strong>上面的 <code>q=solr&amp;defType=edismax&amp;qf=title^3</code> 会先用 edismax 解析主查询，并在 title 上提高权重；<code>fq=category:book</code> 只保留分类为 book 的文档；<code>fl</code> 控制返回字段；<code>sort</code> 使用字段值排序。</p>
+<p><strong>底层怎么做：</strong>SearchHandler 读取公共参数并调用组件链。QueryComponent 负责构造和执行主查询，<code>defType</code> 对应的 QueryParser 产出 Lucene Query；<code>fq</code> 被当作过滤查询，结果通常是 DocSet（文档集合），因此可以进入 filterCache 复用。<code>facet</code>、<code>stats</code>、<code>highlight</code> 等 SearchComponent 读取命中文档并生成附加结果；suggest 往往由独立的 handler 与 dictionary 配置。</p>
+<p><strong>常见坑与排错：</strong>把分类过滤写成 <code>q</code> 的一部分，既影响打分又不利于缓存；把 <code>fq</code> 当成相关性排序条件；以为 <code>fl</code> 可以返回任何字段，却忽略了 stored 和 docValues 的返回规则；在文本字段上排序；没有用 <code>debug=query</code> 或分析页面查看实际解析结果。</p>
+<p><strong>什么时候不该用：</strong>需要复杂相关性排序时，不要把所有条件塞进 fq；需要严格布尔过滤时，不要用会参与打分的 q 代替 fq；不需要统计时，不要无脑开启 facet 和 stats。</p>
+<details>
+<summary>先想 10 秒：为什么 soft commit 后能搜到，仍不能把它当成数据库事务提交？</summary>
+<p>soft commit 的重点是让变更对新搜索器可见，并不等于完成硬提交级别的持久化保证；崩溃恢复还要结合 tlog、硬提交和副本状态。把可见性误当成事务持久性，会在故障时作出错误判断。</p>
+</details>
+<h3>索引层：UpdateHandler、UpdateLog 与 Lucene segment</h3>
+<p><strong>解决什么问题：</strong>把新增、更新、删除变成可搜索的 Lucene 索引，并在性能、可见性和持久性之间取舍。</p>
+</p>
+<p><strong>最小可验证例子：</strong>测试时用 <code>commit=true</code> 写入一条文档并立即查询；生产中可以改成定时硬提交加更短间隔的软提交，再用文档 ID 验证更新是否覆盖旧版本。</p>
+<p><strong>底层怎么做：</strong>UpdateHandler 接收文档变更；启用 UpdateLog 时，变更先被记录到 tlog。变更在内存和索引写入路径中积累，硬提交把索引推进到持久化边界，是否打开新搜索器取决于配置；软提交主要打开新搜索器，让更新更快可见。搜索器最终读取的是 Lucene segment，更新不是原地改写每一条旧记录。</p>
+<p><strong>常见坑与排错：</strong>把 <code>commit=true</code> 用在所有生产写入请求上；把软提交当成持久化提交；删除 tlog 或数据目录来“修复”问题；频繁 optimize 反而造成大量重写。更新后搜不到时，先看提交策略、tlog、副本状态，再查查询条件。</p>
+<p><strong>什么时候不该用：</strong>不要把 Solr 当作强事务的主数据库；不要用高频硬提交换取“实时感”；不要在没有备份和恢复演练时手工清理索引文件。</p>
+</p>
+<h3>集群管控层：ZooKeeper、Overseer 与分片路由</h3>
+<p><strong>解决什么问题：</strong>把数据分布到多个节点，提供容量扩展、副本容错和集中配置管理，而不是只靠一台机器。</p>
+<p><strong>最小可验证例子：</strong>下面是 SolrCloud 的占位示例，主机、端口、分片数都必须按实际环境改：</p>
+<pre><code class="language-bash">bin/solr start -c -z zk1:2181,zk2:2181/solr -p 8983
+bin/solr zk upconfig -z zk1:2181,zk2:2181/solr -n products_config -d server/solr/configsets/products/conf
+bin/solr create -c products -n products_config -shards 2 -replicationFactor 2 -p 8983
+</code></pre>
+<p>预期结果是创建一个包含 2 个分片、每片 2 个副本的 collection。随后用集群状态接口检查 collection、shard、replica 和活跃节点，而不是只看某一个本地目录。</p>
+<p><strong>底层怎么做：</strong>ZooKeeper 保存集群状态和配置集，Overseer 处理 collection 创建、分片调整等管理请求；collection 是逻辑集合，shard 负责切分数据，replica 负责保存副本并参与查询与故障恢复。查询会按路由规则找到相关分片，再合并结果。配置集上传到 ZooKeeper 后，Cloud 使用的是 ZooKeeper 中的配置副本，本地文件不会自动生效。</p>
+<p><strong>常见坑与排错：</strong>在 Cloud 中直接改本地 configset 却没有 upconfig；把分片数当成副本数；只看到一个节点就判断 collection 正常；ZooKeeper 连接字符串写错；把单机 core 的操作方式套到 collection 上。</p>
+<p><strong>什么时候不该用：</strong>小数据、可停机、单机就能满足时，不必为了“看起来高级”上 SolrCloud；分片不是越多越好，副本也要消耗存储与同步成本；生产环境不要把 ZooKeeper 当成可随意重启的附属进程。</p>
+<h3>启动层：solr.in.sh、CoreContainer 与配置加载</h3>
+<p><strong>解决什么问题：</strong>把 Java、内存、日志、端口和集群地址固定为可重复的进程启动参数，并让 CoreContainer 正确加载 core 或 collection 的配置。</p>
+<p><strong>最小可验证例子：</strong>只配置当前部署真正需要的项，下面的路径和堆大小都是示例：</p>
+<pre><code class="language-bash">SOLR_JAVA_HOME="/usr/lib/jvm/java-11-openjdk-amd64"
+SOLR_HEAP="2g"
+SOLR_LOGS_DIR="/var/log/solr"
+SOLR_PORT="8983"
+SOLR_STOP_WAIT="180"
+ZK_HOST="zk1:2181,zk2:2181/solr"
+</code></pre>
+<p><strong>底层怎么做：</strong><code>bin/solr</code> 读取环境与 <code>solr.in.sh</code>，启动 JVM 和内嵌 Jetty，再加载 CoreContainer、core、SolrConfig 和 IndexSchema。8.5.1 的脚本启动方式与旧版 WAR 部署不同；旧版教程中的 <code>web.xml</code>、<code>SolrDispatchFilter</code>、Initializer 属于历史链路，不能直接当成现代部署的通用启动过程。</p>
+<p><strong>常见坑与排错：</strong>同时设置 <code>SOLR_HEAP</code> 和 <code>SOLR_JAVA_MEM</code>，却不知道哪个生效；把堆开到接近整机内存，挤掉操作系统页缓存；日志目录不可写；把开发机路径写进生产配置；用未受支持的 JDK。8.5.1 的 <code>solr.in.sh</code> 注释说明，取消注释的设置会覆盖已有环境变量或脚本内建选择，但具体仍应以所用版本为准。</p>
+<p><strong>什么时候不该用：</strong>不要在配置文件中硬编码密钥和临时路径；不要用堆参数替代容量规划；不要把旧版本的默认端口、默认 schema 文件名或启动方式当成所有版本的事实。</p>
+</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>单机模式</th>
+<th>SolrCloud</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>状态与配置</td>
+<td>以本地 core 和 configset 为主</td>
+<td>ZooKeeper 保存集群状态与配置集</td>
+</tr>
+<tr>
+<td>扩展方式</td>
+<td>更常见的是纵向扩容</td>
+<td>用 shard 分片扩展容量，用 replica 提供副本</td>
+</tr>
+<tr>
+<td>故障恢复</td>
+<td>依赖本机备份、重启与恢复流程</td>
+<td>依赖 leader 选举、副本同步和集合级管理</td>
+</tr>
+<tr>
+<td>配置生效</td>
+<td>改本地文件后 reload 或重启</td>
+<td>先上传 configset 到 ZooKeeper，再创建或重载 collection</td>
+</tr>
+<tr>
+<td>适合场景</td>
+<td>开发、小规模、可停机环境</td>
+<td>需要容量、可用性和集中运维的环境</td>
+</tr>
+<tr>
+<td>主要代价</td>
+<td>运维简单，但单点风险更高</td>
+<td>ZooKeeper、分片、副本和监控复杂度上升</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：单机先跑通，Cloud 再谈分片；配置先上传，状态看集群。</p>
+<h2>对比与选型</h2>
+<p>配置对象最容易混淆，先用一张表把它们分开。</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>solrconfig.xml</th>
+<th>managed-schema</th>
+<th>solr.in.sh</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>解决的问题</td>
+<td>请求如何被处理、组件如何组织、写入如何提交、缓存如何管理</td>
+<td>字段和类型如何被索引、存储、排序、分面与返回</td>
+<td>节点使用哪个 Java、多少内存、日志、端口和集群地址</td>
+</tr>
+<tr>
+<td>生效范围</td>
+<td>configset 或 core</td>
+<td>core 或 collection 的字段模型</td>
+<td>Solr 进程或节点</td>
+</tr>
+<tr>
+<td>典型内容</td>
+<td>requestHandler、SearchComponent、UpdateHandler、dataDir</td>
+<td>fieldType、field、uniqueKey、copyField、similarity</td>
+<td>SOLR_JAVA_HOME、SOLR_HEAP、SOLR_LOGS_DIR、ZK_HOST</td>
+</tr>
+<tr>
+<td>改动影响</td>
+<td>查询行为、更新延迟、缓存与提交开销</td>
+<td>索引结构、检索结果、排序和存储成本</td>
+<td>启动成败、JVM 资源、日志与集群连接</td>
+</tr>
+<tr>
+<td>验证点</td>
+<td>debug 输出、日志、缓存与提交指标</td>
+<td>analysis 页面、schema 信息、查询结果</td>
+<td>进程状态、系统信息页、启动日志</td>
+</tr>
+<tr>
+<td>什么时候不该用</td>
+<td>默认处理器足够时不要重复造；不要存放业务数据</td>
+<td>不要用动态字段替代关键建模；不要盲改生产 schema</td>
+<td>不要写死开发路径与密钥；不要用 heap 参数替代容量规划</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：进程看 solr.in.sh，请求看 solrconfig.xml，字段看 managed-schema。</p>
+<p>部署形态也要选。单机模式适合开发、小规模和可停机的场景；SolrCloud 适合需要容量扩展与副本容错的场景，但会引入 ZooKeeper、分片、副本、配置上传和更复杂的监控。分片负责切分数据，副本负责复制数据；增加副本不等于线性增加写入能力。数据量很小、停机可接受时，单机往往更容易维护。</p>
+<h2>实战排错</h2>
+<ol>
+<li><strong>进程起不来：</strong>先运行 <code>bin/solr status</code>，再看节点日志；检查 Java 路径、堆参数、数据与日志目录写权限、端口冲突和 <code>ZK_HOST</code>。不要先改 schema。</li>
+<li><strong>core 或 collection 没加载：</strong>检查 core 配置、configset 路径、<code>luceneMatchVersion</code> 和 schema 解析错误。Cloud 中还要确认配置集已上传到 ZooKeeper，并检查 collection 的配置名。</li>
+<li><strong>查询没有结果：</strong>用 analysis 页面比较索引期和查询期词项，例如 <code>analysis.fieldname=title&amp;analysis.fieldvalue=Solr%20%E9%85%8D%E7%BD%AE&amp;analysis.query=solr</code>；再用 <code>debug=query</code> 查看解析后的查询。</li>
+<li><strong>字段能搜但返回为空：</strong>检查 <code>fl</code>、<code>stored</code>，以及字段是否有 docValues 且启用了“docValues 作为 stored 返回”的行为。schema 版本和配置会影响返回规则，不要只凭字段名判断。</li>
+<li><strong>排序或分面失败：</strong>检查字段是否多值、是否为适合排序的类型、是否有 docValues；文本字段通常不适合直接排序。</li>
+<li><strong>写入后搜不到：</strong>确认提交策略、软提交间隔、tlog 和副本状态；测试时的 <code>commit=true</code> 不能直接照搬到生产。</li>
+</p>
+<li><strong>集群异常：</strong>调用 <code>http://localhost:8983/solr/admin/collections?action=CLUSTERSTATUS&amp;collection=products</code>，核对 shard、replica、活跃节点、leader 和配置名；不要靠手工编辑 ZooKeeper 节点来“修状态”。</li>
+<li><strong>什么时候不该继续用 Solr 兜底：</strong>如果业务要求强事务、主数据一致性或复杂关系查询，应让数据库承担主数据职责，再把检索需求异步同步到 Solr；如果数据规模很小，数据库自带全文检索可能更简单。</li>
+</ol>
+<h2>易错点</h2>
+<ul>
+<li>把 <code>stored</code>、<code>indexed</code>、<code>docValues</code> 当成同义词：它们分别影响返回、检索和列式访问。</li>
+</p>
+<li>索引期与查询期 analyzer 不一致，导致用户输入和索引词项对不上；中文场景尤其要检查实际切词。</li>
+<li>把 <code>fq</code> 当主查询、把 <code>q</code> 当过滤条件，结果要么影响缓存，要么影响相关性。</li>
+<li>把软提交当持久化提交，或者在高频写入中反复执行硬提交和 optimize。</li>
+<li>在 SolrCloud 中修改本地 configset，却没有上传到 ZooKeeper；节点实际使用的仍是旧配置。</li>
+<li>看到旧教程中的 <code>web.xml</code>、<code>SolrDispatchFilter</code>、<code>schema.xml</code> 或 Initializer，就以为它们适用于所有 Solr 版本；应结合版本和部署方式核对。</li>
+<li>把某个版本的默认端口、默认相似度、默认 schema 文件名当成通用默认值；本项目基线是 solr-8.5.1，其他版本必须分别确认。</li>
+<li>分片和副本凭感觉设置；分片过多会增加合并与运维成本，副本过多会增加存储与同步压力。</li>
+<li>堆内存开得过大，忽视文件系统缓存；搜索系统通常需要给操作系统留出读索引的空间。</li>
+</ul>
+<h2>再深入一点</h2>
+<p>从源码和组件边界看，启动链路大致是 CoreContainer 负责资源与 core 生命周期，SolrCore 组合 SolrConfig 与 IndexSchema；查询由 RequestHandler、SearchComponent 和 QueryComponent 串起来；索引写入由 UpdateHandler 与 UpdateLog 处理；集群层由 ZooKeeper、Overseer 和集群状态协调。不同版本的类名、默认值和配置格式可能变化，因此读旧文时要先确认版本。</p>
+<p>配置变更也有生命周期：修改 configset 后，单机模式通常需要 reload 或重启；SolrCloud 中应先上传配置集，再创建或重载 collection。schema 和 config 的修改应经过评审、备份和回滚预案，不能把生产环境当成试错场。旧文中出现的 XMLResponseParser、连接设置、WAR 部署和 Initializer 等内容，也应按其所属版本理解，而不是直接迁移到 8.x。</p>
+<h2>一句话记住</h2>
+</p>
+<p><strong>进程看 solr.in.sh，请求看 solrconfig.xml，字段看 managed-schema；提交决定可见，ZooKeeper 决定集群真相。</strong></p>
+<h2>延伸阅读</h2>
+<p>站内 Solr 资料：<a href="https://www.pingquan.vip/category/%e6%90%9c%e7%b4%a2%e5%bc%95%e6%93%8e/se-materials/se-fulltext/se-others/se-solr/" target="_blank" rel="noopener">Solr 分类目录</a>。外部资料优先查阅 Apache Solr 与 Lucene 官方文档，并对照本地 solr-8.5.1 源码确认版本行为。</p>
+<p><br />
+<!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/solr-highlight/" target="_blank" rel="noopener">Solr 高亮与摘要：Highlighter、fragmenter 与 encoder</a></li>
+<li><a href="https://www.pingquan.vip/solr-suggest/" target="_blank" rel="noopener">Solr 建议与拼写纠错：Suggester、SpellCheck 与 terms</a></li>
+<li><a href="https://www.pingquan.vip/solr-indexing/" target="_blank" rel="noopener">Solr 索引写入与提交：update、commit、tlog 与 segment merge</a></li>
+</ul>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/solr-config/" title="Solr 配置与部署" target="_blank" rel="external">https://www.pingquan.vip/solr-config/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/solr/67384/">/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/solr/67384/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自
+            <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+  </div>
+</main>
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by cofess base on pure.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+</body>
+</html>

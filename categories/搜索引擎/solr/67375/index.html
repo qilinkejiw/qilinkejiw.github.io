@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Solr 查询解析 | 麒麟科技</title>
+  <meta name="description" content="同一个 q 字符串，换一个 defType，结果可能从“命中很多”变成“一条不中”；这篇把 q、defType 与 lucene、dismax、edismax 三套解析器拆开讲清楚。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Solr 查询解析">
+  <meta property="og:url" content="https://www.pingquan.vip/solr-query-parser/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="同一个 q 字符串，换一个 defType，结果可能从“命中很多”变成“一条不中”；这篇把 q、defType 与 lucene、dismax、edismax 三套解析器拆开讲清楚。">
+  <meta property="og:locale" content="zh_CN">
+  <link rel="canonical" href="https://www.pingquan.vip/solr-query-parser/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+    }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; flex: 1; margin: 0 0 14px; color: #5d6b67;
+      font-size: 13px; line-height: 1.8;
+    }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283; margin-right: 10px;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    @media (max-width: 640px) {
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+</head>
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+<li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+            <i class="icon icon-book-fill"></i>
+            <span class="menu-title">书单</span>
+          </a>
+          <ul class="menu-sub">
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96%e4%b8%93%e6%a0%8f/" target="_blank" rel="noopener">C 性能优化专栏</a></li>
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e8%bf%9b%e9%98%b6/" target="_blank" rel="noopener">C 进阶</a></li>
+          </ul>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">一木科技</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://mp.weixin.qq.com/mp/appmsgalbum?__biz=MzcwNzMxNDk5Mg==&action=getalbum&album_id=4516791809070432262&subscene=159&subscene=&scenenote=https%3A%2F%2Fmp.weixin.qq.com%2Fs%2F5UMcNX_tC-quE5JNBH94Og&mid=2247486822&idx=1&nolastread=1#wechat_redirect" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">微信公众号</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.toutiao.com/c/user/token/MS4wLjABAAAAcxnqNcwjZxuiARJFykbwjOuPpo6f-gEQ76068BByWEg/?source=tuwen_detail&entrance_gid=7716784313689244223&log_from=453246a2865c88_1796788849948" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">今日头条</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.zhihu.com/people/yong8502-18" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">知乎</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://blog.csdn.net/yong8502?spm=1000.2115.3001.10640" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">CSDN</span></a></li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-67375" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/solr-query-parser/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">Solr 查询解析</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/solr-query-parser/" target="_blank">
+            <time datetime="2019-04-21T09:00:00" itemprop="datePublished">2019-04-21</time>
+          </a>
+        </span>
+        <span class="article-category"><i class="icon icon-folder"></i> <a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/solr/">solr</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><a class="article-tag-link-link" href="https://www.pingquan.vip/tag/dismax/" rel="tag" target="_blank">dismax</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/edismax/" rel="tag" target="_blank">edismax</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/java/" rel="tag" target="_blank">Java</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/queryparser/" rel="tag" target="_blank">QueryParser</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/solr/" rel="tag" target="_blank">Solr</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e5%2585%25a8%25e6%2596%2587%25e6%25a3%2580%25e7%25b4%25a2/" rel="tag" target="_blank">全文检索</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e6%2590%259c%25e7%25b4%25a2%25e5%25bc%2595%25e6%2593%258e/" rel="tag" target="_blank">搜索引擎</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e6%259f%25a5%25e8%25af%25a2%25e8%25a7%25a3%25e6%259e%2590/" rel="tag" target="_blank">查询解析</a> </span>
+        <span class="post-comment"><i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/solr-query-parser/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自
+        <a href="https://www.pingquan.vip/solr-query-parser/" target="_blank" rel="noopener">www.pingquan.vip</a>，
+        动态图已本地化为 GIF，其余链接与图片指向源站。
+        <a href="https://www.pingquan.vip/solr-query-parser/" target="_blank" rel="noopener">查看原文</a>
+      </div>
+      <p><em>同一个 q 字符串，换一个 defType，结果可能从“命中很多”变成“一条不中”；这篇把 q、defType 与 lucene、dismax、edismax 三套解析器拆开讲清楚。</em></p>
+<p>把 Solr 想成一家餐厅：客人说“来个不太辣的牛肉面”，这是原话；前台要决定由哪位翻译把原话变成后厨能执行的工单；后厨还有一道筛子，专门过滤“不要香菜”这类硬条件。翻译选错了，工单就错了；筛子放错层，菜可能被过度过滤，也可能根本没 filtering。</p>
+</p>
+<p>对应到 Solr：</p>
+<ul>
+<li style="list-style-type: none;">
+<ul>
+<li><code>q</code> 是客人原话，也就是用户真正想搜的内容。</li>
+</ul>
+</li>
+</ul>
+</p>
+<ul>
+<li><code>defType</code> 是“选哪位翻译”，决定用哪个查询解析器（Query Parser）。</li>
+<li>localParams 是贴在某一句话前的便签，例如“这一句改用 edismax，字段权重按这张表来”。</li>
+<li><code>fq</code> 是筛子，只决定文档在不在结果集里，通常不参与相关性打分。</li>
+<li><code>fl</code>、<code>sort</code> 是上菜方式，决定返回哪些字段、按什么顺序摆盘，不改变“谁被搜到”。</li>
+</ul>
+<details>
+<summary>先想 10 秒：为什么 fq 不影响打分？</summary>
+<p>因为 <code>fq</code> 被放进过滤上下文：它只需要回答“这个文档在不在集合里”，不需要回答“有多相关”。Solr 会把每个 <code>fq</code> 解析成 Query，再执行成 DocSet，与主查询的 DocSet 求交集；分数仍然来自 <code>q</code>。这样过滤条件还能按 Query 缓存，重复请求更便宜。</p>
+</details>
+<h2>从最小实验开始</h2>
+<p>假设有一个名为 <code>demo</code> 的 collection，字段如下。这里只保留与查询解析有关的必要部分，真实 schema 以你的 <code>managed-schema</code> 为准。</p>
+<pre><code class="language-xml">&lt;field name="id" type="string" indexed="true" stored="true" required="true"/&gt;
+&lt;field name="title" type="text_general" indexed="true" stored="true"/&gt;
+&lt;field name="body" type="text_general" indexed="true" stored="true"/&gt;
+&lt;field name="category" type="string" indexed="true" stored="true"/&gt;
+&lt;field name="price" type="pfloat" indexed="true" stored="true"/&gt;
+&lt;uniqueKey&gt;id&lt;/uniqueKey&gt;</code></pre>
+<p>先做三个对照实验。端口和路径只是占位，换成你的环境即可。</p>
+<pre><code class="language-text">http://localhost:8983/solr/demo/select?q=title:solr&amp;defType=lucene&amp;fl=id,title,score&amp;debug=query
+http://localhost:8983/solr/demo/select?q=solr%20cloud&amp;defType=edismax&amp;qf=title%5E2%20body&amp;mm=2&amp;fl=id,title,score&amp;debug=query
+http://localhost:8983/solr/demo/select?q=title:solr&amp;defType=dismax&amp;qf=title%20body&amp;debug=query</code></pre>
+<p>第一个实验用 lucene 解析器，观察点是 <code>parsedquery</code> 里是否出现明确的字段限定；如果 <code>title</code> 是分词字段，还可能看到多个 TermQuery 组成的布尔查询。第二个实验用 edismax，观察点是每个词是否在 <code>qf</code> 的多个字段上生成 DisjunctionMaxQuery，以及 <code>mm</code> 如何影响必须命中的词数。第三个实验故意用 dismax 接收带冒号的输入，观察它是否还按“字段限定”稳定处理；要可靠使用字段语法，应改用 edismax 或 lucene。</p>
+<p>再看 localParams 如何只改一句话的解析器：</p>
+<pre><code class="language-bash">curl -s 'http://localhost:8983/solr/demo/select' \
+  --data-urlencode "q={!edismax qf='title^2 body' v=\$userQ}" \
+  --data-urlencode 'userQ=solr cloud' \
+  --data-urlencode 'defType=lucene' \
+  --data-urlencode 'fq=category:book' \
+  --data-urlencode 'debug=query'</code></pre>
+<p>观察点：<code>q</code> 前面的 <code>{!edismax ...}</code> 会覆盖请求级 <code>defType=lucene</code>，所以主查询按 edismax 解析；而 <code>fq</code> 没有自己的 localParams，仍然跟随 <code>defType=lucene</code>。这正是很多“fq 行为和预期不一样”的根源。</p>
+<pre><code class="language-java">SolrQueryRequest req = ...; // 已绑定 core 与请求参数
+QParser parser = QParser.getParser("title:solr", "lucene", req);
+Query query = parser.getQuery();
+// 观察点：把 query.toString() 与 debug=query 的 parsedquery 对照
+// 不要假设某个具体 Query 子类名在跨版本时保持不变</code></pre>
+<figure style="margin: 1.8rem 0; text-align: center;"><img loading="lazy" decoding="async" style="max-width: 100%; height: auto; border: 1px solid #e3e6ea; border-radius: 10px;" src="https://www.pingquan.vip/wp-content/uploads/2026/11/solr-query-parser-diagram.png" alt="原理：为什么会这样（示意图）" width="2000" height="1280" /><figcaption style="margin-top: .6rem; font-size: .92em; color: #62707c;">图：原理：为什么会这样</figcaption></figure>
+<h2>原理：为什么会这样</h2>
+<blockquote><p>排障先分层：查询层看 <code>q</code>、<code>defType</code>、<code>fq</code> 与 Query 树；索引层看 schema、fieldType、分析链与 Lucene segment；集群管控层看 ZooKeeper、Overseer、collection/shard/replica 与 configset 一致性。三层混在一起猜，最容易把“解析错了”误判成“索引没建好”。</p></blockquote>
+<h3>一条请求怎样变成 Query</h3>
+<p>请求先到 <code>SearchHandler</code>，它按 <code>solrconfig.xml</code> 里配置的组件顺序调用各个 SearchComponent。负责主查询的是 <code>QueryComponent</code>：<code>prepare</code> 阶段解析 <code>q</code> 和每个 <code>fq</code>，<code>process</code> 阶段真正执行并组装响应。</p>
+<p>解析入口是 <code>QParser.getParser(qstr, defType, req)</code>。优先级可以简单记成：<code>qstr</code> 开头的 localParams 里的 <code>type</code> 最优先；没有就使用传入的 <code>defType</code>；再没有就取请求参数里的 <code>defType</code>；最后才回落到实现中的默认解析器。8.x 常见默认是 lucene，但不同版本、不同 handler 的 defaults 可能不同，升级时要以实测为准。</p>
+<p><code>q</code> 和 <code>fq</code> 会进入 QueryParser；<code>sort</code> 和 <code>fl</code> 不进入 QueryParser，而是由 QueryComponent 转成排序规格和字段列表。<code>fl</code> 只影响返回内容，不影响匹配与打分；<code>sort</code> 影响结果顺序，但不会改变 Query 树。分面、高亮、统计、建议则通常是后续组件或独立 handler 消费查询结果，不负责“解析用户输入”。</p>
+<h3>lucene：把查询当程序</h3>
+</p>
+<p><strong>解决什么问题：</strong>让调用方精确表达字段、布尔关系、短语、范围和权重。它假设写查询的人懂语法，适合后台工具、运维检索和程序拼接查询。</p>
+<p>典型写法是 <code>title:(solr OR cloud) AND price:[10 TO 100]</code>。底层会解析成 BooleanQuery、TermQuery、PhraseQuery、范围查询等 Lucene Query 对象；每个字段再用自己的查询期分析器处理文本。冒号、方括号、星号、引号等都有语法含义，用户原样输入时要么转义，要么换解析器。</p>
+<p><strong>常见坑：</strong>默认操作符 <code>q.op</code> 会让多词查询变成 AND 或 OR；通配、前缀、范围查询通常是常量打分，TF、IDF 等不再按普通词项计算；纯否定查询在 Solr 标准解析器里可用，但旧版 Lucene 解析器的行为不同。<strong>什么时候不该用：</strong>面向普通用户的开放搜索框，不适合直接把原话塞进 lucene 解析器。</p>
+<h3>dismax：把查询当用户口语</h3>
+<p><strong>解决什么问题：</strong>用户只输入几个关键词，不希望学习布尔语法；系统把关键词分散到 <code>qf</code> 指定的多个字段上搜索，并用 <code>mm</code> 控制至少命中几个词。</p>
+<p>底层不是简单地把所有字段分数相加，而是对每个词构造 DisjunctionMaxQuery：取命中字段中的最高分，再加上其他字段分数的 <code>tie</code> 比例。这样同一个词同时在标题和正文命中时，不会因为字段多就无限放大。常见参数还有 <code>pf</code> 短语加权、<code>bq</code> 加成查询、<code>bf</code> 加成函数。</p>
+<p><strong>常见坑：</strong>dismax 的设计目标是简单输入，不承诺完整的字段限定、范围、通配等 Lucene 语法；复杂表达式在不同版本或配置下容易表现不一致。没给 <code>qf</code> 也没给 <code>df</code> 时会直接报错。<strong>什么时候不该用：</strong>需要稳定支持 <code>field:value</code>、复杂布尔组合或程序化查询时，选 edismax 或 lucene。</p>
+<h3>edismax：在口语与语法之间</h3>
+<p><strong>解决问题：</strong>既想要 dismax 的多字段权重、<code>mm</code>、短语加权，又想要 Lucene 的字段限定、范围、通配和 boost。它因此成为面向用户搜索框的常用选择。</p>
+<p>它仍使用 <code>qf</code>、<code>mm</code>、<code>tie</code>、<code>pf</code> 等参数，但解析能力更强，还提供 <code>uf</code> 限制用户可访问字段、<code>lowercaseOperators</code> 控制小写 and/or 的解释等。底层依然会生成 BooleanQuery 与 DisjunctionMaxQuery 的组合，并按字段权重影响打分。</p>
+<p><strong>常见坑：</strong>用户输入里的冒号、方括号、星号可能被当成语法；开放搜索框应配合转义、字段白名单和 <code>mm</code> 调参，而不是假设“edismax 什么都能兜住”。<strong>什么时候不该用：</strong>查询完全由程序生成、只需要精确过滤时，直接用 lucene 加 <code>fq</code> 更可控。</p>
+<h3>localParams：给单个参数换解析器</h3>
+<p>localParams 的语法是 <code>{!type=edismax qf='title^2 body' v=$userQ}</code>。<code>type</code> 选择解析器插件，<code>v</code> 是这次要解析的查询文本，<code>$userQ</code> 表示从请求参数取值。它既能写在 <code>q</code> 里，也能写在 <code>fq</code> 里，还能嵌套子查询。</p>
+<p>为什么需要它：同一请求里，主查询可能适合 edismax，而过滤条件更适合 lucene；把两者绑在同一个 <code>defType</code> 上，容易出现“主查询对了、过滤条件却按多字段打分逻辑解析”的错位。localParams 让每个参数独立选择解析器。</p>
+<p>注意 URL 里的空格、花括号、引号要编码，命令行里优先用 <code>--data-urlencode</code>。localParams 里的参数也会参与 Query 的缓存键，动态值过多会让缓存碎片化。</p>
+<h3>fq、DocSet 与 filterCache</h3>
+</p>
+<p>QueryComponent 在 <code>prepare</code> 阶段把每个非空 <code>fq</code> 交给 QParser 解析成 Query；执行时这些 Query 作为过滤器，生成 DocSet，也就是紧凑的文档编号集合。主查询也有自己的 DocSet，最后取交集。多个 <code>fq</code> 之间是 AND 关系。</p>
+<p>因为过滤只需要集合成员关系，不需要相关性分数，所以 <code>fq</code> 通常不影响 score。也正因为如此，Solr 可以把过滤结果按 Query 缓存在 filterCache 里：同一个过滤条件再次出现时，直接复用 DocSet，省掉倒排表遍历。但缓存键包含查询结构，带高基数参数或每次都不同的 localParams 会让缓存命中率下降；一次性过滤可以用 <code>cache=false</code> 避免污染缓存。</p>
+<details>
+<summary>先想 10 秒：为什么把条件从 q 移到 fq，召回可能不变但排序会变？</summary>
+<p>因为原条件在 <code>q</code> 里会参与打分，移到 <code>fq</code> 后只保留“在不在集合里”的语义，分数改由剩下的 <code>q</code> 决定。若 <code>q</code> 变成 <code>*:*</code>，所有文档同分，排序自然和原来不同。</p>
+</details>
+<h3>schema 与分析链：解析对了，词也得对</h3>
+<p>fieldType 决定一个字段是否 indexed、是否 stored、是否有 docValues，以及索引期和查询期分别使用哪条分析链。索引期把原文本切成 term 写入 Lucene segment；查询期把用户输入切成 term 去匹配。两边必须产出可对齐的 term，否则语法完全正确也查不到。</p>
+<p>例如字段类型在索引期做了小写转换，查询期却没有，用户输入大写词就可能匹配失败；同义词只在索引期展开、查询期不展开，也会造成“索引里有、查询对不上”。通配、前缀、范围、模糊等“多词项查询”不会完整走分词和同义词链，通常只做必要的词项归一化，所以不要把普通文本分析的所有效果都套到它们身上。</p>
+<p><code>sow</code>（split on whitespace）会改变多词同义词的处理方式；改动分析链前要先确认索引期和查询期一起改，并重建索引。排障时不要只看 <code>debug=query</code>，它展示的是解析后的 Query，不等于完整的分析过程。</p>
+<h3>SolrCloud 下解析发生在哪</h3>
+<p>在 SolrCloud 中，collection 由多个 shard 组成，每个 shard 有多个 replica；文档按路由规则落到某个 shard。查询通常先在入口节点解析成 Query 对象，再分发到各 shard 执行，最后在入口节点合并结果。各 replica 的 schema 与分析链必须一致，否则同一个 Query 在不同分片上可能匹配到不同的 term 集合。</p>
+<p>ZooKeeper 保存集群状态与配置信息，Overseer 负责 collection 级别的管理操作；configset 的上传和版本也要保持一致。filterCache 是每个 replica 本地的，不会跨节点共享，所以缓存命中率会受路由和副本分布影响。调试分布式问题时，可以先用 <code>distrib=false</code> 观察单节点行为，再回到集群排查。</p>
+<p>另外，新写入的文档搜不到，不一定是解析器的问题：还要确认 hard commit、soft commit 与 transaction log 的可见性。soft commit 能让文档更快可见，hard commit 涉及持久化；副本恢复时可能依赖 tlog 回放。先分清“没解析对”和“还没可见”。</p>
+<h2>对比与选型</h2>
+</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>lucene</th>
+<th>dismax</th>
+<th>edismax</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>输入假设</td>
+<td>调用方懂查询语法</td>
+<td>用户只输入自然关键词</td>
+<td>用户输入关键词，偶尔带语法</td>
+</tr>
+<tr>
+<td>字段限定</td>
+<td>原生支持 <code>field:value</code></td>
+<td>不作为稳定契约，需实测</td>
+<td>支持，且受 <code>uf</code> 约束</td>
+</tr>
+<tr>
+<td>多字段打分</td>
+<td>需要自己写布尔组合与权重</td>
+<td><code>qf</code> 加 DisjunctionMaxQuery</td>
+<td><code>qf</code> 加 DisjunctionMaxQuery</td>
+</tr>
+<tr>
+<td>最小匹配</td>
+<td>靠 <code>q.op</code> 与布尔组合</td>
+<td><code>mm</code></td>
+<td><code>mm</code> 加语法能力</td>
+</tr>
+<tr>
+<td>权重工具</td>
+<td>字段 boost、布尔 boost</td>
+<td><code>qf</code>、<code>pf</code>、<code>bq</code>、<code>bf</code>、<code>tie</code></td>
+<td><code>qf</code>、<code>pf</code>、<code>pf2</code>、<code>pf3</code>、<code>boost</code>、<code>tie</code></td>
+</tr>
+<tr>
+<td>典型场景</td>
+<td>后台精确检索、程序化查询</td>
+<td>老系统或极简搜索框</td>
+<td>面向用户的综合搜索框</td>
+</tr>
+<tr>
+<td>主要风险</td>
+<td>语法注入、特殊字符报错</td>
+<td>复杂需求表达不了</td>
+<td>参数多，默认行为需实测</td>
+</tr>
+</tbody>
+</table>
+<p>口诀：语法用 lucene，口语用 dismax，既要口语又要字段权重用 edismax；解析器定了，还要让 qf/df 与分析链对齐。</p>
+<p>选型时先问三个问题：用户是否会输入冒号、括号、星号？是否需要多字段权重和最小匹配？过滤条件是否希望独立缓存？开放搜索框通常选 edismax，并把过滤放进 <code>fq</code>；后台精确查询选 lucene；只有在输入极简单、历史兼容要求强时才考虑 dismax。</p>
+<ul>
+<li style="list-style-type: none;">
+<ul>
+<li>不要把 <code>defType</code> 只写在前端而不看请求处理器默认值，排障时用 <code>echoParams=all</code> 确认实际生效值。</li>
+<li>过滤条件在 <code>fq</code> 里显式写 <code>{!lucene}</code>，可以避免被请求级 <code>defType</code> 意外改变解析方式。</li>
+<li><code>qf</code> 只放真正需要搜索的字段，<code>uf</code> 限制用户能指定的字段，别把内部字段暴露给开放输入。</li>
+</ul>
+</li>
+</ul>
+</p>
+<table>
+<thead>
+<tr>
+<th>症状</th>
+<th>先看什么</th>
+<th>常见原因</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Unknown query parser</td>
+<td><code>defType</code>、localParams 的 <code>type</code></td>
+<td>拼写错误，或自定义解析器未注册</td>
+<td>改成已注册的解析器名，检查 <code>solrconfig.xml</code> 中的注册配置</td>
+</tr>
+<tr>
+<td>Neither qf nor df are present</td>
+<td><code>qf</code>、<code>df</code></td>
+<td>edismax 或 dismax 缺少多字段列表</td>
+<td>补上 <code>qf</code> 或 <code>df</code>，并确认字段在 schema 中存在</td>
+</tr>
+<tr>
+<td>q 有结果，加 fq 后为 0</td>
+<td><code>debug=query</code> 的 filter 部分</td>
+<td>fq 跟随了不同的 defType、字段名错、范围格式错</td>
+<td>给 fq 显式加 <code>{!lucene}</code>，再核对字段与范围语法</td>
+</tr>
+<tr>
+<td>分数全相同</td>
+<td><code>parsedquery</code></td>
+<td>纯过滤查询、<code>q=*:*</code>、通配或范围常量打分</td>
+<td>把过滤移到 fq，主查询改用有分析的 q</td>
+</tr>
+<tr>
+<td>多词查询召回太少</td>
+<td><code>mm</code>、<code>q.op</code></td>
+<td>最小匹配过高，或默认操作符为 AND</td>
+<td>调低 mm，必要时显式设置 q.op</td>
+</tr>
+<tr>
+<td>新文档搜不到</td>
+<td>commit / softCommit、tlog、副本状态</td>
+<td>未提交、副本未同步或恢复未完成</td>
+<td>先查可见性与复制状态，不要先改解析器</td>
+</tr>
+<tr>
+<td>本地能查、集群不能</td>
+<td>schema、configset、分片健康</td>
+<td>各副本分析链或配置不一致</td>
+<td>统一 configset 与 schema，检查副本与路由</td>
+</tr>
+<tr>
+<td>含冒号或方括号的输入报错</td>
+<td>q 的原文与解析器</td>
+<td>lucene 或 edismax 把符号当作语法</td>
+<td>转义输入，或用 uf 限制字段，必要时改用 dismax</td>
+</tr>
+</tbody>
+</table>
+<p>排错口诀：先看生效参数，再看 Query 树，再看分析链，最后看集群与提交。</p>
+<h2>实战排错</h2>
+<p>先做四件事：打开 <code>debug=query</code> 看 Query 树；打开 <code>echoParams=all</code> 看实际参数；用 <code>*:*</code> 验证过滤和可见性；再逐一替换 <code>defType</code> 做对照。这样能把“解析错”“分析链错”“数据没提交”“集群不一致”分开。</p>
+<ol>
+<li>确认 <code>q</code> 是否真的进入了你以為的解析器，特别注意 localParams 的 <code>type</code> 覆盖。</li>
+<li>确认 <code>fq</code> 是否跟随了请求级 <code>defType</code>，以及字段名、范围语法是否正确。</li>
+<li>确认字段在 schema 中存在、类型正确、索引期与查询期分析链一致。</li>
+<li>确认文档已提交并对当前副本可见，再检查分片与 configset 是否一致。</li>
+</ol>
+<pre><code class="language-bash">curl -s 'http://localhost:8983/solr/demo/select' \
+  --data-urlencode 'q=solr cloud' \
+  --data-urlencode 'defType=edismax' \
+  --data-urlencode 'qf=title^2 body' \
+  --data-urlencode 'mm=2' \
+  --data-urlencode 'fq=category:book' \
+  --data-urlencode 'fl=id,title,score' \
+  --data-urlencode 'debug=query' \
+  --data-urlencode 'echoParams=all'</code></pre>
+<p>观察点：<code>responseHeader.params</code> 里能看到最终生效的 <code>defType</code>、<code>qf</code>、<code>mm</code>；<code>debug.parsedquery</code> 里能看到 BooleanQuery、DisjunctionMaxQuery 等结构；<code>score</code> 是否存在取决于主查询是否计分。</p>
+<ul>
+<li style="list-style-type: none;">
+<ul>
+<li><strong>报 Unknown query parser：</strong>检查 <code>defType</code> 拼写、localParams 的 <code>type</code>，以及自定义解析器是否在配置里注册。</li>
+<li><strong>报 Neither qf nor df are present：</strong>edismax 或 dismax 缺少字段列表，补 <code>qf</code> 或 <code>df</code>。</li>
+<li><strong>q 有结果、加 fq 后为 0：</strong>先看 <code>fq</code> 用了哪个解析器，再看字段名与范围格式，不要先怀疑索引。</li>
+</ul>
+</li>
+</ul>
+</p>
+<ul>
+<li><strong>分数全相同：</strong>可能是纯过滤查询、<code>q=*:*</code>、或通配/范围等常量打分查询。</li>
+<li><strong>多词召回太少：</strong>检查 <code>mm</code> 与 <code>q.op</code>，必要时显式设置最小匹配。</li>
+<li><strong>本地能查、集群不能：</strong>检查副本 schema、分析链与 configset 是否一致，以及分片是否健康。</li>
+</ul>
+<blockquote><p>排错顺序建议：先看参数，再看 Query 树，再看分析结果，最后才看集群和存储。跳过前两步直接改 schema，往往会把问题放大。</p></blockquote>
+<h2>易错点</h2>
+<ul>
+<li>把 <code>defType</code> 当成只作用于 <code>q</code> 的开关，忽略它也会影响未加 localParams 的 <code>fq</code>。</li>
+<li>在 lucene 查询里让用户原样输入 <code>:</code>、<code>[</code>、<code>]</code>、<code>*</code>，导致语法报错或语义漂移。</li>
+<li>以为 edismax 完全不会把用户输入当语法；开放输入仍需转义与字段白名单。</li>
+<li>把 <code>mm</code> 设得过高，导致多词查询几乎无结果；或把 <code>q.op</code> 改成 AND 后没有同步调整 <code>mm</code>。</li>
+<li>把过滤条件塞进 <code>q</code>，既影响打分又浪费 filterCache 的收益。</li>
+<li>在 <code>fq</code> 里使用高基数或每次变化的 localParams，造成缓存碎片。</li>
+<li>只改索引期分析链、不改查询期分析链，随后误判为“解析器有 bug”。</li>
+<li>把旧版本的默认解析器、默认 <code>q.op</code> 或默认 <code>mm</code> 当成所有版本通用结论。</li>
+</ul>
+<h2>再深入一点</h2>
+<p>掌握基本解析后，可以继续研究这些方向：<code>pf</code>、<code>pf2</code>、<code>pf3</code> 如何做短语加权；<code>bq</code> 与 <code>bf</code> 的区别；<code>boost</code> 是乘性还是加性；<code>tie</code> 如何影响多字段重复命中；<code>uf</code> 如何限制用户可访问字段；<code>lowercaseOperators</code> 如何改变小写 and/or 的解释。</p>
+<p>更复杂的需求可以把 localParams 当作组合工具：主查询用 edismax，某个子查询用 lucene，数值过滤用 <code>{!frange}</code>。如果内置解析器仍不够，可以按 Solr 的插件机制注册自定义 QParserPlugin，在 <code>solrconfig.xml</code> 中声明名字与实现类；但这也意味着升级、序列化和集群一致性都要额外验证。</p>
+<p>最后别忘了写入侧：查询解析只决定“怎么找”，文档能不能被找到还取决于提交策略与事务日志。遇到“刚写入就查不到”，先确认 soft commit 是否让文档可见、hard commit 是否完成、副本是否同步，再回头检查 Query 树。</p>
+<h2>一句话记住</h2>
+<p><code>q</code> 是内容，<code>defType</code> 是翻译官，localParams 是贴在单句上的翻译指令，<code>fq</code> 是不过秤的筛子；解析对了，还要让字段分析链产出同一批 term。</p>
+</p>
+<h2>延伸阅读</h2>
+</p>
+<ul>
+<li><a href="https://www.pingquan.vip/category/%e6%90%9c%e7%b4%a2%e5%bc%95%e6%93%8e/se-materials/se-fulltext/se-others/se-solr/" target="_blank" rel="noopener">站内 Solr 分类</a>，可继续查看本系列其他模块。</li>
+<li><a href="https://www.pingquan.vip" target="_blank" rel="noopener nofollow">Apache Solr 官方指南</a>，重点看 Query Parser、Local Parameters、Filter Queries 与 SolrCloud 章节。</li>
+<li><a href="https://www.pingquan.vip" target="_blank" rel="noopener nofollow">Apache Lucene 官方文档</a>，用于理解 Query、Weight、Scorer 与 DocSet 背后的检索模型。</li>
+<li>本地 <code>solr-8.5.1</code> 源码中的 <code>QueryParsing.java</code>、<code>DisMaxQParser.java</code>、<code>ExtendedDismaxQParser.java</code> 与 <code>QueryComponent.java</code>，适合对照本文的调用链阅读。</li>
+</ul>
+<p><!--wap-refs--></p>
+<ul class="ref-list">
+<li><a href="https://www.pingquan.vip" target="_blank" rel="noopener nofollow">在 solr.apache.org 查看</a></li>
+<li><a href="https://www.pingquan.vip" target="_blank" rel="noopener nofollow">在 lucene.apache.org 查看</a></li>
+</ul>
+<p><!--wap-related--></p>
+<h2>相关阅读</h2>
+<ul class="related-list">
+<li><a href="https://www.pingquan.vip/solr-highlight/" target="_blank" rel="noopener">Solr 高亮与摘要：Highlighter、fragmenter 与 encoder</a></li>
+<li><a href="https://www.pingquan.vip/solr-suggest/" target="_blank" rel="noopener">Solr 建议与拼写纠错：Suggester、SpellCheck 与 terms</a></li>
+<li><a href="https://www.pingquan.vip/solr-indexing/" target="_blank" rel="noopener">Solr 索引写入与提交：update、commit、tlog 与 segment merge</a></li>
+</ul>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/solr-query-parser/" title="Solr 查询解析" target="_blank" rel="external">https://www.pingquan.vip/solr-query-parser/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/solr/67375/">/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/solr/67375/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自
+            <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+  </div>
+</main>
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by cofess base on pure.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+</body>
+</html>
