@@ -262,7 +262,7 @@
 </tr>
 </tbody>
 </table>
-<figure class="wp-block-image"><img src="https://www.pingquan.vip/wp-content/uploads/2026/12/havenask-attribute-layout.png" alt="正排 Attribute 字段目录，展示 data、offset、data_info、slice、patch 与扩展文件" width="1800" height="1200" loading="lazy" decoding="async" style="max-width:100%;height:auto"/><figcaption>图 1：Attribute 文件族。data 存值，offset 定位，data_info 描述规模，slice 分片，patch 负责更新叠加。</figcaption></figure>
+<figure class="wp-block-image"><img src="/images/wp-uploads/2026/12/havenask-attribute-layout.png" alt="正排 Attribute 字段目录，展示 data、offset、data_info、slice、patch 与扩展文件" width="1800" height="1200" loading="lazy" decoding="async" style="max-width:100%;height:auto"/><figcaption>图 1：Attribute 文件族。data 存值，offset 定位，data_info 描述规模，slice 分片，patch 负责更新叠加。</figcaption></figure>
 <h3>1.1 data_info 与 slice</h3>
 <p><code>data_info</code> 描述的是“文件级事实”：<code>AttributeDataInfo</code> 包含 <code>uniqItemCount</code>、<code>maxItemLen</code> 和 <code>sliceCount</code> 等信息。当单个文件超过配置的 slice 阈值（默认 64MB，可配置）时，数据会被切到 <code>slice_&lt;n&gt;/</code> 中，每个 slice 内部仍按 data / offset 组织。查询时先根据 docid 和 slice 配置确定 <code>sliceIdx</code>，再进入对应 slice 定位值。</p>
 </p>
@@ -304,7 +304,7 @@
 </tr>
 </tbody>
 </table>
-<figure class="wp-block-image"><img src="https://www.pingquan.vip/wp-content/uploads/2026/12/havenask-attribute-types.png" alt="正排四种值形态与 PackAttribute 对比图" width="1800" height="1200" loading="lazy" decoding="async" style="max-width:100%;height:auto"/><figcaption>图 2：四种值形态与 PackAttribute。单值/多值决定是否有多个值，定长/变长决定是否需要 offset。</figcaption></figure>
+<figure class="wp-block-image"><img src="/images/wp-uploads/2026/12/havenask-attribute-types.png" alt="正排四种值形态与 PackAttribute 对比图" width="1800" height="1200" loading="lazy" decoding="async" style="max-width:100%;height:auto"/><figcaption>图 2：四种值形态与 PackAttribute。单值/多值决定是否有多个值，定长/变长决定是否需要 offset。</figcaption></figure>
 <h3>2.1 单值定长</h3>
 <p>单值定长字段的 <code>data</code> 是按记录连续排列的字节数组。给定 docid，直接按 <code>docid × recordSize</code> 得到槽位，几乎不需要额外索引。它常用于 int、float、date 等固定宽度字段；某些类型还会经过压缩或转换器处理。</p>
 <h3>2.2 单值变长与多值变长</h3>
@@ -335,7 +335,7 @@
 <li><strong>叠加更新</strong>：若字段可更新，读取 <code>update_info</code> 与 patch，按 docid 覆盖或追加。</li>
 <li><strong>返回值</strong>：得到单值或多值字段结果，供排序、过滤或展示。</li>
 </ol>
-<figure class="wp-block-image"><img src="https://www.pingquan.vip/wp-content/uploads/2026/12/havenask-attribute-query-flow.png" alt="正排查询链路图：docid → slice/offset → data → decode → patch → 字段值" width="1800" height="1180" loading="lazy" decoding="async" style="max-width:100%;height:auto"/><figcaption>图 3：正排查询路径。先用 docid 定位 slice 和字节区段，再解码并叠加 patch；不同形态只在定位公式上分叉。</figcaption></figure>
+<figure class="wp-block-image"><img src="/images/wp-uploads/2026/12/havenask-attribute-query-flow.png" alt="正排查询链路图：docid → slice/offset → data → decode → patch → 字段值" width="1800" height="1180" loading="lazy" decoding="async" style="max-width:100%;height:auto"/><figcaption>图 3：正排查询路径。先用 docid 定位 slice 和字节区段，再解码并叠加 patch；不同形态只在定位公式上分叉。</figcaption></figure>
 <h3>4.1 定长与变长的分叉</h3>
 <p>定长字段走“乘法定位”，没有逐 doc offset 的额外随机读；变长和多值字段则要走 <code>offset[docid]</code>，再进入 data 区段。多值读取还要按值的数量/长度逐项解出。PackAttribute 的优化点在“一次读多个字段”，而不是改变单字段的定位逻辑。</p>
 <h2>五、速查：不同正排形态怎么读</h2>

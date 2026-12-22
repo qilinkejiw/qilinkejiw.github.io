@@ -261,7 +261,7 @@
 </tbody>
 </table>
 <p>源码中的倒排类型包括 <code>text</code>、<code>string</code>、<code>number</code>、<code>expack</code>、<code>pack</code>、<code>date</code>、<code>range</code>、<code>bitmap</code>、<code>spatial</code>、<code>adaptive_bitmap</code>、<code>dynamic</code> 等。它们共享字段目录约定，但具体文件会按类型选择，例如 bitmap 字段走 <code>bitmap_*</code>，range/date 可能带 <code>range_info</code>。</p>
-<figure class="wp-block-image"><img src="https://www.pingquan.vip/wp-content/uploads/2026/12/havenask-inverted-overview.png" alt="倒排字段目录与文件关系，展示 dictionary、posting、bitmap 及 range_info 的分工" width="1800" height="1200" loading="lazy" decoding="async" style="max-width:100%;height:auto"/><figcaption>图 1：倒排字段目录总览。dictionary 负责找词项，posting 负责取 docid/pos，bitmap 是另一条集合访问路径。</figcaption></figure>
+<figure class="wp-block-image"><img src="/images/wp-uploads/2026/12/havenask-inverted-overview.png" alt="倒排字段目录与文件关系，展示 dictionary、posting、bitmap 及 range_info 的分工" width="1800" height="1200" loading="lazy" decoding="async" style="max-width:100%;height:auto"/><figcaption>图 1：倒排字段目录总览。dictionary 负责找词项，posting 负责取 docid/pos，bitmap 是另一条集合访问路径。</figcaption></figure>
 <h2>二、四个核心结构</h2>
 </p>
 <h3>2.1 TermMeta：词典项里保存的词项摘要</h3>
@@ -281,7 +281,7 @@
 <h3>2.4 PostingFormat 与 Bitmap</h3>
 </p>
 <p><code>PostingFormat</code> 是 <code>DocListFormat</code> 与 <code>PositionListFormat</code> 的组合：前者先给出 docid 集合，后者按需补充位置。对 bitmap 索引，则走另一条路径：<code>bitmap_dictionary → bitmap_posting → bitmap_posting_expand</code>，用 256 个 doc 为一个位图块（<code>MAX_DOC_PER_BITMAP_BLOCK = 256</code>），适合集合求交、过滤等批量操作。</p>
-<figure class="wp-block-image"><img src="https://www.pingquan.vip/wp-content/uploads/2026/12/havenask-doclist-position-list.png" alt="DocList、PositionList、SkipList、DictInline 与 Bitmap 的结构关系" width="1800" height="1200" loading="lazy" decoding="async" style="max-width:100%;height:auto"/><figcaption>图 2：DocList 给 docid/tf，PositionList 给 pos/posPayload；skip list、DictInline 和 bitmap 是不同场景下的加速结构。</figcaption></figure>
+<figure class="wp-block-image"><img src="/images/wp-uploads/2026/12/havenask-doclist-position-list.png" alt="DocList、PositionList、SkipList、DictInline 与 Bitmap 的结构关系" width="1800" height="1200" loading="lazy" decoding="async" style="max-width:100%;height:auto"/><figcaption>图 2：DocList 给 docid/tf，PositionList 给 pos/posPayload；skip list、DictInline 和 bitmap 是不同场景下的加速结构。</figcaption></figure>
 <h2>三、结构之间如何关联</h2>
 </p>
 <table>
@@ -337,7 +337,7 @@
 <li><strong>按需读 PositionList</strong>：只有短语、邻近、高亮、section 等算子才继续用 docid + tf 定位位置链，解出 pos / posPayload。</li>
 <li><strong>映射与归并</strong>：把 segment 内 local docid 映射成 global docid，跨 segment 合并，再按 <code>deletionmap</code> 过滤。</li>
 </ol>
-<figure class="wp-block-image"><img src="https://www.pingquan.vip/wp-content/uploads/2026/12/havenask-inverted-query-flow.png" alt="倒排查询链路图：term → dictionary → TermMeta → DocList → PositionList → docid/pos" width="1800" height="1180" loading="lazy" decoding="async" style="max-width:100%;height:auto"/><figcaption>图 3：倒排查询主链。docid 是主结果，pos 是按需读取的结果；skip list 和 DictInline 分别加速块跳转与短列表读取。</figcaption></figure>
+<figure class="wp-block-image"><img src="/images/wp-uploads/2026/12/havenask-inverted-query-flow.png" alt="倒排查询链路图：term → dictionary → TermMeta → DocList → PositionList → docid/pos" width="1800" height="1180" loading="lazy" decoding="async" style="max-width:100%;height:auto"/><figcaption>图 3：倒排查询主链。docid 是主结果，pos 是按需读取的结果；skip list 和 DictInline 分别加速块跳转与短列表读取。</figcaption></figure>
 <h3>4.1 为什么查询不一定读位置</h3>
 </p>
 <p>布尔查询、过滤和只按词频打分的场景，只需要 docid、tf 和少量 payload。此时读取 PositionList 会增加随机读和解析成本。Havenask 把位置列表作为 posting 中的独立部分，正是为了让“要 docid”的查询和“要 docid + pos”的查询走不同代价的路径。</p>
