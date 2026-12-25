@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>YaCy抓取能力 | 麒麟科技</title>
+  <meta name="description" content="YaCy peer 网络、DHT、端口与防火墙、资源规划与常见故障。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="YaCy抓取能力">
+  <meta property="og:url" content="https://www.pingquan.vip/yacy-distributed-ops/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="YaCy peer 网络、DHT、端口与防火墙、资源规划与常见故障。">
+  <meta property="og:locale" content="zh_CN">
+  <link rel="canonical" href="https://www.pingquan.vip/yacy-distributed-ops/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+    }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; flex: 1; margin: 0 0 14px; color: #5d6b67;
+      font-size: 13px; line-height: 1.8;
+    }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283; margin-right: 10px;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    @media (max-width: 640px) {
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+</head>
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+<li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+            <i class="icon icon-book-fill"></i>
+            <span class="menu-title">书单</span>
+          </a>
+          <ul class="menu-sub">
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96%e4%b8%93%e6%a0%8f/" target="_blank" rel="noopener">C 性能优化专栏</a></li>
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e8%bf%9b%e9%98%b6/" target="_blank" rel="noopener">C 进阶</a></li>
+          </ul>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">一木科技</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://mp.weixin.qq.com/mp/appmsgalbum?__biz=MzcwNzMxNDk5Mg==&action=getalbum&album_id=4516791809070432262&subscene=159&subscene=&scenenote=https%3A%2F%2Fmp.weixin.qq.com%2Fs%2F5UMcNX_tC-quE5JNBH94Og&mid=2247486822&idx=1&nolastread=1#wechat_redirect" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">微信公众号</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.toutiao.com/c/user/token/MS4wLjABAAAAcxnqNcwjZxuiARJFykbwjOuPpo6f-gEQ76068BByWEg/?source=tuwen_detail&entrance_gid=7716784313689244223&log_from=453246a2865c88_1796788849948" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">今日头条</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.zhihu.com/people/yong8502-18" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">知乎</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://blog.csdn.net/yong8502?spm=1000.2115.3001.10640" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">CSDN</span></a></li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-187737" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/yacy-distributed-ops/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">YaCy抓取能力</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/yacy-distributed-ops/" target="_blank">
+            <time datetime="2015-12-24T09:00:00" itemprop="datePublished">2015-12-24</time>
+          </a>
+        </span>
+        <span class="article-category"><i class="icon icon-folder"></i> <a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E5%85%B6%E4%BB%96%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">其他搜索引擎</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><a class="article-tag-link-link" href="https://www.pingquan.vip/tag/dht/" rel="tag" target="_blank">DHT</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/p2p/" rel="tag" target="_blank">P2P</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/yacy/" rel="tag" target="_blank">YaCy</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e5%2588%2586%25e5%25b8%2583%25e5%25bc%258f%25e9%2583%25a8%25e7%25bd%25b2/" rel="tag" target="_blank">分布式部署</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e8%25bf%2590%25e7%25bb%25b4/" rel="tag" target="_blank">运维</a> </span>
+        <span class="post-comment"><i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/yacy-distributed-ops/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自
+        <a href="https://www.pingquan.vip/yacy-distributed-ops/" target="_blank" rel="noopener">www.pingquan.vip</a>，
+        动态图已本地化为 GIF，其余链接与图片指向源站。
+        <a href="https://www.pingquan.vip/yacy-distributed-ops/" target="_blank" rel="noopener">查看原文</a>
+      </div>
+      <p class="wp-block-paragraph">一句话前置结论：YaCy 本身是分布式 P2P 搜索引擎，<strong>原生没有内置通用验证码求解器、指纹模拟、自动 JS 反爬绕过模块</strong>；它的抓取能力偏 “合规公开网页”，反爬是靠速率、代理、robots、过滤、Grid 版 headless 加载等手段缓解，不是专门的对抗爬虫。</p>
+<figure class="wp-block-image size-full"><img loading="lazy" decoding="async" width="2848" height="1600" src="https://www.pingquan.vip/wp-content/uploads/2015/12/YaCy抓取能力详解.png" alt="" class="wp-image-233695"/></figure>
+<h2 class="wp-block-heading">一、抓取能力</h2>
+<h3 class="wp-block-heading">1. 基础抓取模型</h3>
+<ul class="wp-block-list">
+<li>种子 URL 驱动：支持单种子、站点地图、文件导入；可以限定抓取深度、域名范围、路径范围，也可以无限深度遍历可链接网页<a href="https://www.pingquan.vip" target="_blank" rel="noopener">YaCy</a>。</li>
+<li>链路：发现 URL → 排重 / 过滤 → 下载 → 解析提取正文、元数据、链接 → 新 URL 入队列；支持定时重爬（recrawl），但不会自动全局刷新所有页面<a href="https://www.pingquan.vip" target="_blank" rel="noopener">YaCy</a>。</li>
+<li>协议与内容：HTTP/HTTPS（支持 SNI 配置）、FTP；可配置最大文件大小、超时；区分文本 / 媒体超时；自带大量文档解析器（HTML、文本、部分富文档）；默认面向公开可索引内容。</li>
+<li>两种模式：独立本地爬虫（私有内网 / 站点搜索）；P2P 分布式协同抓取，节点可以把索引分片通过 DHT 共享给其他 peer；还有历史上的代理抓取模式（proxy scraping，现在不推荐，因为 cookie、登录态页面会被自动排除）<a href="https://www.pingquan.vip" target="_blank" rel="noopener">Searchlab &#8230;</a>。</li>
+<li>Grid 增强版（YaCy Grid）：拆成微服务，包含独立 loader（headless browser）、crawler、parser、indexer，支持 WARC 归档，专门处理动态 JS 渲染页面，是它处理现代网页的主要升级路径<a href="https://www.pingquan.vip" target="_blank" rel="noopener">YaCy</a>。</li>
+</ul>
+<h3 class="wp-block-heading">2. 控制能力</h3>
+<ul class="wp-block-list">
+<li>并发、连接数、超时、延迟可配置；有主机级限速、队列隔离，避免对单站点暴力请求。</li>
+<li>两套过滤器：抓取过滤器（决定要不要去请求）、文档过滤器（下载后要不要索引），Java 正则过滤 URL 路径、后缀、IP 范围。</li>
+<li>遵守 <code>robots.txt</code>、<code>X-Robots-Tag</code>、页面内 robots meta；同时可以关闭该规则做自定义抓取。</li>
+<li>去重：基于 URL 排重，避免重复抓取；索引后可以单独删除匹配 URL 的文档。</li>
+<li>存储：传统版内置 Solr；Grid 版可推送到 Elasticsearch；RWI（反向词索引）用于 P2P 分发；缓存、WARC 保存原始页面。</li>
+</ul>
+<h2 class="wp-block-heading">二、抓取架构</h2>
+<p class="wp-block-paragraph">分两个版本理解：传统单体 YaCy、YaCy Grid 微服务架构。</p>
+<h3 class="wp-block-heading">传统单体 YaCy（yacy_search_server）</h3>
+<p class="wp-block-paragraph">主要组件：</p>
+<ol class="wp-block-list">
+<li><strong>Crawler Scheduler / Stack</strong>：URL 队列、去重、深度、范围、优先级控制；维护待抓取栈，按策略分发任务。</li>
+<li><strong>HTTP Downloader</strong>：基础 HTTP 客户端，处理重定向、TLS、代理、headers、超时；普通版本不自带浏览器渲染，拿到原始 HTML。</li>
+<li><strong>Parser 文档解析模块</strong>：解析 HTML、抽取文本、title、meta、外链；计算引用 / 链接结构（Citation Reference），用于排名；输出文档字段给索引。</li>
+<li><strong>Indexer（RWI + Solr）</strong>：生成反向词索引 RWI，本地 Solr 存储完整文档；RWI 分片通过 DHT 分发到其他 peer，实现分布式搜索。</li>
+<li><strong>Peer / P2P DHT 网络</strong>：节点分为 virgin /junior/senior /principal；senior 节点可被其他节点访问，承载分布式索引分片；搜索时并行询问多个 peer 汇总结果。</li>
+<li><strong>Web Admin &amp; Search Servlet</strong>：管理界面、爬虫监控、配置、搜索入口；内置 HTTP 代理（scraping proxy），历史上用来 “边浏览边索引”，现在受限很多。</li>
+</ol>
+<p class="wp-block-paragraph">流程：种子入栈 → 调度取出 URL → 校验 robots、过滤规则 → 下载器拉取 → 解析 → 提取新链接回栈 → 文档送入索引 → RWI 分片异步分发到 DHT。</p>
+<h3 class="wp-block-heading">YaCy Grid 面向规模化、动态网页</h3>
+<p class="wp-block-paragraph">这是工程化拆分版本，适合企业内网、批量动态页面：</p>
+<ul class="wp-block-list">
+<li><strong>MCP（Master Connect Program）</strong>：编排中心，对接消息队列、存储、监控。</li>
+<li><strong>crawler 服务</strong>：负责 URL 发现、队列、过滤、任务分发，生成 WARC 任务。</li>
+<li><strong>loader 服务</strong>：可以是普通 HTTP loader 或 headless browser，用来加载 JS 渲染页面，输出 WARC 归档。</li>
+<li><strong>parser 服务</strong>：WARC → JSON，提取文本、元数据、图结构。</li>
+<li><strong>indexer 服务</strong>：推送至 Elasticsearch。</li>
+<li>消息队列（RabbitMQ）解耦任务流，FTP 共享 WARC 资产，支持 Docker / K8s 扩缩容。</li>
+</ul>
+<h2 class="wp-block-heading">三、验证码、防爬处理：原生边界 + 可行方案</h2>
+<p class="wp-block-paragraph">重点：<strong>原生 YaCy 没有 “验证码自动识别模块”，也没有开箱即用的反指纹对抗模块</strong>。</p>
+<h3 class="wp-block-heading">1. 原生自带的缓解手段</h3>
+<ul class="wp-block-list">
+<li><code>robots.txt</code> 尊重：这是最基础的合规避让，很多站点直接通过 robots 拦截 yacy bot。</li>
+<li>可配置的 User-Agent：默认标识为 yacybot，网站很容易识别；用户可以修改 UA，但普通版本只是改 header，没有指纹轮换、TLS 指纹、canvas 指纹模拟。</li>
+<li>代理支持：全局 HTTP 代理配置，适合换出口 IP；但不是代理池自动轮换。</li>
+<li>限速、并发、超时：降低短时间高频请求触发风控的概率。</li>
+<li>隐私保护策略：代理抓取模式默认跳过 cookie、Authorization、POST 参数页面，目的是避免索引私人内容，同时也等于自动放弃登录态、验证码后页面。</li>
+<li>Grid 的 headless loader：解决 JS 渲染带来的 “页面是空” 问题，不等于绕过验证码；只是能拿到浏览器渲染后的页面内容，如果页面弹出验证码，headless 依然会拿到挑战页。</li>
+</ul>
+<h3 class="wp-block-heading">2. 验证码：原生如何表现、如何补全</h3>
+<p class="wp-block-paragraph">原生行为：</p>
+<ul class="wp-block-list">
+<li>如果页面返回验证码页面（图片、reCAPTCHA、JS 挑战），普通下载器拿到的是挑战 HTML，解析不到目标内容；Grid headless 会看到渲染后的挑战页面，但没有自动提交、识别、回调逻辑。</li>
+<li>没有内置打码平台、人工验证回调、自动重试验证流程。</li>
+</ul>
+<p class="wp-block-paragraph">工程上的补全路径（不属于 YaCy 内置）：</p>
+<ul class="wp-block-list">
+<li>前置代理 / 中间层：在 YaCy 前面放一个代理服务，负责识别挑战页、调用打码服务、维护 cookie/session，再把通过验证后的页面返回给 YaCy。</li>
+<li>自定义 loader 插件：Grid 的 loader 是独立服务，可以改造 headless 流程，接入自动化验证、人工验证队列。</li>
+<li>人工前置登录：在浏览器完成验证，导出 cookie 池，再供给外部代理 /loader 复用；但会话过期后依然会被拦截。</li>
+</ul>
+<h3 class="wp-block-heading">3. 其他反爬场景的局限与对策</h3>
+<ul class="wp-block-list">
+<li>IP 封禁：YaCy 本身不做 IP 轮换；需要外部代理池、多 peer 分布式出口。</li>
+<li>指纹检测（TLS、WebGL、canvas、行为时序）：原生没有行为模拟；Grid headless 可以通过外部工具（puppeteer/playwright 类）做指纹规避，再接入 loader。</li>
+<li>动态 JS 渲染：普通 YaCy 直接失败；Grid headless loader 是官方推荐路径。</li>
+<li>登录态、cookie 会话：原生代理抓取会主动排除这类页面；正式内网场景一般用独立认证前置代理，而不是依赖 YaCy 自带能力。</li>
+</ul>
+<h3 class="wp-block-heading">4. 对比边界</h3>
+<ul class="wp-block-list">
+<li>它和 Nutch 更像：以 “公开可索引网页” 为目标，优先合规、可归档、可分布式索引；不是高对抗爬虫。</li>
+<li>如果目标是大量反爬站点、验证码站点，通常的架构是：代理 / 反爬层（指纹、代理池、打码）→ YaCy（Grid 优先）→ 解析 + 索引。</li>
+</ul>
+<h2 class="wp-block-heading">四、总结</h2>
+<ul class="wp-block-list">
+<li>抓取能力：种子驱动、深度 / 范围过滤、robots 合规、可限速、支持 P2P 协同；Grid 版增加 headless 动态加载、WARC 归档、微服务流水线。</li>
+<li>抓取架构：单体版是调度栈 + 下载 + 解析 + Solr + DHT；Grid 拆成 MCP + 队列 + loader + parser + ES，更适合规模化。</li>
+<li>验证码与防爬：原生没有自动求解、高级指纹对抗模块；靠速率、代理、robots、headless 缓解；真正的验证码 / 强反爬需要外部中间层或改造 loader。</li>
+</ul>
+<p class="wp-block-paragraph">
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/yacy-distributed-ops/" title="YaCy抓取能力" target="_blank" rel="external">https://www.pingquan.vip/yacy-distributed-ops/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E5%85%B6%E4%BB%96%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/187737/">/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E5%85%B6%E4%BB%96%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/187737/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自
+            <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+  </div>
+</main>
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by cofess base on pure.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+</body>
+</html>

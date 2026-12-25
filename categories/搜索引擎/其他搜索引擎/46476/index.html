@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenSearch实战 | 麒麟科技</title>
+  <meta name="description" content="本文走一遍最小路径：启动单节点、确认健康、创建索引、写入文档、查询文档。环境差异主要来自安全插件和网络，注意提前处理。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="OpenSearch实战">
+  <meta property="og:url" content="https://www.pingquan.vip/opensearch-quickstart/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="本文走一遍最小路径：启动单节点、确认健康、创建索引、写入文档、查询文档。环境差异主要来自安全插件和网络，注意提前处理。">
+  <meta property="og:locale" content="zh_CN">
+  <link rel="canonical" href="https://www.pingquan.vip/opensearch-quickstart/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+    }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; flex: 1; margin: 0 0 14px; color: #5d6b67;
+      font-size: 13px; line-height: 1.8;
+    }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283; margin-right: 10px;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    @media (max-width: 640px) {
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+</head>
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+<li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+            <i class="icon icon-book-fill"></i>
+            <span class="menu-title">书单</span>
+          </a>
+          <ul class="menu-sub">
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96%e4%b8%93%e6%a0%8f/" target="_blank" rel="noopener">C 性能优化专栏</a></li>
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e8%bf%9b%e9%98%b6/" target="_blank" rel="noopener">C 进阶</a></li>
+          </ul>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">一木科技</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://mp.weixin.qq.com/mp/appmsgalbum?__biz=MzcwNzMxNDk5Mg==&action=getalbum&album_id=4516791809070432262&subscene=159&subscene=&scenenote=https%3A%2F%2Fmp.weixin.qq.com%2Fs%2F5UMcNX_tC-quE5JNBH94Og&mid=2247486822&idx=1&nolastread=1#wechat_redirect" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">微信公众号</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.toutiao.com/c/user/token/MS4wLjABAAAAcxnqNcwjZxuiARJFykbwjOuPpo6f-gEQ76068BByWEg/?source=tuwen_detail&entrance_gid=7716784313689244223&log_from=453246a2865c88_1796788849948" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">今日头条</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.zhihu.com/people/yong8502-18" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">知乎</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://blog.csdn.net/yong8502?spm=1000.2115.3001.10640" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">CSDN</span></a></li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-46476" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/opensearch-quickstart/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">OpenSearch实战</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/opensearch-quickstart/" target="_blank">
+            <time datetime="2021-02-20T09:00:00" itemprop="datePublished">2021-02-20</time>
+          </a>
+        </span>
+        <span class="article-category"><i class="icon icon-folder"></i> <a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E5%85%B6%E4%BB%96%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">其他搜索引擎</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><a class="article-tag-link-link" href="https://www.pingquan.vip/tag/elasticsearch/" rel="tag" target="_blank">Elasticsearch</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/opensearch/" rel="tag" target="_blank">OpenSearch</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e5%2585%25a8%25e6%2596%2587%25e6%25a3%2580%25e7%25b4%25a2/" rel="tag" target="_blank">全文检索</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e5%2590%2591%25e9%2587%258f%25e6%25a3%2580%25e7%25b4%25a2/" rel="tag" target="_blank">向量检索</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e9%259b%2586%25e7%25be%25a4%25e8%25bf%2590%25e7%25bb%25b4/" rel="tag" target="_blank">集群运维</a> </span>
+        <span class="post-comment"><i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/opensearch-quickstart/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自
+        <a href="https://www.pingquan.vip/opensearch-quickstart/" target="_blank" rel="noopener">www.pingquan.vip</a>，
+        动态图已本地化为 GIF，其余链接与图片指向源站。
+        <a href="https://www.pingquan.vip/opensearch-quickstart/" target="_blank" rel="noopener">查看原文</a>
+      </div>
+      <p class="wp-block-paragraph">源码编译 + 单机部署 + 分布式集群 + 索引检索示例</p>
+<figure class="wp-block-image size-large"><img loading="lazy" decoding="async" width="1024" height="542" src="https://www.pingquan.vip/wp-content/uploads/2021/02/OpenSearch实战部署与使用-1024x542.png" alt="" class="wp-image-233650" srcset="https://www.pingquan.vip/wp-content/uploads/2021/02/OpenSearch实战部署与使用-1024x542.png 1024w, https://www.pingquan.vip/wp-content/uploads/2021/02/OpenSearch实战部署与使用-300x159.png 300w, https://www.pingquan.vip/wp-content/uploads/2021/02/OpenSearch实战部署与使用-766x406.png 766w, https://www.pingquan.vip/wp-content/uploads/2021/02/OpenSearch实战部署与使用-1536x814.png 1536w, https://www.pingquan.vip/wp-content/uploads/2021/02/OpenSearch实战部署与使用-scaled.png 2048w, https://www.pingquan.vip/wp-content/uploads/2021/02/OpenSearch实战部署与使用-598x317.png 598w" sizes="auto, (max-width: 1024px) 100vw, 1024px" /></figure>
+<h2 class="wp-block-heading">一、前置环境准备</h2>
+<h3 class="wp-block-heading">1.1 系统内核与资源限制（必做）</h3>
+<p class="wp-block-paragraph">OpenSearch 依赖 mmap、文件句柄，不配置极易启动失败：</p>
+<pre class="wp-block-code"><code># 内核参数
+sysctl -w vm.max_map_count=262144
+# 永久写入 /etc/sysctl.conf
+echo "vm.max_map_count=262144" &gt;&gt; /etc/sysctl.conf
+sysctl -p
+
+# 打开文件句柄、内存锁限制（/etc/security/limits.conf）
+opensearch soft nofile 65535
+opensearch hard nofile 65535
+opensearch soft memlock unlimited
+opensearch hard memlock unlimited
+</code></pre>
+<p class="wp-block-paragraph">关闭 swap：<code>swapoff -a</code>，生产建议永久关闭 swap。</p>
+<h3 class="wp-block-heading">1.2 JDK 版本</h3>
+<p class="wp-block-paragraph">OpenSearch 不同版本要求不同：2.x 推荐 JDK 17；3.x 推荐 JDK 21；源码编译时 JAVA_HOME 必须指向支持版本，官方推荐 Temurin（Adoptium）。</p>
+<pre class="wp-block-code"><code># 校验
+java -version
+echo $JAVA_HOME
+</code></pre>
+<p class="wp-block-paragraph">同时安装 git、curl、cmake、python 等编译依赖。</p>
+<h3 class="wp-block-heading">1.3 用户准备</h3>
+<p class="wp-block-paragraph">不要用 root 运行 OpenSearch：</p>
+<pre class="wp-block-code"><code>useradd opensearch
+chown -R opensearch:opensearch /data/opensearch
+</code></pre>
+<h2 class="wp-block-heading">二、源码编译 OpenSearch</h2>
+<h3 class="wp-block-heading">2.1 拉取源码</h3>
+<pre class="wp-block-code"><code>git clone https://github.com/opensearch-project/OpenSearch.git
+cd OpenSearch
+# 切换到稳定版本 tag，示例 2.17.0
+git checkout 2.17.0
+</code></pre>
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph">网络慢可以使用国内镜像 fork。</p>
+</blockquote>
+<h3 class="wp-block-heading">2.2 编译选项说明</h3>
+<p class="wp-block-paragraph">OpenSearch 使用 Gradle 构建，自带 gradle wrapper，不需要本地预先装 Gradle。</p>
+<ul class="wp-block-list">
+<li><code>./gradlew run</code>：直接源码运行，适合调试；</li>
+<li><code>./gradlew assemble</code>：编译产物，生成 tar 包；</li>
+<li><code>./gradlew clean assemble -Dbuild.snapshot=false</code>：打出正式发布版，不打快照；</li>
+<li>完整打包（含插件）需要配套 opensearch-build 项目，普通学习只编译核心即可<a href="https://www.pingquan.vip" target="_blank" rel="noopener">GitHub</a>。</li>
+</ul>
+<h3 class="wp-block-heading">2.3 执行编译</h3>
+<pre class="wp-block-code"><code># 清理 + 编译，跳过 heavy 测试（测试非常耗时长）
+./gradlew clean assemble -x test -x check
+</code></pre>
+<p class="wp-block-paragraph">编译成功后，产物路径： <code>distribution/archives/tar/build/install/opensearch-xxx</code></p>
+<p class="wp-block-paragraph">可以直接把这个目录拷贝出来，作为后续单机 / 集群部署包；也可以使用官方预先发布好的 tar 包（生产优先官方包，编译仅用于源码研究）。</p>
+<h3 class="wp-block-heading">2.4 源码直接运行（调试用）</h3>
+<pre class="wp-block-code"><code>./gradlew run
+</code></pre>
+<p class="wp-block-paragraph">日志输出中看到 <code>started</code> 即启动成功，访问 <code>http://localhost:9200</code>。</p>
+<h2 class="wp-block-heading">三、单机部署（两种方式：编译产物 / 官方包）</h2>
+<p class="wp-block-paragraph">下面以编译出来的 <code>opensearch-2.17.0</code> 为例。</p>
+<h3 class="wp-block-heading">3.1 目录结构</h3>
+<pre class="wp-block-code"><code>opensearch-2.17.0
+├── bin/        # 启动脚本、插件工具
+├── config/     # opensearch.yml、jvm.options、security 配置
+├── data/       # 索引数据目录
+├── logs/       # 日志
+├── plugins/
+└── modules/
+</code></pre>
+<h3 class="wp-block-heading">3.2 修改配置文件 config/opensearch.yml</h3>
+<p class="wp-block-paragraph">单机最简配置（开发测试）：</p>
+<pre class="wp-block-code"><code>cluster.name: opensearch-single
+node.name: node-1
+# 绑定地址，本地测试用 127.0.0.1；对外访问改成 0.0.0.0
+network.host: 127.0.0.1
+http.port: 9200
+# 单节点模式，跳过集群发现
+discovery.type: single-node
+# 安全插件（测试可关闭，生产不要关闭）
+# plugins.security.disabled: true
+</code></pre>
+<h3 class="wp-block-heading">3.3 JVM 内存配置 config/jvm.options</h3>
+<p class="wp-block-paragraph">根据机器内存调整，Xms 和 Xmx 保持一致，不要超过物理内存一半：</p>
+<pre class="wp-block-code"><code>-Xms1g
+-Xmx1g
+</code></pre>
+<h3 class="wp-block-heading">3.4 启动、验证</h3>
+<pre class="wp-block-code"><code># 切换用户
+su - opensearch
+cd /path/to/opensearch-2.17.0
+./bin/opensearch -d
+</code></pre>
+<ul class="wp-block-list">
+<li><code>-d</code> 后台守护；不加则前台运行，方便看日志。</li>
+<li>查看日志：<code>tail -f logs/opensearch-single.log</code></li>
+</ul>
+<p class="wp-block-paragraph">验证（默认安全插件开启，账号密码默认 admin /admin，新版本要求初始化强密码）：</p>
+<pre class="wp-block-code"><code>curl -ku admin:admin https://localhost:9200
+</code></pre>
+<p class="wp-block-paragraph">返回集群版本、name 等 JSON 代表单机正常。</p>
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph">如果关闭安全插件：<code>http://localhost:9200</code>，无需 https、账号密码。</p>
+</blockquote>
+<h2 class="wp-block-heading">四、分布式集群部署（3 节点示例）</h2>
+<p class="wp-block-paragraph">集群角色规划：</p>
+<ul class="wp-block-list">
+<li>node-1：cluster-manager + 数据节点</li>
+<li>node-2：cluster-manager 候选 + 数据节点</li>
+<li>node-3：数据节点</li>
+<li>集群名称必须一致；<code>discovery.seed_hosts</code> 填写种子节点列表；<code>cluster.initial_cluster_manager_nodes</code> 为首次启动选主列表；后续扩缩容不再修改这个初始列表<a href="https://www.pingquan.vip" target="_blank" rel="noopener">OpenSearch</a>。</li>
+</ul>
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph">三台机器 IP：192.168.1.10、192.168.1.11、192.168.1.12；包相同，分别解压到三台机器。</p>
+</blockquote>
+<h3 class="wp-block-heading">4.1 节点 1（node-1）opensearch.yml</h3>
+<pre class="wp-block-code"><code>cluster.name: opensearch-cluster
+node.name: node-1
+network.host: 192.168.1.10
+http.port: 9200
+# 允许成为管理节点 + 数据节点
+node.roles: &#91;cluster_manager, data]
+# 种子主机列表
+discovery.seed_hosts: &#91;"192.168.1.10","192.168.1.11","192.168.1.12"]
+# 首次集群初始化的管理节点候选
+cluster.initial_cluster_manager_nodes: &#91;"node-1","node-2"]
+</code></pre>
+<h3 class="wp-block-heading">4.2 节点 2（node-2）opensearch.yml</h3>
+<pre class="wp-block-code"><code>cluster.name: opensearch-cluster
+node.name: node-2
+network.host: 192.168.1.11
+http.port: 9200
+node.roles: &#91;cluster_manager, data]
+discovery.seed_hosts: &#91;"192.168.1.10","192.168.1.11","192.168.1.12"]
+cluster.initial_cluster_manager_nodes: &#91;"node-1","node-2"]
+</code></pre>
+<h3 class="wp-block-heading">4.3 节点 3（node-3）opensearch.yml</h3>
+<pre class="wp-block-code"><code>cluster.name: opensearch-cluster
+node.name: node-3
+network.host: 192.168.1.12
+http.port: 9200
+node.roles: &#91;data]
+discovery.seed_hosts: &#91;"192.168.1.10","192.168.1.11","192.168.1.12"]
+</code></pre>
+<h3 class="wp-block-heading">4.4 安全初始化（集群首次启动）</h3>
+<p class="wp-block-paragraph">安全插件开启时，集群第一次启动需要初始化安全配置，或者预先运行 <code>securityadmin.sh</code> 同步证书、用户；测试环境可临时关闭安全插件（仅内网测试）：</p>
+<pre class="wp-block-code"><code>plugins.security.disabled: true
+</code></pre>
+<h3 class="wp-block-heading">4.5 依次启动所有节点</h3>
+<p class="wp-block-paragraph">按顺序启动，优先启动候选管理节点：</p>
+<pre class="wp-block-code"><code># 每台机器执行
+su - opensearch
+./bin/opensearch -d
+</code></pre>
+<h3 class="wp-block-heading">4.6 集群健康检查</h3>
+<pre class="wp-block-code"><code>curl -ku admin:admin https://192.168.1.10:9200/_cluster/health?pretty
+</code></pre>
+<p class="wp-block-paragraph">status：<code>green</code> 正常；<code>yellow</code> 分片存在、副本未分配；<code>red</code> 有分片丢失。 查看集群节点列表：</p>
+<pre class="wp-block-code"><code>curl -ku admin:admin https://192.168.1.10:9200/_cat/nodes?v
+</code></pre>
+<h2 class="wp-block-heading">五、索引构建、文档写入、检索实战示例</h2>
+<p class="wp-block-paragraph">下面示例统一使用安全插件开启的方式；关闭安全插件时把 <code>https://</code> 改成 <code>http://</code>、去掉 <code>-ku admin:admin</code>。</p>
+<h3 class="wp-block-heading">示例 1：创建索引，指定分片、副本、mapping</h3>
+<p class="wp-block-paragraph">创建 <code>book</code> 索引，2 主分片、1 副本，字段类型定义：</p>
+<pre class="wp-block-code"><code>curl -X PUT "https://localhost:9200/book?pretty" -ku admin:admin -H "Content-Type: application/json" -d '
+{
+  "settings": {
+    "number_of_shards": 2,
+    "number_of_replicas": 1
+  },
+  "mappings": {
+    "properties": {
+      "title": {"type": "text", "analyzer": "standard"},
+      "author": {"type": "keyword"},
+      "price": {"type": "double"},
+      "publish_date": {"type": "date"}
+    }
+  }
+}
+'
+</code></pre>
+<p class="wp-block-paragraph">返回 <code>acknowledged: true</code> 代表索引创建成功。</p>
+<h3 class="wp-block-heading">示例 2：单条文档写入</h3>
+<pre class="wp-block-code"><code>curl -X POST "https://localhost:9200/book/_doc/1?pretty" -ku admin:admin -H "Content-Type: application/json" -d '
+{
+  "title": "OpenSearch 实战指南",
+  "author": "search-dev",
+  "price": 79.0,
+  "publish_date": "2026-12-01"
+}
+'
+</code></pre>
+<p class="wp-block-paragraph">不写 <code>_doc/1</code> 则自动生成文档 ID。</p>
+<h3 class="wp-block-heading">示例 3：批量 bulk 写入（ndjson）</h3>
+<pre class="wp-block-code"><code>curl -X POST "https://localhost:9200/book/_bulk?pretty" -ku admin:admin -H "Content-Type: application/x-ndjson" -d '
+{"index": {"_id": 2}}
+{"title": "Lucene 内核解析", "author": "lucene-dev", "price": 99, "publish_date": "2026-10-01"}
+{"index": {"_id": 3}}
+{"title": "分布式搜索引擎架构", "author": "search-dev", "price": 89, "publish_date": "2026-11-01"}
+'
+</code></pre>
+<h3 class="wp-block-heading">示例 4：全文检索 match 查询</h3>
+<p class="wp-block-paragraph">根据标题全文搜索：</p>
+<pre class="wp-block-code"><code>curl -X POST "https://localhost:9200/book/_search?pretty" -ku admin:admin -H "Content-Type: application/json" -d '
+{
+  "query": {
+    "match": {
+      "title": "OpenSearch 架构"
+    }
+  }
+}
+'
+</code></pre>
+<h3 class="wp-block-heading">示例 5：精确过滤 + 范围查询</h3>
+<p class="wp-block-paragraph">查找作者为 <code>search-dev</code>、价格小于 90 的图书：</p>
+<pre class="wp-block-code"><code>curl -X POST "https://localhost:9200/book/_search?pretty" -ku admin:admin -H "Content-Type: application/json" -d '
+{
+  "query": {
+    "bool": {
+      "filter": &#91;
+        {"term": {"author": "search-dev"}},
+        {"range": {"price": {"lt": 90}}}
+      ]
+    }
+  }
+}
+'
+</code></pre>
+<h3 class="wp-block-heading">示例 6：删除文档、删除索引</h3>
+<pre class="wp-block-code"><code># 删除文档
+curl -X DELETE "https://localhost:9200/book/_doc/1?pretty" -ku admin:admin
+# 删除索引
+curl -X DELETE "https://localhost:9200/book?pretty" -ku admin:admin
+</code></pre>
+<h2 class="wp-block-heading">六、常见排坑清单</h2>
+<ol class="wp-block-list">
+<li><strong>权限报错</strong>：data、logs 目录属主必须是运行用户，不能 root；</li>
+<li><strong>内存锁失败</strong>：limits.conf 生效、swap 关闭；</li>
+<li><strong>集群无法加入</strong>：防火墙放行 9200（http）、9300（节点间通信）；种子主机 IP 互通；cluster.name 一致；</li>
+<li><strong>安全插件密码报错</strong>：新版本强制强密码，不要直接沿用默认 admin；测试环境可临时关闭安全插件；</li>
+<li><strong>编译失败</strong>：JDK 版本不匹配、网络拉取依赖超时，可配置 gradle 国内镜像；</li>
+<li><strong>分片 yellow</strong>：副本数大于可用节点数，调整 <code>number_of_replicas</code> 或者增加节点。</li>
+</ol>
+<h2 class="wp-block-heading">七、补充：OpenSearch Dashboards</h2>
+<p class="wp-block-paragraph">配套可视化面板，版本号和 OpenSearch 保持一致，默认端口 5601，可用来图形化查看索引、执行查询，适合验证检索结果。</p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/opensearch-quickstart/" title="OpenSearch实战" target="_blank" rel="external">https://www.pingquan.vip/opensearch-quickstart/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E5%85%B6%E4%BB%96%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/46476/">/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E5%85%B6%E4%BB%96%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/46476/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自
+            <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+  </div>
+</main>
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by cofess base on pure.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+</body>
+</html>

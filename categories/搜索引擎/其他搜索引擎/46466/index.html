@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Phantoscope图片处理逻辑简介 | 麒麟科技</title>
+  <meta name="description" content="跑通第一个 pipeline 后，真正的工作才刚开始：选择算子、控制数据质量、设计检索字段、压测与上线。本文讲实践中容易踩坑的地方。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Phantoscope图片处理逻辑简介">
+  <meta property="og:url" content="https://www.pingquan.vip/phantoscope-pipeline-practice/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="跑通第一个 pipeline 后，真正的工作才刚开始：选择算子、控制数据质量、设计检索字段、压测与上线。本文讲实践中容易踩坑的地方。">
+  <meta property="og:locale" content="zh_CN">
+  <link rel="canonical" href="https://www.pingquan.vip/phantoscope-pipeline-practice/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+    }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; flex: 1; margin: 0 0 14px; color: #5d6b67;
+      font-size: 13px; line-height: 1.8;
+    }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283; margin-right: 10px;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    @media (max-width: 640px) {
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+</head>
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+<li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+            <i class="icon icon-book-fill"></i>
+            <span class="menu-title">书单</span>
+          </a>
+          <ul class="menu-sub">
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96%e4%b8%93%e6%a0%8f/" target="_blank" rel="noopener">C 性能优化专栏</a></li>
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e8%bf%9b%e9%98%b6/" target="_blank" rel="noopener">C 进阶</a></li>
+          </ul>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">一木科技</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://mp.weixin.qq.com/mp/appmsgalbum?__biz=MzcwNzMxNDk5Mg==&action=getalbum&album_id=4516791809070432262&subscene=159&subscene=&scenenote=https%3A%2F%2Fmp.weixin.qq.com%2Fs%2F5UMcNX_tC-quE5JNBH94Og&mid=2247486822&idx=1&nolastread=1#wechat_redirect" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">微信公众号</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.toutiao.com/c/user/token/MS4wLjABAAAAcxnqNcwjZxuiARJFykbwjOuPpo6f-gEQ76068BByWEg/?source=tuwen_detail&entrance_gid=7716784313689244223&log_from=453246a2865c88_1796788849948" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">今日头条</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.zhihu.com/people/yong8502-18" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">知乎</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://blog.csdn.net/yong8502?spm=1000.2115.3001.10640" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">CSDN</span></a></li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-46466" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/phantoscope-pipeline-practice/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">Phantoscope图片处理逻辑简介</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/phantoscope-pipeline-practice/" target="_blank">
+            <time datetime="2019-12-22T09:00:00" itemprop="datePublished">2019-12-22</time>
+          </a>
+        </span>
+        <span class="article-category"><i class="icon icon-folder"></i> <a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E5%85%B6%E4%BB%96%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">其他搜索引擎</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><a class="article-tag-link-link" href="https://www.pingquan.vip/tag/milvus/" rel="tag" target="_blank">Milvus</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/phantoscope/" rel="tag" target="_blank">Phantoscope</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e4%25bb%25a5%25e5%259b%25be%25e6%2590%259c%25e5%259b%25be/" rel="tag" target="_blank">以图搜图</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e5%2590%2591%25e9%2587%258f%25e6%25a3%2580%25e7%25b4%25a2/" rel="tag" target="_blank">向量检索</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e5%25a4%259a%25e6%25a8%25a1%25e6%2580%2581/" rel="tag" target="_blank">多模态</a> </span>
+        <span class="post-comment"><i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/phantoscope-pipeline-practice/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自
+        <a href="https://www.pingquan.vip/phantoscope-pipeline-practice/" target="_blank" rel="noopener">www.pingquan.vip</a>，
+        动态图已本地化为 GIF，其余链接与图片指向源站。
+        <a href="https://www.pingquan.vip/phantoscope-pipeline-practice/" target="_blank" rel="noopener">查看原文</a>
+      </div>
+      <p class="wp-block-paragraph"><strong>Phantoscope（Zilliz 早期开源，0.1.0 版本为主）不是独立图像算法库，是面向以图搜图的云原生流水线编排套件，核心思想是把图片处理拆成可插拔 Operator，串联成 Pipeline，最终交给 Milvus 做向量检索</strong>；它本身不硬写一套 SIFT、哈希、传统 CBIR，而是把解码、预处理、目标检测、主体裁剪、Encoder 特征向量化、入库、查询召回串起来，兼容 TensorFlow / PyTorch / ONNX / TensorRT 等模型服务。</p>
+<p class="wp-block-paragraph">整体数据流分两条：<strong>入库（index）流水线</strong>、<strong>查询（search）流水线</strong>；两条流水线使用相同的算子链，保证 “训练 / 入库时的图像变换” 和 “查询图变换一致”，这是向量检索对齐的关键。</p>
+<h2 class="wp-block-heading">一、整体架构与核心概念</h2>
+<ul class="wp-block-list">
+<li><strong>Operator（算子）</strong>：最小处理单元，独立服务，可 HTTP 调用；常见类别：decode、preprocess、detect、crop、encoder、index、search。每个算子接收上一步的图像 / 张量 / 元数据，输出下一步数据。</li>
+<li><strong>Pipeline</strong>：算子的有序列表，配置驱动，用户可以自由组合：
+<ul class="wp-block-list">
+<li>简单版：<code>decode → preprocess → encoder → index</code>（全图检索）</li>
+<li>精准主体检索版：<code>decode → preprocess → detect → crop → encoder → index</code>（先检测物体，抠出目标再编码，减少背景干扰）</li>
+</ul>
+</li>
+<li><strong>Application</strong>：绑定一条 pipeline，对外提供图像上传、检索的业务应用。</li>
+<li><strong>配套存储</strong>：MinIO 保存原图；元数据数据库保存图片 ID、向量 ID、标签；Milvus 保存稠密向量，做 ANN 近似最近邻召回。</li>
+</ul>
+<figure class="wp-block-image size-large"><img loading="lazy" decoding="async" width="1024" height="521" src="https://www.pingquan.vip/wp-content/uploads/2019/12/Phantoscope图片处理逻辑与算法详解-1024x521.png" alt="" class="wp-image-233674" srcset="https://www.pingquan.vip/wp-content/uploads/2019/12/Phantoscope图片处理逻辑与算法详解-1024x521.png 1024w, https://www.pingquan.vip/wp-content/uploads/2019/12/Phantoscope图片处理逻辑与算法详解-300x153.png 300w, https://www.pingquan.vip/wp-content/uploads/2019/12/Phantoscope图片处理逻辑与算法详解-767x390.png 767w, https://www.pingquan.vip/wp-content/uploads/2019/12/Phantoscope图片处理逻辑与算法详解-1536x781.png 1536w, https://www.pingquan.vip/wp-content/uploads/2019/12/Phantoscope图片处理逻辑与算法详解-scaled.png 2048w, https://www.pingquan.vip/wp-content/uploads/2019/12/Phantoscope图片处理逻辑与算法详解-600x305.png 600w" sizes="auto, (max-width: 1024px) 100vw, 1024px" /></figure>
+<p class="wp-block-paragraph">组件容器（官方示例）：API 网关、Milvus、MinIO、元数据存储、各个算子服务（例如 vgg encoder）。</p>
+<p class="wp-block-paragraph">
+<h2 class="wp-block-heading">二、按阶段拆解图片处理流程 + 算法 + 示意代码</h2>
+<h3 class="wp-block-heading">阶段 1：图像解码（Decode Operator）</h3>
+<p class="wp-block-paragraph">作用：接收上传的二进制图片（JPG、PNG 等），解码为内存图像数组，统一通道格式。</p>
+<ul class="wp-block-list">
+<li>使用算法：标准图像解码（libjpeg、PIL、OpenCV 解码）；处理异常：损坏文件、超大图、透明通道。</li>
+<li>处理逻辑：
+<ol class="wp-block-list">
+<li>读取二进制字节流；</li>
+<li>解码为 RGB（很多 Encoder 模型不支持 RGBA、灰度，统一转为 RGB）；</li>
+<li>附带元数据：原图宽高、图片 ID、原始 URL。</li>
+</ol>
+</li>
+</ul>
+<p class="wp-block-paragraph">示意注释版（典型 decode 算子内部逻辑）：</p>
+<pre class="wp-block-code"><code># decode operator 简化示意
+from PIL import Image
+import io
+
+def decode_image(img_bytes: bytes):
+    # 从字节流加载图片
+    img = Image.open(io.BytesIO(img_bytes))
+    # 统一转 RGB，丢弃 alpha 通道
+    if img.mode != "RGB":
+        img = img.convert("RGB")
+    return {
+        "image": img,
+        "width": img.width,
+        "height": img.height,
+    }
+</code></pre>
+<h3 class="wp-block-heading">阶段 2：通用预处理（Preprocess Operator）</h3>
+<p class="wp-block-paragraph">这一步是 “模型适配”，不是业务增强；目标是让图像满足下游 Encoder 输入规范。 常用操作集合：</p>
+<ol class="wp-block-list">
+<li><strong>Resize</strong>：保持比例缩放，再中心裁剪 / 填充，匹配模型输入尺寸（VGG 常 224×224）；插值算法常用双线性插值 <code>BILINEAR</code>。</li>
+<li><strong>像素归一化</strong>：<code>[0,255] → [0,1]</code>，再按 ImageNet 统计值标准化： \(x_{norm} = \frac{x &#8211; mean}{std}\) <code>mean=[0.485,0.456,0.406], std=[0.229,0.224,0.225]</code> 是 VGG、Xception 等经典 CNN 标配。</li>
+<li><strong>通道顺序转换</strong>：PIL 是 HWC（高、宽、通道），PyTorch 推理常转为 CHW；TensorFlow 可保留 HWC。</li>
+<li><strong>Batch 打包</strong>：多张图堆叠成 batch 张量，提升推理吞吐量。</li>
+</ol>
+<p class="wp-block-paragraph">示意代码：</p>
+<pre class="wp-block-code"><code>from torchvision import transforms
+
+preprocess = transforms.Compose(&#91;
+    transforms.Resize(256),          # 短边缩放到 256
+    transforms.CenterCrop(224),      # 中心裁剪到模型输入尺寸
+    transforms.ToTensor(),            # 0~255 → 0~1，转为 CHW
+    transforms.Normalize(
+        mean=&#91;0.485, 0.456, 0.406],
+        std=&#91;0.229, 0.224, 0.225]
+    )
+])
+</code></pre>
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph">注意：Phantoscope 本身不强制写死预处理参数，参数由算子服务（如 vgg 服务）自己定义，Pipeline 只负责流转数据。</p>
+</blockquote>
+<h3 class="wp-block-heading">阶段 3：目标检测算子（Detect Operator，可选）</h3>
+<p class="wp-block-paragraph">这是 Phantoscope 区别于简单全图以图搜图的亮点：先识别图里感兴趣物体，再单独对物体区域做检索。</p>
+<ul class="wp-block-list">
+<li>底层算法：接入目标检测模型（官方文档提到通用检测、人脸检测等，可识别上百类物体）；后处理使用 <strong>置信度阈值过滤 + NMS（非极大值抑制）</strong>。
+<ul class="wp-block-list">
+<li>NMS：IoU 交并比计算，消除同一物体重复框；保留置信度最高的框，抑制重叠框。</li>
+<li>输出：一组 <code>(label, score, x1,y1,x2,y2)</code>。</li>
+</ul>
+</li>
+<li>业务逻辑：可以配置白名单，只保留指定类别（例如只保留 “椅子”），过滤无关物体。</li>
+</ul>
+<p class="wp-block-paragraph">检测输出交给 Crop 算子。</p>
+<h3 class="wp-block-heading">阶段 4：Crop 裁剪算子</h3>
+<p class="wp-block-paragraph">作用：根据检测框坐标，从原图切出目标物体区域；如果没有检测框，直接传递原图。</p>
+<ul class="wp-block-list">
+<li>算法：像素坐标裁剪；部分实现会向外扩一点 padding，避免物体贴边截断。</li>
+<li>边界保护：坐标越界时 clamp 到图像范围，防止索引异常。</li>
+</ul>
+<pre class="wp-block-code"><code># 简化裁剪示意
+def crop_by_box(img, box):
+    x1, y1, x2, y2 = box
+    # PIL crop 是 (left, upper, right, lower)
+    return img.crop((x1, y1, x2, y2))
+</code></pre>
+<p class="wp-block-paragraph">裁剪后的物体图，再次进入预处理流程，对齐 Encoder 输入。</p>
+<h3 class="wp-block-heading">阶段 5：Encoder 特征编码算子（核心向量化）</h3>
+<p class="wp-block-paragraph">这一步把图像变成固定维度稠密向量（Embedding），是 “以图搜图” 的指纹。</p>
+<ul class="wp-block-list">
+<li>模型选择：示例内置 VGG，也支持 Xception、ResNet、自定义 CNN；理论上可以接入任何输出全局特征的视觉模型。</li>
+<li>算法逻辑：
+<ol class="wp-block-list">
+<li>前向推理，经过卷积、池化；</li>
+<li>取全局平均池化 / 特征层输出，作为图像全局描述向量；</li>
+<li>可选：L2 归一化向量（余弦相似度场景常用）；</li>
+<li>输出浮点数组，例如 512 / 2048 维。</li>
+</ol>
+</li>
+</ul>
+<p class="wp-block-paragraph">重点：<strong>不是传统手工特征（SIFT、HOG、颜色直方图），而是深度学习学到的语义特征，对视角、光照变化更鲁棒</strong>。传统手工特征可以自己封装成 Operator 接入，但不是原生主推路径。</p>
+<h3 class="wp-block-heading">阶段 6：Index / Search 算子（向量入库与召回）</h3>
+<p class="wp-block-paragraph">Encoder 输出向量之后，分入库、查询两条分支：</p>
+<ol class="wp-block-list">
+<li><strong>Index 算子</strong>：调用 Milvus SDK，把向量 + 关联 ID 写入向量集合；同时保存原图、元数据到外部存储。
+<ul class="wp-block-list">
+<li>Milvus 内部：构建索引（HNSW、IVF 等 ANN 近似最近邻算法），支持大规模十亿级图像召回。</li>
+</ul>
+</li>
+<li><strong>Search 算子（查询链路）</strong>：
+<ul class="wp-block-list">
+<li>查询图经过完全相同的算子链，得到查询向量；</li>
+<li>在 Milvus 中计算距离：L2 欧氏距离、内积、余弦相似度；</li>
+<li>返回 TopK 最近邻向量 ID；</li>
+<li>再反向关联元数据，返回原图、距离分数、标签。</li>
+</ul>
+</li>
+</ol>
+<p class="wp-block-paragraph">相似度计算： \(cos(q,d) = \frac{q\cdot d}{\|q\| \|d\|}\) 余弦相似度越高，图像越相似。</p>
+<h3 class="wp-block-heading">阶段 7：后处理（可选）</h3>
+<ul class="wp-block-list">
+<li>距离阈值过滤：过滤分数过低的结果；</li>
+<li>去重、排序；</li>
+<li>结果组装：返回图片 URL、标签、相似度。</li>
+</ul>
+<h2 class="wp-block-heading">三、算子通信与扩展机制（代码层面设计）</h2>
+<p class="wp-block-paragraph">Phantoscope 的 Operator 是独立微服务，一般提供 HTTP 接口，输入输出约定统一结构：</p>
+<pre class="wp-block-code"><code>{
+  "data": {
+    "image": "...",
+    "vectors": &#91;...],
+    "detections": &#91;...]
+  }
+}
+</code></pre>
+<p class="wp-block-paragraph">开发者新增图片处理算子，只需要遵守这个输入输出契约，注册到系统，再加入 pipeline 即可。</p>
+<p class="wp-block-paragraph">官方文档明确支持自定义 Operator 开发，因此理论上可以插入：灰度化、直方图均衡、滤波、SIFT 提取、感知哈希等任何传统图像处理算法，只是不属于默认内置流程。</p>
+<h2 class="wp-block-heading">四、边界与容易混淆的点</h2>
+<ol class="wp-block-list">
+<li><strong>Phantoscope 不是图像识别算法本身</strong>：它不重新实现 VGG、YOLO、NMS，而是编排、调度、串联这些模型服务；图像处理逻辑由各个独立算子服务实现。</li>
+<li>版本现状：早期 0.1.0 是经典开源版本，后续项目演进、Milvus 生态工具发生变化，需要区分历史版本和新版 Milvus 生态组件。</li>
+<li>传统图像检索算法（颜色直方图、LBP、SIFT、dHash）：可以作为自定义 Operator 接入，但原生推荐路径是深度学习稠密向量 + Milvus ANN。</li>
+<li>对齐约束：查询 Pipeline 必须和入库 Pipeline 保持一致；如果入库时先检测 + 裁剪，查询也必须同样检测裁剪，否则向量空间不一致，召回效果会显著变差。</li>
+</ol>
+<h2 class="wp-block-heading">五、完整串联示例（主体检索）</h2>
+<p class="wp-block-paragraph">上传图片 → decode（RGB）→ preprocess（resize、norm）→ detect（得到物体框）→ crop（切目标）→ preprocess（再次对齐模型输入）→ encoder（生成向量）→ index（存入 Milvus + 元数据）。 查询图片走完全一样的链路，生成查询向量，调用 search 算子召回相似主体。</p>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/phantoscope-pipeline-practice/" title="Phantoscope图片处理逻辑简介" target="_blank" rel="external">https://www.pingquan.vip/phantoscope-pipeline-practice/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E5%85%B6%E4%BB%96%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/46466/">/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E5%85%B6%E4%BB%96%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/46466/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自
+            <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+  </div>
+</main>
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by cofess base on pure.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+</body>
+</html>

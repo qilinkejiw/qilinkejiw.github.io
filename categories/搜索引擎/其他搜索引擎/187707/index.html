@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang=zh>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenSearch Query改写+ML Commons深度详解 | 麒麟科技</title>
+  <meta name="description" content="OpenSearch 的 k-NN、混合检索、SQL/PPL 查询与日志指标可观测能力怎么用。">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="OpenSearch Query改写+ML Commons深度详解">
+  <meta property="og:url" content="https://www.pingquan.vip/opensearch-vector-sql/">
+  <meta property="og:site_name" content="麒麟科技">
+  <meta property="og:description" content="OpenSearch 的 k-NN、混合检索、SQL/PPL 查询与日志指标可观测能力怎么用。">
+  <meta property="og:locale" content="zh_CN">
+  <link rel="canonical" href="https://www.pingquan.vip/opensearch-vector-sql/">
+  <link rel="icon" href="/favicon.png" type="image/x-icon">
+  <link rel="stylesheet" href="/css/style.css">
+  <style>
+    .article-entry img { max-width: 100%; height: auto; }
+    .article-entry figure { max-width: 100%; }
+    .article-entry iframe, .article-entry video { max-width: 100%; }
+    .article-title a { color: inherit; text-decoration: none; }
+    .article-title a:hover { color: #08a283; }
+    .gh-source-note {
+      margin: 0 0 22px; padding: 12px 16px; border-radius: 6px;
+      background: #eefaf6; border: 1px solid #c8eee3; color: #22645a;
+      font-size: 14px; line-height: 1.7;
+    }
+    .gh-source-note a { color: #08a283; font-weight: 600; }
+    .gh-grid { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0 -1%; }
+    .gh-card {
+      flex: 0 0 31.33%; max-width: 31.33%; margin: 0 1% 22px; box-sizing: border-box;
+      display: flex; flex-direction: column; overflow: hidden;
+      background: #fff; border: 1px solid #edf0ef; border-radius: 8px;
+    }
+    .gh-body { display: flex; flex: 1; flex-direction: column; padding: 16px 18px; }
+    .gh-body h2 { margin: 0 0 10px; font-size: 17px; line-height: 1.5; }
+    .gh-meta { margin-bottom: 8px; color: #8b9a96; font-size: 12px; }
+    .gh-tag {
+      display: inline-block; margin: 0 4px 4px 0; padding: 1px 8px;
+      border-radius: 10px; background: #eefaf6; color: #0a8f74; font-size: 12px;
+    }
+    .gh-excerpt {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; flex: 1; margin: 0 0 14px; color: #5d6b67;
+      font-size: 13px; line-height: 1.8;
+    }
+    .gh-actions a {
+      padding: 6px 12px; border-radius: 4px; font-size: 13px;
+      border: 1px solid #08a283; color: #08a283; margin-right: 10px;
+    }
+    .gh-actions a.primary { background: #08a283; color: #fff; }
+    @media (max-width: 640px) {
+      .gh-card { flex-basis: 100%; max-width: 100%; margin: 0 0 20px; }
+    }
+    @media (min-width: 641px) and (max-width: 1000px) {
+      .gh-card { flex-basis: 48%; max-width: 48%; }
+    }
+    @media (min-width: 1400px) {
+      .gh-card { flex-basis: 23%; max-width: 23%; }
+    }
+  </style>
+</head>
+<body class="no-sidebar main-center theme-green" itemscope itemtype="http://schema.org/WebPage">
+<header class="header" itemscope itemtype="http://schema.org/WPHeader">
+  <div class="slimContent">
+    <div class="navbar-header">
+      
+      
+      <div class="profile-block text-center">
+        <a id="avatar" href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+          <img class="img-circle img-rotate" src="/images/avatar.jpg" width="200" height="200">
+        </a>
+        <h2 id="name" class="hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">一木科技</a></h2>
+        <h3 id="title" class="hidden-xs hidden-sm hidden-md"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener">搜索、索引、数据与 AI 工程</a></h3>
+        <small id="location" class="text-muted hidden-xs hidden-sm"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-map-marker"></i> 技术教程 · 开源工具评测 · 面试题库 · 学习路线</a></small>
+      </div>
+      
+      <div class="search" id="search-form-wrap">
+
+    <form class="search-form sidebar-form">
+        <div class="input-group">
+            <input type="text" class="search-form-input form-control" placeholder="搜索" />
+            <span class="input-group-btn">
+                <button type="submit" class="search-form-submit btn btn-flat" onclick="return false;"><i class="icon icon-search"></i></button>
+            </span>
+        </div>
+    </form>
+    <div class="ins-search">
+  <div class="ins-search-mask"></div>
+  <div class="ins-search-container">
+    <div class="ins-input-wrapper">
+      <input type="text" class="ins-search-input" placeholder="想要查找什么..." x-webkit-speech />
+      <button type="button" class="close ins-close ins-selectable" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+    </div>
+    <div class="ins-section-wrapper">
+      <div class="ins-section-container"></div>
+    </div>
+  </div>
+</div>
+
+
+</div>
+      <button class="navbar-toggle collapsed" type="button" data-toggle="collapse" data-target="#main-navbar" aria-controls="main-navbar" aria-expanded="false">
+        <span class="sr-only">Toggle navigation</span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+        <span class="icon-bar"></span>
+      </button>
+    </div>
+    <nav id="main-navbar" class="collapse navbar-collapse" itemscope itemtype="http://schema.org/SiteNavigationElement" role="navigation">
+      <ul class="nav navbar-nav main-nav menu-highlight">
+        
+        
+        <li class="menu-item menu-item-home">
+          <a href="/.">
+            
+            <i class="icon icon-home-fill"></i>
+            
+            <span class="menu-title">首页</span>
+          </a>
+        </li>
+        
+<li class="menu-item menu-item-archives">
+          <a href="/archives">
+            
+            <i class="icon icon-archives-fill"></i>
+            
+            <span class="menu-title">归档</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-categories">
+          <a href="/categories">
+            
+            <i class="icon icon-folder"></i>
+            
+            <span class="menu-title">分类</span>
+          </a>
+        </li>
+        
+        
+        <li class="menu-item menu-item-books">
+          <a href="https://www.pingquan.vip/" target="_blank" rel="noopener">
+            <i class="icon icon-book-fill"></i>
+            <span class="menu-title">书单</span>
+          </a>
+          <ul class="menu-sub">
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e6%80%a7%e8%83%bd%e4%bc%98%e5%8c%96%e4%b8%93%e6%a0%8f/" target="_blank" rel="noopener">C 性能优化专栏</a></li>
+            <li><a href="https://www.pingquan.vip/category/%e7%bc%96%e7%a8%8b/%e7%bc%96%e7%a8%8b%e8%af%ad%e8%a8%80/c%e7%bc%96%e7%a8%8b/c%e8%bf%9b%e9%98%b6/" target="_blank" rel="noopener">C 进阶</a></li>
+          </ul>
+        </li>
+        
+        
+        <li class="menu-item menu-item-links"><a href="https://www.pingquan.vip/" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">一木科技</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://mp.weixin.qq.com/mp/appmsgalbum?__biz=MzcwNzMxNDk5Mg==&action=getalbum&album_id=4516791809070432262&subscene=159&subscene=&scenenote=https%3A%2F%2Fmp.weixin.qq.com%2Fs%2F5UMcNX_tC-quE5JNBH94Og&mid=2247486822&idx=1&nolastread=1#wechat_redirect" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">微信公众号</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.toutiao.com/c/user/token/MS4wLjABAAAAcxnqNcwjZxuiARJFykbwjOuPpo6f-gEQ76068BByWEg/?source=tuwen_detail&entrance_gid=7716784313689244223&log_from=453246a2865c88_1796788849948" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">今日头条</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://www.zhihu.com/people/yong8502-18" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">知乎</span></a></li>
+        <li class="menu-item menu-item-links"><a href="https://blog.csdn.net/yong8502?spm=1000.2115.3001.10640" target="_blank" rel="noopener"><i class="icon icon-friendship"></i><span class="menu-title">CSDN</span></a></li>
+        
+        
+        <li class="menu-item menu-item-about">
+          <a href="/about">
+            
+            <i class="icon icon-cup-fill"></i>
+            
+            <span class="menu-title">关于</span>
+          </a>
+        </li>
+        
+      </ul>
+      
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    </nav>
+  </div>
+</header>
+<main class="main" role="main">
+  <div class="content">
+  <article id="post-187707" class="article article-type-post" itemscope itemtype="http://schema.org/BlogPosting">
+    <div class="article-header">
+      <h1 class="article-title" itemprop="name"><a href="https://www.pingquan.vip/opensearch-vector-sql/" target="_blank" rel="noopener" title="在 www.pingquan.vip 查看原文">OpenSearch Query改写+ML Commons深度详解</a></h1>
+      <div class="article-meta">
+        <span class="article-date">
+          <i class="icon icon-calendar-check"></i>
+          <a class="article-date" href="https://www.pingquan.vip/opensearch-vector-sql/" target="_blank">
+            <time datetime="2021-02-20T09:00:00" itemprop="datePublished">2021-02-20</time>
+          </a>
+        </span>
+        <span class="article-category"><i class="icon icon-folder"></i> <a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">搜索引擎</a>►<a class="article-category-link" href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E5%85%B6%E4%BB%96%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/">其他搜索引擎</a></span>
+        <span class="article-tag"><i class="icon icon-tags"></i><a class="article-tag-link-link" href="https://www.pingquan.vip/tag/elasticsearch/" rel="tag" target="_blank">Elasticsearch</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/opensearch/" rel="tag" target="_blank">OpenSearch</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e5%2585%25a8%25e6%2596%2587%25e6%25a3%2580%25e7%25b4%25a2/" rel="tag" target="_blank">全文检索</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e5%2590%2591%25e9%2587%258f%25e6%25a3%2580%25e7%25b4%25a2/" rel="tag" target="_blank">向量检索</a> <a class="article-tag-link-link" href="https://www.pingquan.vip/tag/%25e9%259b%2586%25e7%25be%25a4%25e8%25bf%2590%25e7%25bb%25b4/" rel="tag" target="_blank">集群运维</a> </span>
+        <span class="post-comment"><i class="icon icon-link"></i>
+          <a class="article-comment-link" href="https://www.pingquan.vip/opensearch-vector-sql/" target="_blank" rel="noopener">源站原文</a>
+        </span>
+      </div>
+    </div>
+    <div class="article-entry marked-body" itemprop="articleBody">
+      <div class="gh-source-note">
+        <i class="icon icon-link"></i> 本文同步自
+        <a href="https://www.pingquan.vip/opensearch-vector-sql/" target="_blank" rel="noopener">www.pingquan.vip</a>，
+        动态图已本地化为 GIF，其余链接与图片指向源站。
+        <a href="https://www.pingquan.vip/opensearch-vector-sql/" target="_blank" rel="noopener">查看原文</a>
+      </div>
+      <p class="wp-block-paragraph">整体分为两大模块：</p>
+<ol class="wp-block-list">
+<li><strong>Query 改写模块</strong>：传统规则改写（分词 / 同义词 /query planner） + ML 智能改写（<code>ml_inference</code> search processor、多路改写、HyDE、Agent QueryPlanningTool）</li>
+<li><strong>ML Commons 模块</strong>：模型注册、本地部署、connector 远程推理、ingest/search/response 三类处理器、Rerank、Agent 工具链</li>
+</ol>
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph">版本基线：OpenSearch 开源 <code>2.16 ~ 3.2</code>；AOSS 托管会有额外封装，下面以开源原生 DSL 为主。 前置约定：集群已经开启 <code>ml-commons</code>、<code>k-NN</code>、<code>search-pipeline</code> 插件，安全插件 <code>security</code> 权限放开测试账号。</p>
+</blockquote>
+<hr class="wp-block-separator has-alpha-channel-opacity"/>
+<h1 class="wp-block-heading">第一部分：Query 改写完整拆解</h1>
+<figure class="wp-block-image size-large"><img loading="lazy" decoding="async" width="1024" height="528" src="https://www.pingquan.vip/wp-content/uploads/2021/02/OpenSearch查询改写与ML能力详解-1024x528.png" alt="" class="wp-image-233660" srcset="https://www.pingquan.vip/wp-content/uploads/2021/02/OpenSearch查询改写与ML能力详解-1024x528.png 1024w, https://www.pingquan.vip/wp-content/uploads/2021/02/OpenSearch查询改写与ML能力详解-300x155.png 300w, https://www.pingquan.vip/wp-content/uploads/2021/02/OpenSearch查询改写与ML能力详解-767x395.png 767w, https://www.pingquan.vip/wp-content/uploads/2021/02/OpenSearch查询改写与ML能力详解-1536x791.png 1536w, https://www.pingquan.vip/wp-content/uploads/2021/02/OpenSearch查询改写与ML能力详解-scaled.png 2048w, https://www.pingquan.vip/wp-content/uploads/2021/02/OpenSearch查询改写与ML能力详解-600x309.png 600w" sizes="auto, (max-width: 1024px) 100vw, 1024px" /></figure>
+<p class="wp-block-paragraph">Query 改写本质：<strong>在查询被底层检索引擎执行之前，修改查询语句、查询文本、查询结构</strong>。 分为两条路线：<strong>规则型改写（内置、低延迟、确定性）</strong>、<strong>ML 型改写（模型驱动，语义理解，有延迟 + 幻觉风险）</strong></p>
+<h2 class="wp-block-heading">1.1 传统规则类 Query 改写（非 ML）</h2>
+<p class="wp-block-paragraph">这一层很多人容易忽略：它不是外部插件，是 OpenSearch / Lucene 内核链路内的改写。 链路： <code>用户原始 query string → QueryParser → Analyzer 文本改写 → QueryPlanner 结构改写 → Lucene Query</code></p>
+<h3 class="wp-block-heading">1.1.1 Analyzer 文本级改写（词法改写）</h3>
+<p class="wp-block-paragraph">包含：小写、分词、停用词过滤、同义词、词干、拼音、正则替换。 这是最基础的查询改写，索引侧和查询侧都可以配置。</p>
+<pre class="wp-block-code"><code>// 1. 创建索引，自定义查询时生效的 analyzer（同义词改写示例）
+PUT /product_search
+{
+  "settings": {
+    "analysis": {
+      "filter": {
+        "synonym_filter": {
+          "type": "synonym",
+          "synonyms": &#91;
+            "运动鞋,跑鞋",
+            "充电宝,移动电源"
+          ]
+        }
+      },
+      "analyzer": {
+        "query_synonym_analyzer": {
+          "tokenizer": "standard",
+          "filter": &#91;"lowercase", "synonym_filter"]
+        }
+      }
+    }
+  },
+  "mappings": {
+    "properties": {
+      "title": {
+        "type": "text",
+        "analyzer": "standard",
+        "search_analyzer": "query_synonym_analyzer" // 查询时才做同义词改写
+      }
+    }
+  }
+}
+</code></pre>
+<p class="wp-block-paragraph">注释要点：</p>
+<ul class="wp-block-list">
+<li><code>search_analyzer</code>：<strong>只在查询阶段改写文本</strong>，文档入库不变；适合同义词、查询扩展类改写；</li>
+<li>如果写在 <code>analyzer</code>，则写入、查询两边都会改写；</li>
+<li>属于纯词法，<strong>没有语义理解</strong>；同义词词典固定，无法泛化 “差不多意思”。</li>
+</ul>
+<h3 class="wp-block-heading">1.1.2 Query Planner 结构改写（DSL 结构优化）</h3>
+<p class="wp-block-paragraph">当你提交 bool、multi_match、range 这类查询，OpenSearch 的 <code>QueryPlanner</code> 内部会做隐式改写：</p>
+<ul class="wp-block-list">
+<li>合并嵌套 bool 减少嵌套层数；</li>
+<li><code>minimum_should_match</code> 计算、重写 should 子句；</li>
+<li>对 <code>range</code>、<code>prefix</code>、<code>wildcard</code> 做代价评估，重写为更适合 Lucene 的查询；</li>
+<li><code>multi_match</code> 根据 <code>type</code>（best_fields /most_fields/cross_fields）拆解成多个 match 子句。</li>
+</ul>
+<p class="wp-block-paragraph">示例：用户写一个简单 <code>multi_match</code>，planner 内部自动展开改写。</p>
+<pre class="wp-block-code"><code>GET /product_search/_search
+{
+  "query": {
+    "multi_match": {
+      "query": "跑步鞋子",
+      "fields": &#91;"title", "desc"],
+      "type": "best_fields"
+    }
+  }
+}
+</code></pre>
+<p class="wp-block-paragraph">内部改写结果（逻辑上）：</p>
+<pre class="wp-block-code"><code>{
+  "bool": {
+    "should": &#91;
+      {"match": {"title": "跑步鞋子"}},
+      {"match": {"desc": "跑步鞋子"}}
+    ]
+  }
+}
+</code></pre>
+<p class="wp-block-paragraph">这一层改写是内核黑盒，<strong>没有开放自定义 JS / 脚本任意修改 DSL</strong>；想要自定义改写逻辑，就要走到 <code>search_pipeline</code>。</p>
+<h3 class="wp-block-heading">1.1.3 search_pipeline + script processor 自定义规则改写</h3>
+<p class="wp-block-paragraph">在 ML 能力出现之前，业务自定义查询改写的标准方案：<code>search_pipeline</code> + script processor，在查询执行前修改 <code>request.query</code>。</p>
+<pre class="wp-block-code"><code>// 创建搜索流水线：脚本改写 query 文本
+PUT /_search/pipeline/rule_query_rewrite_pipeline
+{
+  "request_processors": &#91;
+    {
+      "script": {
+        "source": """
+          // 获取原始查询文本
+          def originQuery = params._source.query.match.title.query;
+          // 简单规则改写：简写映射
+          if (originQuery == "充电池") {
+            params._source.query.match.title.query = "移动电源";
+          }
+        """
+      }
+    }
+  ]
+}
+</code></pre>
+<p class="wp-block-paragraph">使用：</p>
+<pre class="wp-block-code"><code>GET /product_search/_search?search_pipeline=rule_query_rewrite_pipeline
+{
+  "query": {
+    "match": {
+      "title": "充电池"
+    }
+  }
+}
+</code></pre>
+<p class="wp-block-paragraph">特点：</p>
+<ul class="wp-block-list">
+<li>纯规则，可控，延迟低；</li>
+<li>复杂意图、口语、歧义、泛化同义词很难维护；</li>
+<li>只能做固定模式替换，不能理解语义。</li>
+</ul>
+<hr class="wp-block-separator has-alpha-channel-opacity"/>
+<h2 class="wp-block-heading">1.2 ML 驱动 Query 改写（核心：ml_inference request processor）</h2>
+<p class="wp-block-paragraph">从 <code>OpenSearch 2.16</code> 开始，<code>ml_inference</code> 支持放在 <code>request_processors</code>，也就是<strong>检索请求发送给 Lucene 之前调用模型，改写查询</strong>。</p>
+<p class="wp-block-paragraph">链路： <code>用户 DSL → search pipeline → ml_inference（request processor）→ 调用模型（LLM / Embedding / Sparse Encoder）→ 覆盖/替换 query 字段 → 继续召回</code></p>
+<p class="wp-block-paragraph">两种典型 ML 改写模式：</p>
+<ol class="wp-block-list">
+<li><strong>文本改写</strong>：原始问句 → LLM 输出优化后的搜索词（扩写、指代消解、HyDE、多路查询）</li>
+<li><strong>模态改写</strong>：原始文本 query → embedding 向量，把 <code>match</code> 改写为 <code>neural</code> / <code>knn</code> 向量查询</li>
+</ol>
+<h3 class="wp-block-heading">前置：先注册模型 / 连接器</h3>
+<p class="wp-block-paragraph">两种选型：本地加载模型、远程 connector 调用外部模型。</p>
+<h4 class="wp-block-heading">方式 A：远程 connector（推荐大 LLM 改写，不占用搜索节点显存）</h4>
+<pre class="wp-block-code"><code>// 创建一个通用 HTTP connector，对接外部 LLM 服务
+POST /_plugins/_ml/connectors/_create
+{
+  "name": "llm-rewrite-connector",
+  "description": "用于查询改写的 LLM 连接器",
+  "version": 1,
+  "protocol": "http",
+  "parameters": {
+    "endpoint": "your-llm-service-host",
+    "port": 8080
+  },
+  "credential": {
+    "secret_key": "sk-xxx"
+  },
+  "actions": &#91;
+    {
+      "action_type": "predict",
+      "method": "POST",
+      "url": "/v1/chat/completions",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "request_body": "{\"messages\":&#91;{\"role\":\"user\",\"content\":\"${parameters.query}\"}]}"
+    }
+  ]
+}
+</code></pre>
+<p class="wp-block-paragraph">拿到 connector id，之后注册模型绑定这个 connector：</p>
+<pre class="wp-block-code"><code>POST /_plugins/_ml/models/_register
+{
+  "name": "query-rewrite-llm",
+  "function_name": "remote",
+  "description": "LLM 用于自然语言查询改写",
+  "connector_id": "你的connector id"
+}
+</code></pre>
+<h4 class="wp-block-heading">方式 B：本地 embedding 模型（向量改写场景）</h4>
+<pre class="wp-block-code"><code>POST /_plugins/_ml/models/_register
+{
+  "name": "all-MiniLM-L6-v2",
+  "function_name": "text_embedding",
+  "description": "文本向量模型，用于把文本 query 转为向量，改写为 neural 查询",
+  "version": "1.0.0",
+  "model_group_id": "xxx"
+}
+</code></pre>
+<p class="wp-block-paragraph">注册完成后部署模型：</p>
+<pre class="wp-block-code"><code>POST /_plugins/_ml/models/{model_id}/_deploy
+</code></pre>
+<h3 class="wp-block-heading">1.2.1 案例 1：LLM 文本改写（request processor）</h3>
+<p class="wp-block-paragraph">目标：用户输入口语化问句，交给 LLM 生成更适合搜索的查询文本，替换 <code>match.query</code>。</p>
+<pre class="wp-block-code"><code>PUT /_search/pipeline/ml_text_rewrite_pipeline
+{
+  "request_processors": &#91;
+    {
+      "ml_inference": {
+        "model_id": "你的LLM模型id",
+        "input_map": {
+          "query": "_source.query.match.title.query"
+        },
+        "output_map": {
+          "rewritten_query": "_source.query.match.title.query"
+        },
+        "inference_config": {
+          "prompt": "你是搜索查询改写助手，把用户问句改写为精准、适合商品检索的关键词，只输出改写结果，不要多余解释：${query}"
+        }
+      }
+    }
+  ]
+}
+</code></pre>
+<p class="wp-block-paragraph">注释重点：</p>
+<ul class="wp-block-list">
+<li><code>input_map</code>：从原始搜索请求里取出字段，作为模型入参；</li>
+<li><code>output_map</code>：模型返回结果写回请求体对应路径，完成改写；</li>
+<li><code>inference_config.prompt</code>：控制改写策略，可以改成 HyDE 风格（假设一段文档）、多路查询生成；</li>
+<li>风险：模型返回异常字符串会直接破坏 DSL，生产要增加校验兜底（原始查询并行召回）。</li>
+</ul>
+<p class="wp-block-paragraph">HyDE 改写 prompt 示例（改 prompt 即可，pipeline 结构不变）：</p>
+<blockquote class="wp-block-quote is-layout-flow wp-block-quote-is-layout-flow">
+<p class="wp-block-paragraph">根据用户问题，假想一段回答该问题的文档，输出这段文档文本，用于向量检索：${query}</p>
+</blockquote>
+<p class="wp-block-paragraph">多路查询改写：让 LLM 返回多个查询，脚本 processor 解析数组，构建 <code>bool should</code> 多路召回。</p>
+<h3 class="wp-block-heading">1.2.2 案例 2：match 自动改写为 neural 向量查询</h3>
+<p class="wp-block-paragraph">业务只需要写普通 match，pipeline 自动转向量检索。 前提：索引有 <code>knn_vector</code> 字段，映射配置好 <code>neural</code> 检索。</p>
+<pre class="wp-block-code"><code>PUT /_search/pipeline/ml_neural_rewrite_pipeline
+{
+  "request_processors": &#91;
+    {
+      "ml_inference": {
+        "model_id": "embedding-model-id",
+        "input_map": {
+          "raw_query": "_source.query.match.title.query"
+        },
+        "output_map": {
+          "embedding_vector": "_source.query.neural.title.query_vector"
+        }
+      }
+    }
+  ]
+}
+</code></pre>
+<p class="wp-block-paragraph">原始业务提交：</p>
+<pre class="wp-block-code"><code>GET /product_search/_search?search_pipeline=ml_neural_rewrite_pipeline
+{
+  "query": {
+    "match": {
+      "title": "户外背包"
+    }
+  }
+}
+</code></pre>
+<p class="wp-block-paragraph">经过 pipeline 改写之后，实际发给引擎执行：</p>
+<pre class="wp-block-code"><code>{
+  "query": {
+    "neural": {
+      "title": {
+        "query_vector": &#91;0.01, 0.03, ...]
+      }
+    }
+  }
+}
+</code></pre>
+<h3 class="wp-block-heading">1.2.3 Agentic Search：QueryPlanningTool（3.2+ 实验）</h3>
+<p class="wp-block-paragraph">前面都是改<strong>查询文本 / 向量</strong>；<code>QueryPlanningTool</code> 是更进一步：LLM 直接生成完整 OpenSearch DSL。 它不是普通 <code>ml_inference</code> processor，是 ML Commons Agent 框架内的 Tool。</p>
+<p class="wp-block-paragraph">简要流程代码示意：</p>
+<pre class="wp-block-code"><code>// 注册 agent，绑定 QueryPlanningTool
+POST /_plugins/_ml/agents/_register
+{
+  "name": "search_planning_agent",
+  "type": "flow",
+  "tools": &#91;
+    {
+      "type": "QueryPlanningTool",
+      "parameters": {
+        "model_id": "llm-model-id",
+        "index": "product_search"
+      }
+    }
+  ]
+}
+</code></pre>
+<p class="wp-block-paragraph">调用 Agent：</p>
+<pre class="wp-block-code"><code>POST /_plugins/_ml/agents/{agent_id}/_execute
+{
+  "parameters": {
+    "question": "找出价格小于 200，评分大于 4.5 的背包"
+  }
+}
+</code></pre>
+<p class="wp-block-paragraph">Agent 内部：LLM 理解自然语言 → 输出合法 DSL → 自动执行检索。 风险点：</p>
+<ul class="wp-block-list">
+<li>实验特性，版本变动大；</li>
+<li>LLM 幻觉输出非法 DSL；</li>
+<li>注入风险（恶意构造条件）；</li>
+<li>延迟更高，生产一般不作为主链路。</li>
+</ul>
+<hr class="wp-block-separator has-alpha-channel-opacity"/>
+<h1 class="wp-block-heading">第二部分：ML Commons 深度拆解（带代码）</h1>
+<figure class="wp-block-image size-large"><img loading="lazy" decoding="async" width="1024" height="551" src="https://www.pingquan.vip/wp-content/uploads/2021/02/OpenSearch查询改写与ML能力详解-1-1024x551.png" alt="" class="wp-image-233661" srcset="https://www.pingquan.vip/wp-content/uploads/2021/02/OpenSearch查询改写与ML能力详解-1-1024x551.png 1024w, https://www.pingquan.vip/wp-content/uploads/2021/02/OpenSearch查询改写与ML能力详解-1-300x161.png 300w, https://www.pingquan.vip/wp-content/uploads/2021/02/OpenSearch查询改写与ML能力详解-1-767x413.png 767w, https://www.pingquan.vip/wp-content/uploads/2021/02/OpenSearch查询改写与ML能力详解-1-1536x827.png 1536w, https://www.pingquan.vip/wp-content/uploads/2021/02/OpenSearch查询改写与ML能力详解-1-scaled.png 2048w, https://www.pingquan.vip/wp-content/uploads/2021/02/OpenSearch查询改写与ML能力详解-1-598x322.png 598w" sizes="auto, (max-width: 1024px) 100vw, 1024px" /></figure>
+<p class="wp-block-paragraph">ML Commons 是承载上面所有 ML 查询改写能力的底层框架，模块划分：</p>
+<ol class="wp-block-list">
+<li>Model Registry：模型注册、版本、分组、权限</li>
+<li>Model Deployment：本地加载 / 远程代理、节点组调度、资源隔离</li>
+<li>Inference 引擎：同步 / 异步推理、批推理</li>
+<li>Processor 体系：ingest processor、search request processor、search response processor</li>
+<li>上层能力：Rerank、Agent、Tool、RAG 会话搜索</li>
+</ol>
+<h2 class="wp-block-heading">2.1 Model Registry &amp; 模型生命周期</h2>
+<p class="wp-block-paragraph">完整生命周期：<code>register → deploy → predict → undeploy → delete</code></p>
+<p class="wp-block-paragraph">注册分为三类 function_name：</p>
+<ul class="wp-block-list">
+<li><code>text_embedding</code>：稠密向量</li>
+<li><code>sparse_encoding</code>：稀疏向量（SPLADE 等）</li>
+<li><code>remote</code>：外部模型服务</li>
+<li><code>rerank</code>：cross encoder 重排模型</li>
+</ul>
+<p class="wp-block-paragraph">注册 + 部署前面已经给过基础 DSL；补充模型分组（权限隔离）：</p>
+<pre class="wp-block-code"><code>POST /_plugins/_ml/model_groups/_register
+{
+  "name": "search_rewrite_group",
+  "description": "存放搜索改写相关模型",
+  "access_mode": "private"
+}
+</code></pre>
+<p class="wp-block-paragraph">模型组可以配合 security 角色，控制哪些角色可以部署、推理。</p>
+<h2 class="wp-block-heading">2.2 三类 Processor 完整区分（代码示例）</h2>
+<h3 class="wp-block-heading">2.2.1 Ingest Processor：写入侧 ML</h3>
+<p class="wp-block-paragraph">文档入库时做增强，生成向量、实体、摘要，存入字段；属于写入链路，不是查询改写。</p>
+<pre class="wp-block-code"><code>PUT /_ingest/pipeline/doc_embedding_pipeline
+{
+  "processors": &#91;
+    {
+      "ml_inference": {
+        "model_id": "embedding-model-id",
+        "input_map": {
+          "text": "title"
+        },
+        "output_map": {
+          "title_vector": "title_emb"
+        }
+      }
+    }
+  ]
+}
+</code></pre>
+<p class="wp-block-paragraph">写入文档：</p>
+<pre class="wp-block-code"><code>PUT /product_search/_doc/1?pipeline=doc_embedding_pipeline
+{
+  "title": "轻便户外登山背包"
+}
+</code></pre>
+<p class="wp-block-paragraph">入库自动生成 <code>title_emb</code> 向量字段，后续给 neural /knn 查询使用。</p>
+<h3 class="wp-block-heading">2.2.2 Search Request Processor：查询侧（前面 Query 改写主力）</h3>
+<p class="wp-block-paragraph"><code>ml_inference</code> 在请求进入检索引擎之前执行，修改查询；是 “查询改写” 最核心载体，不再重复，重点一句话边界：</p>
+<ul class="wp-block-list">
+<li>request processor：<strong>改请求</strong>，召回前；</li>
+<li>response processor：<strong>改结果</strong>，召回之后。</li>
+</ul>
+<h3 class="wp-block-heading">2.2.3 Search Response Processor：结果侧（Rerank、摘要、RAG）</h3>
+<p class="wp-block-paragraph">召回拿到文档列表之后，调用模型做后处理。典型：cross encoder 重排。</p>
+<pre class="wp-block-code"><code>PUT /_search/pipeline/rerank_pipeline
+{
+  "response_processors": &#91;
+    {
+      "ml_inference": {
+        "model_id": "cross-encoder-rerank-model",
+        "input_map": {
+          "query": "${params.query}",
+          "passages": "_source.hits.hits"
+        },
+        "output_map": {
+          "reranked_hits": "_source.hits.hits"
+        }
+      }
+    }
+  ]
+}
+</code></pre>
+<p class="wp-block-paragraph">链路：召回粗结果（top 100）→ cross encoder 打分 → 重新排序输出 top 10。</p>
+<h2 class="wp-block-heading">2.3 Sparse + Dense + Hybrid 配套 ML 检索</h2>
+<p class="wp-block-paragraph">ML Commons 配合 k-NN 插件，支持稀疏向量检索（sparse neural query），适合兼顾词法与语义。</p>
+<pre class="wp-block-code"><code>GET /product_search/_search
+{
+  "query": {
+    "hybrid": {
+      "queries": &#91;
+        {"match": {"title": "户外背包"}},
+        {"sparse_neural": {"title_sparse": {"query_text": "户外背包"}}}
+      ]
+    }
+  }
+}
+</code></pre>
+<p class="wp-block-paragraph">sparse encoder 模型同样通过 <code>ml_inference</code> 改写 query，生成稀疏向量。</p>
+<h2 class="wp-block-heading">2.4 异步批量推理（批量向量构建）</h2>
+<p class="wp-block-paragraph">大批量文档向量化不要走 ingest 单条，使用 ML Commons batch predict：</p>
+<pre class="wp-block-code"><code>POST /_plugins/_ml/models/{model_id}/_predict
+{
+  "parameters": {
+    "text_docs": &#91;"文本1", "文本2"]
+  }
+}
+</code></pre>
+<p class="wp-block-paragraph">支持异步任务，适合离线构建向量库。</p>
+<h2 class="wp-block-heading">2.5 资源隔离与调度细节</h2>
+<p class="wp-block-paragraph">部署本地模型时，可以指定 <code>node_group</code>，让模型只加载在特定 ML 节点，避免抢占搜索节点 CPU/GPU：</p>
+<pre class="wp-block-code"><code>POST /_plugins/_ml/models/{model_id}/_deploy
+{
+  "node_ids": &#91;"ml-node-1", "ml-node-2"]
+}
+</code></pre>
+<p class="wp-block-paragraph">限制：</p>
+<ul class="wp-block-list">
+<li>本地大模型对内存要求很高；</li>
+<li>OpenSearch ML Commons 不是专用推理服务，高并发推理场景优先外部推理集群 + connector。</li>
+</ul>
+<hr class="wp-block-separator has-alpha-channel-opacity"/>
+<h1 class="wp-block-heading">三、端到端完整串联链路汇总</h1>
+<pre class="wp-block-code"><code>用户原始 query string
+        ↓
+&#91;规则层] analyzer / search_analyzer 词法改写（同义词、分词）
+        ↓
+&#91;可选规则 pipeline] script processor 固定规则替换
+        ↓
+&#91;ML 改写 pipeline] ml_inference request processor
+        ├─ LLM：改写查询文本 / 生成多路查询 / HyDE
+        └─ Embedding / Sparse Encoder：转为向量，替换为 neural / sparse 查询
+        ↓
+OpenSearch QueryPlanner 做最后的查询结构优化
+        ↓
+BM25 / Dense KNN / Sparse Neural / Hybrid 召回 top N
+        ↓
+&#91;Response processor] cross encoder rerank 重排
+        ↓
+可选：Agent + LLM 做 RAG，基于召回文档生成自然语言答案
+        ↓
+返回给业务
+</code></pre>
+<h1 class="wp-block-heading">四、生产落地坑点总结</h1>
+<ol class="wp-block-list">
+<li><strong>改写漂移</strong>：ML 改写后的意图偏离用户，标准方案：原始查询 + 改写查询两路召回融合；</li>
+<li><strong>异常模型输出</strong>：加前置校验脚本，模型输出非法时自动降级使用原始 query；</li>
+<li><strong>延迟</strong>：LLM 改写延迟明显，高频 query 增加改写结果缓存；</li>
+<li><strong>版本差异</strong>：<code>ml_inference</code> request processor 在 2.16 才稳定；QueryPlanningTool 3.2+ 实验；AOSS 托管能力不完全对齐开源；</li>
+<li><strong>安全</strong>：远程 connector 密钥管控、Agent 自然语言转 DSL 存在注入风险；</li>
+<li><strong>指标评估</strong>：上线改写策略必须对比 baseline（无改写）的 recall、precision、CTR、搜索退出率。</li>
+</ol>
+
+    </div>
+    <div class="article-footer">
+      <blockquote class="mt-2x">
+        <ul class="post-copyright list-unstyled">
+          <li class="post-copyright-link hidden-xs">
+            <strong>原文链接：</strong>
+            <a href="https://www.pingquan.vip/opensearch-vector-sql/" title="OpenSearch Query改写+ML Commons深度详解" target="_blank" rel="external">https://www.pingquan.vip/opensearch-vector-sql/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>本地镜像：</strong> <a href="/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E5%85%B6%E4%BB%96%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/187707/">/categories/%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/%E5%85%B6%E4%BB%96%E6%90%9C%E7%B4%A2%E5%BC%95%E6%93%8E/187707/</a>
+          </li>
+          <li class="post-copyright-license">
+            <strong>版权声明：</strong> 本文内容来自
+            <a href="https://www.pingquan.vip" target="_blank" rel="external">www.pingquan.vip</a>，版权归原作者所有。
+          </li>
+        </ul>
+      </blockquote>
+    </div>
+  </article>
+  </div>
+</main>
+
+
+  <footer class="footer" itemscope itemtype="http://schema.org/WPFooter">
+	
+	
+    <ul class="social-links">
+    	
+        <li><a href="/atom.xml" target="_blank" title="Rss" data-toggle=tooltip data-placement=top><i class="icon icon-rss"></i></a></li>
+        
+    </ul>
+
+    <div class="copyright">
+    	
+        <div class="publishby">
+        	Theme by cofess base on pure.
+        </div>
+    </div>
+</footer>
+  <script src="//cdn.jsdelivr.net/npm/jquery@1.12.4/dist/jquery.min.js"></script>
+<script>
+window.jQuery || document.write('<script src="js/jquery.min.js"><\/script>')
+</script>
+
+<script src="/js/plugin.min.js"></script>
+
+
+<script src="/js/application.js"></script>
+
+
+    <script>
+(function (window) {
+    var INSIGHT_CONFIG = {
+        TRANSLATION: {
+            POSTS: '文章',
+            PAGES: '页面',
+            CATEGORIES: '分类',
+            TAGS: '标签',
+            UNTITLED: '(未命名)',
+        },
+        ROOT_URL: '/',
+        CONTENT_URL: '/content.json',
+    };
+    window.INSIGHT_CONFIG = INSIGHT_CONFIG;
+})(window);
+</script>
+
+<script src="/js/insight.js"></script>
+
+
+
+
+
+
+   
+
+
+
+
+
+
+
+
+
+</body>
+</html>
